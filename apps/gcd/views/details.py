@@ -6609,7 +6609,6 @@ def show_story_modal(request, story_id):
     story = get_object_or_404(Story.objects.prefetch_related(
                               'feature_name',
                               'feature_logo__feature',
-                              'credits__creator__creator',
                               'credits__creator__type',
                               CreatorNameDetail.active_names_prefetch(
                                 'credits__creator__creator')),
@@ -6665,7 +6664,6 @@ def issue_credit_source(request, credit_id):
 
 def credit_type_history(request, story_id, credit_type):
     from apps.oi.templatetags.compare import diff_list
-    from apps.oi.models import PreviewStory, StoryRevision
 
     if credit_type not in CREDIT_TYPES:
         raise ValueError
@@ -6699,19 +6697,14 @@ def credit_type_history(request, story_id, credit_type):
                                                            change[1],
                                                            credit_type)))
 
-    # the first revision is shown with its credits, read with their
-    # creators and names together
-    first = storyrevisions.prefetch_related(
-      *StoryRevision.credit_prefetches(names=True)).first()
     return render(request, 'gcd/bits/credit_type_history.html',
                   {'changes': change_data,
-                   'first': PreviewStory.init(first),
+                   'first': storyrevisions[0],
                    'credit_type': credit_type})
 
 
 def issue_credit_type_history(request, issue_id, credit_type):
     from apps.oi.templatetags.compare import diff_list
-    from apps.oi.models import PreviewIssue
 
     if credit_type != 'editing':
         raise ValueError
@@ -6747,7 +6740,7 @@ def issue_credit_type_history(request, issue_id, credit_type):
 
     return render(request, 'gcd/bits/credit_type_history.html',
                   {'changes': change_data,
-                   'first': PreviewIssue.init(issuerevisions[0]),
+                   'first': issuerevisions[0],
                    'credit_type': credit_type})
 
 

@@ -20,6 +20,7 @@ from apps.oi.models import CreatorRevision, CreatorNameDetailRevision, \
                            CreatorSignatureRevision, get_creator_field_list, \
                            _get_creator_sourced_fields, _check_year
 from apps.gcd.models import NameType, CreatorNameDetail, School
+from apps.gcd.models.creator import names_creator_itself
 from apps.stddata.forms import DateForm
 from apps.stddata.models import Country
 
@@ -198,22 +199,22 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
 
         The official name is the official name of its own script, so no
         name in that script is marked; in each other script at most one
-        name is. A script other than that of the official name with one
-        name kept, added in this change and not marked, gets it marked:
-        the only name of a script counts as its official name. An existing
-        name is never marked without its box, and with several names in
-        one script none is chosen.
+        name is. In each script without a marked name, the only name kept
+        of the creator itself (names_creator_itself) is marked when this
+        change adds it: it counts as the official name of the script. An
+        existing name is never marked without its box, and with several
+        such names in one script none is chosen.
         """
         kept = [form for form in self.forms
                 if form.cleaned_data.get('name') and
                 form.cleaned_data.get('in_script') and
                 not form.cleaned_data.get('DELETE')]
-        official_scripts = [form.cleaned_data['in_script'] for form in kept
-                            if form.cleaned_data.get('is_official_name')]
-        if len(official_scripts) != 1:
+        official = [form.cleaned_data for form in kept
+                    if form.cleaned_data.get('is_official_name')]
+        if len(official) != 1:
             # a row with errors of its own, which the page shows
             return
-        official_script = official_scripts[0]
+        official_script = official[0]['in_script']
         by_script = {}
         for form in kept:
             by_script.setdefault(form.cleaned_data['in_script'],
@@ -225,12 +226,20 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
                 raise forms.ValidationError(SAME_SCRIPT_MESSAGE)
             if len(marked) > 1:
                 raise forms.ValidationError(ONE_PER_SCRIPT_MESSAGE)
-        for script, forms_of_script in by_script.items():
-            if script == official_script or len(forms_of_script) != 1:
+            if marked or script == official_script:
                 continue
-            [form] = forms_of_script
-            if form.instance.creator_name_detail_id is None:
-                form.instance.is_script_official_name = True
+            own = [form for form in forms_of_script if names_creator_itself(
+                     self._type_id(form.cleaned_data),
+                     self._type_id(official[0]))]
+            if len(own) == 1 and \
+               own[0].instance.creator_name_detail_id is None:
+                own[0].instance.is_script_official_name = True
+
+    @staticmethod
+    def _type_id(name):
+        """Return the id of the type in the cleaned data of a name row,
+        or None."""
+        return name['type'].id if name.get('type') else None
 
 
 CreatorRevisionFormSet = inlineformset_factory(

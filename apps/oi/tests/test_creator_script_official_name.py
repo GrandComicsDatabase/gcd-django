@@ -10,11 +10,11 @@ through the queue. The rules, from the S1039 design:
 - the box sits right after the script select of a name row;
 - it cannot be marked on a name in the script of the official name;
 - at most one name per script is marked;
-- the only name of a script that an edit adds is marked on save ("if
-  only one name is added, it should be set to official on save", the
-  maintainer on issue #1295); an existing name is never marked by an
-  unrelated edit; several names of one script, none marked, are saved
-  so, with no error.
+- the only name of the creator itself in a script, when an edit adds it,
+  is marked on save ("if only one name is added, it should be set to
+  official on save", the maintainer on issue #1295); an existing name is
+  never marked by an unrelated edit; several names of one script, none
+  marked, are saved so, with no error.
 The forms are sent as the pages render them, with only what a user types
 or ticks; the official name is ticked by hand in every POST.
 """
@@ -27,7 +27,8 @@ import pytest
 from django.core.management import call_command
 from django.urls import reverse
 
-from apps.gcd.models import Creator, CreatorNameDetail
+from apps.gcd.models import Creator, CreatorNameDetail, NameType
+from apps.gcd.models.creator import NAME_TYPES
 from apps.oi import states
 from apps.oi.models import (Changeset, CreatorNameDetailRevision,
                             CreatorRevision, CTYPES)
@@ -256,6 +257,51 @@ def test_the_only_added_name_of_each_script_is_marked(scripts, client,
     assert response.status_code == 302, form_errors(response)
     assert _added_names() == {OFFICIAL: False, CYRILLIC: True,
                               JAPANESE: True}
+
+
+def _set_type(data, prefix, name, name_type):
+    """Pick the type, a key of NAME_TYPES, in the row of the name."""
+    type_id = NAME_TYPES[name_type]
+    NameType.objects.get_or_create(id=type_id,
+                                   defaults={'type': name_type})
+    data['%s-%d-type' % (prefix, _row_of(data, prefix, name))] = str(type_id)
+
+
+@pytest.mark.parametrize('official_type, types, ticked, marked', [
+    # the studio a person worked for does not name that person
+    (None, {CYRILLIC: 'studio'}, (), set()),
+    # the same name is the own one of a studio
+    ('studio', {CYRILLIC: 'studio'}, (), {CYRILLIC}),
+    # a ghost name beside the own name does not count
+    (None, {CYRILLIC: None, CYRILLIC_OTHER: 'ghost'}, (), {CYRILLIC}),
+    # the name the editor ticked stays the only one, whatever its type
+    (None, {CYRILLIC: None, CYRILLIC_OTHER: 'studio'}, (CYRILLIC_OTHER,),
+     {CYRILLIC_OTHER}),
+])
+def test_the_name_of_somebody_else_is_marked_only_by_the_editor(
+        scripts, client, logged_in_indexer, official_type, types, ticked,
+        marked):
+    """
+    Of the Cyrillic names of a new creator, types gives the type of each,
+    the only one of the creator itself is saved marked, unless the editor
+    ticked one. A ghost, house, joint, studio or misspelled name is of
+    the creator itself only when the official name has the same type.
+    Source: the wiki page Name_Type, a studio name is the "name of shop
+    or studio worked for", a ghost name the "name of a creator ghosted
+    for".
+    """
+    data, prefix = _add_page(client, [(name, 'Cyrl', name in ticked)
+                                      for name in types])
+    if official_type:
+        _set_type(data, prefix, OFFICIAL, official_type)
+    for name, name_type in types.items():
+        if name_type:
+            _set_type(data, prefix, name, name_type)
+
+    response = client.post(reverse('add_creator'), data)
+
+    assert response.status_code == 302, form_errors(response)
+    assert {name for name, box in _added_names().items() if box} == marked
 
 
 def test_several_names_of_a_script_none_ticked_are_saved_so(
@@ -522,3 +568,29 @@ def test_a_wrong_box_in_an_edit_changes_no_record(
     assert changeset.creatorrevisions.get().notes == ''
     assert _edited_names(changeset) == {OFFICIAL: False, CYRILLIC: False,
                                         CYRILLIC_OTHER: False}
+
+
+def test_the_box_of_an_added_name_gives_no_imp(scripts, client,
+                                               logged_in_indexer):
+    """
+    An added Cyrillic name that the form marked gives the IMPs of its
+    name and its script, 2, as many as without the mark; the box ticked
+    on an existing name gives 1.
+    """
+    creator = _approved_creator(logged_in_indexer,
+                                [(JAPANESE, 'Jpan', False)])
+    changeset, data = _edit_page(client, creator)
+    prefix = _prefix(data)
+    _add_row(data, prefix, _blank_row(data, prefix), CYRILLIC, 'Cyrl')
+    _tick(data, prefix, JAPANESE)
+
+    response = _save(client, changeset, data)
+
+    assert response.status_code == 302, form_errors(response)
+    names = changeset.creatornamedetailrevisions
+    added = names.get(name=CYRILLIC)
+    assert added.is_script_official_name
+    assert added.calculate_imps() == 2
+    added.is_script_official_name = False
+    assert added.calculate_imps() == 2
+    assert names.get(name=JAPANESE).calculate_imps() == 1

@@ -8,13 +8,13 @@ name> [<Latin name>]"). Here no Accept-Language header is sent, so the
 visitor reads Latin script.
 
 The official name in Latin script is the name marked "Official Name for
-Script" in Latin script, else the only active name in it, else none (the
-maintainer on PR #1293: "We add in addition to the official name a
-corresponding official name per script, e.g. for Japanese, Cyrillic,
-Latin"). The type Common Alternative Name no longer chooses among
-several Latin names. The column Matched Search of the search results
-shows the credits with links, so with the bracket too. The search
-index, API v1, the issue export and the compare stay as stored, with
+Script" in Latin script, else the only active name of the creator
+itself in it, else none (the maintainer on PR #1293: "We add in addition
+to the official name a corresponding official name per script, e.g. for
+Japanese, Cyrillic, Latin"). The type Common Alternative Name no longer
+chooses among several Latin names. The column Matched Search of the
+search results shows the credits with links, so with the bracket too. The
+search index, API v1, the issue export and the compare stay as stored, with
 no bracket (S1039 design, first architect). The visitor's scripts and
 the other scripts are tested in test_creator_script_names.py.
 """
@@ -164,10 +164,11 @@ def test_one_latin_name_follows_the_native_official_name():
 
 
 @pytest.mark.parametrize('type_id', [PEN_NAME, COMMON_ALTERNATIVE, 10])
-def test_a_single_latin_name_counts_whatever_its_type(type_id):
-    """A single name in Latin script is the Latin name, of any type.
-    Source: the maintainer on PR #1293, the bracket shows on the pages
-    by the visitor's browser languages (S1039 design)."""
+def test_a_single_latin_pen_alternative_or_birth_name_counts(type_id):
+    """A single name in Latin script is the Latin name, as a pen name, a
+    common alternative name or a name at birth. Source: the maintainer
+    on PR #1293, the bracket shows on the pages by the visitor's browser
+    languages (S1039 design)."""
     official = _creator(names=[(LATIN, _latin(), type_id, False)])
 
     assert _shown(official).startswith('%s [%s]' % (NATIVE, LATIN))
@@ -325,19 +326,19 @@ def test_a_credit_under_the_latin_name_shows_it_first():
     assert text == LATIN
 
 
-def test_a_credit_under_another_native_name_is_as_on_beta():
+def test_a_credit_under_another_native_name_shows_the_latin_name():
     """
     A credited non-Latin pen name, not the official name of its script,
-    shows the official name and "credited as" the pen name, as on beta,
-    with no bracket. Source: the S1039 design (first architect): a credit
-    set to another name keeps the display of beta.
+    shows the official name with the Latin name in brackets, and
+    "credited as" the pen name. Source: issue #1240, "we c/should also
+    show the name in a script readable by the site visitor".
     """
     official = _creator(names=[(LATIN, _latin(), None, False),
                                ('別名', _japanese(), PEN_NAME, False)])
 
     text = _shown(_name(official, '別名'), is_credited=True)
 
-    assert text == '%s (credited as 別名)' % NATIVE
+    assert text == '%s [%s] (credited as 別名)' % (NATIVE, LATIN)
 
 
 def test_a_house_name_shown_as_entered_gets_no_bracket():
@@ -375,13 +376,13 @@ def test_a_native_name_of_a_latin_official_creator_gets_no_bracket():
     assert text == 'Some Writer (credited as 別名)'
 
 
-def test_a_latin_ghost_name_for_another_creator_is_as_on_beta():
+def test_a_latin_ghost_name_does_not_hide_the_latin_name():
     """
     A ghost credit set to a Latin ghost name, beside another unmarked
-    Latin name, shows the official name of the ghost and the creator it
-    was ghosted for, as on beta, with no bracket. Source: the S1039
-    design: two Latin names, none marked, give no official name in Latin
-    script, and a credit set to another name keeps the display of beta.
+    Latin name, shows the official name of the ghost with that Latin name
+    in brackets, and the creator it was ghosted for as on beta. Source:
+    the wiki page Name_Type, a ghost name is the "name of a creator
+    ghosted for", so it is no Latin name of the ghost itself.
     """
     official = _creator(names=[
         (LATIN, _latin(), COMMON_ALTERNATIVE, False),
@@ -397,7 +398,8 @@ def test_a_latin_ghost_name_for_another_creator_is_as_on_beta():
 
     text = _shown(ghost_name)
 
-    assert text == '%s (ghosted for Some Writer as Ghost Example)' % NATIVE
+    assert text == '%s [%s] (ghosted for Some Writer as Ghost Example)' % (
+        NATIVE, LATIN)
 
 
 def _issue_page(client, issue):
@@ -733,16 +735,6 @@ def test_the_sequence_modal_reads_the_latin_names_at_once(client):
 
     assert '%s3 [Latin Example 3]</a>' % NATIVE in content
     assert len(three_credits) == len(one_credit)
-
-
-def test_the_cover_sequence_of_an_issue_brings_the_latin_names():
-    """Issue.get_cover_sequence loads the Latin names with the credits."""
-    story = _cover_story()
-    expected = _three_credits(story)
-
-    cover = Issue.objects.get(pk=story.issue_id).get_cover_sequence()
-
-    assert _shown_without_queries(cover) == expected
 
 
 def test_the_cover_tables_bring_the_latin_names():

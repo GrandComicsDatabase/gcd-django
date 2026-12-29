@@ -301,9 +301,7 @@ class Issue(GcdData):
         else:
             cover = issue.active_stories()\
                          .filter(type=STORY_TYPES['cover'])\
-                         .prefetch_related(
-                           CreatorNameDetail.active_names_prefetch(
-                             'credits__creator__creator'))
+                         .prefetch_related('credits__creator__creator')
         if cover:
             return cover[0]
         else:

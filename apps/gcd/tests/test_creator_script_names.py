@@ -12,16 +12,20 @@ Cyrillic, and no other Cyrillic-using language selected."
 The rule (S1039 design, first and second architects):
 - the official name of a creator in a script is the official name when
   it is in that script; else the name marked "Official Name for Script"
-  in it; else the only active name in it; else none;
+  in it; else the only active name in it of the creator itself, not a
+  ghost, house, joint, studio or misspelled name beside an official name
+  of another type; else none;
 - the visitor's scripts come from the Accept-Language header of the
   browser (ISO 15924 codes, the codes of the catalog's scripts);
 - a credit set to the official name, or to the official name of its own
-  script, shows that name first, and a bracket after it only when no
-  script of the visitor is the script of that name: the creator's
-  official name in the visitor's first script, else in Latin script;
-- a credit set to another name, and every text without a link (API v1,
-  the issue export, the search index, the compare), stay as on
-  upstream/beta;
+  script, shows that name first; any other shows the official name first
+  and the chosen name after it, as on upstream/beta;
+- a bracket follows the first name only when no script of the visitor is
+  the script of that name: the first official name of another text among
+  those of the visitor's scripts, in browser order, of Latin script, and
+  the creator's official name;
+- every text without a link (API v1, the issue export, the search index,
+  the compare) stays as on upstream/beta;
 - the pages that read the visitor's scripts send "Vary: Accept-Language"
   and "Cache-Control: private" (third architect).
 """
@@ -499,17 +503,17 @@ def test_of_two_reader_scripts_the_first_is_in_brackets(
     assert other not in content
 
 
-def test_no_bracket_repeats_the_name_shown(scripts, client):
+def test_the_official_name_is_the_last_choice_of_the_bracket(scripts,
+                                                             client):
     """
     A credit set to the only Latin name of a Japanese official creator
-    with no Cyrillic name, to a reader of Russian: the Latin fallback of
-    the bracket is the name shown, so the name shows alone, with no
-    "<Latin> [<Latin>]".
+    with no Cyrillic name, to a reader of Russian: the Latin name is the
+    name shown, so the official name follows, as upstream/beta shows it
+    too, never "<Latin> [<Latin>]".
     """
     content = _issue_page(client, _japanese_creator(), OFFICIAL, 'ru')
 
-    assert '%s</a>' % OFFICIAL in content
-    assert '%s [' % OFFICIAL not in content
+    assert '%s [%s]</a>' % (OFFICIAL, JAPANESE) in content
 
 
 def test_of_two_latin_names_the_marked_one_is_in_brackets(scripts, client):
@@ -534,10 +538,10 @@ def test_of_two_latin_names_none_marked_none_is_in_brackets(scripts, client):
     assert LATIN_OTHER not in content
 
 
-def test_a_credit_under_another_name_is_as_on_beta(scripts, client):
+def test_a_credit_under_another_name_has_the_bracket(scripts, client):
     """A credited Latin pen name of a Latin official creator, to a reader
-    of Russian: "<official> (credited as <pen name>)" as on beta, with no
-    bracket."""
+    of Russian: "<official> [<Cyrillic>] (credited as <pen name>)", so
+    that the reader finds a name in a script they read (issue #1240)."""
     creator = _creator(OFFICIAL, 'Latn', [
         (LATIN_OTHER, 'Latn', False, False),
         (CYRILLIC, 'Cyrl', False, False)])
@@ -545,9 +549,8 @@ def test_a_credit_under_another_name_is_as_on_beta(scripts, client):
     content = _issue_page(client, creator, LATIN_OTHER, 'ru',
                           is_credited=True)
 
-    assert '%s</a> (credited as ' % OFFICIAL in content
+    assert '%s [%s]</a> (credited as ' % (OFFICIAL, CYRILLIC) in content
     assert '%s</a>)' % LATIN_OTHER in content
-    assert CYRILLIC not in content
 
 
 def test_an_unmarked_name_of_several_in_a_script_is_as_on_beta(

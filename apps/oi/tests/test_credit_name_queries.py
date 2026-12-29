@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-The preview of an issue change and the credit history of a sequence read
-the names of the creators of their credits in a number of queries that
-does not grow with the credits or the sequences (S1039, PR #1293).
+The preview of an issue change reads the names of the creators of its
+credits in a number of queries that does not grow with the credits or the
+sequences (S1039, PR #1293). The credit history of a sequence shows its
+credits as stored.
 
 The credits are those that read the creator's names on these pages: a
 credited credit, without credited_as, set to the only Cyrillic name of a
@@ -178,29 +179,38 @@ def test_the_preview_reads_the_names_of_more_sequences_at_once(
 
 
 @pytest.mark.django_db
-def test_the_credit_history_reads_the_names_in_constant_queries(
-      client, editor, any_added_issue):
+@pytest.mark.parametrize('language', ['en', 'ja', 'bg'])
+def test_the_credit_history_shows_a_credit_alike_in_all_rows(
+      client, editor, any_added_issue, language):
     """
-    The credit history of the pencils of a sequence whose first approved
-    revision has three credited credits set to the Cyrillic name of
-    Latin official creators, to a reader of English, runs as many
-    queries as that of a sequence with one such credit, and shows every
-    credit as "<Cyrillic> [<Latin>] (credited)".
+    The credit history of the pencils of a sequence approved with a
+    credited credit set to a Cyrillic name, then with a second one, shows
+    the first credit in the same words in the row of the first change and
+    in both columns of the next, as stored, whatever the languages of the
+    browser: the window compares changes.
     """
-    pages = []
-    for issue, credits in ((any_added_issue, 1),
-                           (_another_issue(editor, any_added_issue), 3)):
-        changeset, texts = _add_credited(client, editor, issue, 1, credits)
-        _approve(changeset)
-        story = issue.active_stories().get()
-        content, count = _counted(client, reverse(
-            'credit_type_history',
-            kwargs={'story_id': story.id, 'credit_type': 'pencils'}))
-        for text in texts:
-            assert text in content
-        pages.append(count)
+    changeset, _ = _add_credited(client, editor, any_added_issue, 1, 1)
+    _approve(changeset)
+    second = _reserve(client, editor, any_added_issue)
+    StoryCreditRevision.objects.create(
+      changeset=second, story_revision=second.storyrevisions.get(),
+      creator=_cyrillic_name(1), is_credited=True,
+      credit_type=CreditType.objects.get(id=CREDIT_TYPES['pencils']))
+    _approve(second)
+    story = any_added_issue.active_stories().get()
 
-    assert pages[1] == pages[0]
+    content = client.get(reverse('credit_type_history', kwargs={
+        'story_id': story.id, 'credit_type': 'pencils'}),
+        HTTP_ACCEPT_LANGUAGE=language).content.decode()
+
+    first, change = [
+        [re.sub(r'<[^>]+>', '', cell).strip()
+         for cell in re.findall(r'<td>(.*?)</td>', row, re.S)][2:]
+        for row in content.split('<tr>')[2:]]
+    stored = '%s %%d (credited as %s %%d)' % (OFFICIAL, CYRILLIC)
+    assert first == [stored % (0, 0), '']
+    assert change == [stored % (0, 0),
+                      '; '.join([stored % (0, 0), stored % (1, 1)])]
 
 
 def _unmarked_cyrillic_credit(story, number):
@@ -348,9 +358,10 @@ def test_the_credit_history_starts_with_the_first_revision(
     with a credited credit of one creator, then changed to a credited
     credit of another creator, starts with a row of the first approved
     change: its link to that change and the first creator's credit as
-    "<Cyrillic> [<Latin>] (credited)", not the second creator's credit.
+    stored, "<Latin> (credited as <Cyrillic>)", not the second creator's
+    credit.
     """
-    changeset, texts = _add_credited(client, editor, any_added_issue, 1, 1)
+    changeset, _ = _add_credited(client, editor, any_added_issue, 1, 1)
     _approve(changeset)
     second = _reserve(client, editor, any_added_issue)
     credit = StoryCreditRevision.objects.get(changeset=second)
@@ -364,8 +375,9 @@ def test_the_credit_history_starts_with_the_first_revision(
 
     first_row = content.split('</th>')[-1].split('</tr>')[1]
     assert reverse('compare', kwargs={'id': changeset.id}) in first_row
-    assert texts[0] in first_row
-    assert '%s 1 [' % CYRILLIC not in first_row
+    assert '%s 0 (credited as %s 0)' % (OFFICIAL, CYRILLIC) in re.sub(
+        r'<[^>]+>', '', first_row)
+    assert '%s 1' % CYRILLIC not in first_row
 
 
 def _own_cover_reads(client, variant_rev, base_type):

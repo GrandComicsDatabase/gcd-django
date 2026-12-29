@@ -5,6 +5,7 @@ import icu
 
 from django import template
 from django.conf import settings
+from django.db.models import prefetch_related_objects
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 from django.utils.safestring import mark_safe
@@ -14,7 +15,7 @@ import django.urls as urlresolvers
 from apps.stddata.models import Country, Language
 from apps.gcd.models.story import AD_TYPES, Story
 from apps.gcd.models.support import GENRES
-from apps.gcd.models import STORY_TYPES, CREDIT_TYPES
+from apps.gcd.models import STORY_TYPES, CREDIT_TYPES, CreatorNameDetail
 from apps.gcd.markdown_extension import render_markdown
 
 
@@ -389,22 +390,29 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
         credits = story.objects.credits.all()
     else:
         credits = story.credits.all()
+    credits = [credit for credit in credits
+               if credit.credit_type_id == CREDIT_TYPES[credit_type] and
+               not credit.deleted]
+    if url:
+        # the names display_credit reads, in a few queries for all the
+        # credits; none for a page that loaded them with its sequences
+        prefetch_related_objects(
+          credits, 'creator__type',
+          CreatorNameDetail.active_names_prefetch('creator__creator'))
     credit_value = ''
     for credit in credits:
-        if credit.credit_type_id == CREDIT_TYPES[credit_type] and \
-           not credit.deleted:
-            if prefetched is not None:
-                # House/joint name formatting mutates credit_name. A page
-                # can reuse the same prefetched IssueCredit across stories.
-                credit = copy(credit)
-            displayed_credit = credit.creator.display_credit(
-              credit, url=url, show_sources=show_sources)
-            if use_div:
-                credit_value += '<div>' + displayed_credit + '</div>'
-            elif credit_value:
-                credit_value += '; %s' % displayed_credit
-            else:
-                credit_value = displayed_credit
+        if prefetched is not None:
+            # House/joint name formatting mutates credit_name. A page
+            # can reuse the same prefetched IssueCredit across stories.
+            credit = copy(credit)
+        displayed_credit = credit.creator.display_credit(
+          credit, url=url, show_sources=show_sources)
+        if use_div:
+            credit_value += '<div>' + displayed_credit + '</div>'
+        elif credit_value:
+            credit_value += '; %s' % displayed_credit
+        else:
+            credit_value = displayed_credit
     old_credit_field = getattr(story, credit_type)
     if old_credit_field:
         if use_div:

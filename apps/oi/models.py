@@ -6319,24 +6319,15 @@ class StoryRevision(Revision):
         self.story = value
 
     @staticmethod
-    def credit_prefetches(names=False):
+    def credit_prefetches():
         """
         The prefetches of the credits of sequence revisions and of their
         previous revisions, with the rows that comparing and showing a
         credit read, as Issue.shown_stories does for the sequences of an
         issue. The readers walk story_credit_revisions.all() to use them.
-
-        With names the credits also come with the active names of their
-        creators, which display_credit reads to show a credit in the
-        visitor's script: credit_type_history (the credit history modal,
-        apps/gcd/views/details.py) asks for them, for the revision it
-        shows; the compare pages show no visitor's script and do not.
         """
         shown = StoryCreditRevision.objects.select_related(
           'creator__creator', 'creator__type', 'credit_type', 'signature')
-        if names:
-            shown = shown.prefetch_related(
-              CreatorNameDetail.active_names_prefetch('creator__creator'))
         compared = shown.select_related('previous_revision__creator',
                                         'previous_revision__credit_type',
                                         'previous_revision__signature')
@@ -10580,6 +10571,10 @@ class CreatorNameDetailRevision(Revision):
                 return 0
             else:
                 return 1
+        if field_name == 'is_script_official_name' and self.added:
+            # The form ticks the box of an added name, no work of the
+            # editor (CustomInlineFormSet._clean_script_official_names).
+            return 0
         if field_name in self._field_list():
             return 1
         return 0
