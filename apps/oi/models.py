@@ -4466,7 +4466,8 @@ class IssueRevision(Revision):
           after__series=self.series, committed=None)
         if self._has_own_place():
             return open_with_after.filter(id=self.id)
-        return open_with_after
+        # only the run of added issues, a moved one has its own place
+        return open_with_after.filter(issue=None, variant_of=None)
 
     def _open_prereq_revisions(self):
         # Adds and moves go first to last, deletes last to first.

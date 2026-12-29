@@ -5983,12 +5983,19 @@ def _values_removed_by_move(issues, old_publisher, publisher):
     for label, field, publisher_values in (
       ('brand emblem', 'brand_emblem', brands),
       ('indicia publisher', 'indicia_publisher', indicia_publishers)):
-        issue_counts = dict(
-          issues.filter(**{'%s__isnull' % field: False}).order_by()
-                .values_list(field).annotate(Count('id')))
-        new_ids = _ids_at_publisher(issue_counts, publisher_values)
-        removed += [(label, value.name, issue_counts[value.id])
-                    for value, new_id in new_ids.items() if not new_id]
+        value_ids = set(issues.filter(**{'%s__isnull' % field: False})
+                              .order_by().values_list(field, flat=True)
+                              .distinct())
+        new_ids = _ids_at_publisher(value_ids, publisher_values)
+        # by name, as an issue can have two emblems with the same one
+        name = '%s__name' % field
+        issue_counts = issues\
+            .filter(**{'%s__in' % field: [
+              value.id for value, new_id in new_ids.items() if not new_id]})\
+            .order_by(name).values_list(name)\
+            .annotate(Count('id', distinct=True))
+        removed += [(label, value_name, count)
+                    for value_name, count in issue_counts]
     return removed
 
 
@@ -6007,7 +6014,8 @@ def _values_removed_from_issues(changeset):
                                     name=OuterRef(old_name))
         issue_counts = changeset.issuerevisions\
             .filter(~Exists(kept), **{'%s__isnull' % old_name: False})\
-            .order_by(old_name).values_list(old_name).annotate(Count('id'))
+            .order_by(old_name).values_list(old_name)\
+            .annotate(Count('id', distinct=True))
         removed += [(label, name, count) for name, count in issue_counts]
     return removed
 
@@ -6087,35 +6095,87 @@ def move_series(request, series_revision_id, publisher_id):
             return submit(request, series_revision.changeset.id)
 
 
-def _fields_hidden_by_series(issue_revision, old_series, new_series):
+def _series_field_value(issue, field):
     """
-    Fields of the issue with a value, which old_series shows, but which are
-    turned off for new_series, as {label: value}.
+    The value of the field of an issue or issue revision as text, '' for no
+    issue. For _values_changed_by_series.
     """
-    fields = (('volume', 'has_volume', 'volume'),
-              ('title', 'has_issue_title', 'title'),
-              ('indicia_frequency', 'has_indicia_frequency',
-               'indicia frequency'),
-              ('indicia_printer', 'has_indicia_printer', 'indicia printer'),
-              ('barcode', 'has_barcode', 'barcode'),
-              ('isbn', 'has_isbn', 'ISBN'),
-              ('rating', 'has_rating', "publisher's age guidelines"))
-    hidden_fields = {}
-    for field, flag, label in fields:
-        if getattr(old_series, flag) and not getattr(new_series, flag):
-            value = getattr(issue_revision, field)
-            if field == 'indicia_printer':
-                value = '; '.join(printer.name for printer in value.all())
-            if value:
-                hidden_fields[label] = value
-    return hidden_fields
+    if not issue:
+        return ''
+    if field == 'indicia_printer':
+        return '; '.join(printer.name for printer in
+                         issue.indicia_printer.all())
+    return getattr(issue, field)
+
+
+def _values_changed_by_series(issue_revision, new_series):
+    """
+    What the move of the issue to new_series changes for the values which
+    not every series shows, as (old series, hidden, unsaved, shown). The
+    last three are {label: value}: values which stay in the database, but
+    are not shown any more; values of this change which are not saved, as
+    new_series does not have their field; and values which appear, as only
+    the old series hides them.
+    """
+    # the issue as it is without this change
+    if issue_revision.committed:
+        before = issue_revision.previous()
+    else:
+        before = issue_revision.issue
+    old_series = before.series if before else issue_revision.series
+    hidden, unsaved, shown = {}, {}, {}
+    # with the field which hides the value of an issue, if there is one
+    for field, flag, label, no_value in (
+      ('volume', 'has_volume', 'volume', 'no_volume'),
+      ('title', 'has_issue_title', 'title', None),
+      ('indicia_frequency', 'has_indicia_frequency', 'indicia frequency',
+       'no_indicia_frequency'),
+      ('indicia_printer', 'has_indicia_printer', 'indicia printer', None),
+      ('barcode', 'has_barcode', 'barcode', 'no_barcode'),
+      ('isbn', 'has_isbn', 'ISBN', 'no_isbn'),
+      ('rating', 'has_rating', "publisher's age guidelines", None)):
+        was_on, is_on = getattr(old_series, flag), getattr(new_series, flag)
+        if was_on and is_on:
+            continue
+        old_value = _series_field_value(before, field)
+        new_value = _series_field_value(issue_revision, field)
+        # the number of the issue shows its volume in every series
+        in_number = (field == 'volume' and before and
+                     before.display_volume_with_number)
+        if is_on:
+            if old_value and new_value and not in_number and \
+               not (no_value and getattr(issue_revision, no_value)):
+                shown[label] = new_value
+            continue
+        # _copy_fields_to skips the field, but the printers are links
+        if field == 'indicia_printer':
+            old_value = new_value
+        if was_on and old_value and not in_number:
+            hidden[label] = old_value
+        if new_value and new_value != old_value:
+            unsaved[label] = new_value
+
+    if old_series.has_about_comics != new_series.has_about_comics:
+        sequences = BiblioEntryRevision.objects.filter(
+          Q(page_began__gt=0) | ~Q(doi='') | ~Q(abstract=''),
+          changeset=issue_revision.changeset, issue=issue_revision.issue,
+          deleted=False).order_by('sequence_number')
+        if new_series.has_about_comics:
+            # an added sequence was not hidden before
+            sequences = sequences.exclude(previous_revision=None)
+        titles = '; '.join(sequence.show_title() for sequence in sequences)
+        if titles:
+            values = shown if new_series.has_about_comics else hidden
+            values['pages, DOI and abstract of the sequences'] = titles
+    return old_series, hidden, unsaved, shown
 
 
 def _moved_issues(revision):
     """
     The issue revisions on the compare page of the changeset of revision
-    which move their issue to a series that does not show some of its fields,
-    as (issue revision, old series, new series, hidden fields).
+    which move their issue to a series that shows other fields of it, as
+    (issue revision, old series, new series, lists). Each list is the start
+    of its sentence and its {label: value}.
     """
     revisions = [revision]
     if revision.changeset.change_type == CTYPES['two_issues']:
@@ -6125,17 +6185,16 @@ def _moved_issues(revision):
         # an added issue, e.g. a variant, is not moved
         if not issue_revision.issue or issue_revision.added:
             continue
-        # after approval, the issue is already in the new series
-        prev_rev = issue_revision.previous()
-        if prev_rev:
-            old_series = prev_rev.series
-        else:
-            old_series = issue_revision.issue.series
-        hidden_fields = _fields_hidden_by_series(issue_revision, old_series,
-                                                 issue_revision.series)
-        if hidden_fields:
-            moved_issues.append((issue_revision, old_series,
-                                 issue_revision.series, hidden_fields))
+        new_series = issue_revision.series
+        old_series, hidden, unsaved, shown = _values_changed_by_series(
+          issue_revision, new_series)
+        lists = [(text, values) for text, values in (
+          ('The new series does not show', hidden),
+          ('The change does not save', unsaved),
+          ('Unlike the old series, the new series shows', shown)) if values]
+        if lists and old_series != new_series:
+            moved_issues.append((issue_revision, old_series, new_series,
+                                 lists))
     return moved_issues
 
 
@@ -6187,15 +6246,19 @@ def move_issue(request, issue_revision_id, series_id):
         cancel_button = "Cancel"
         confirm_button = "move of issue %s to series %s" % (
           issue_revision, series)
-        hidden_fields = _fields_hidden_by_series(
-          issue_revision, issue_revision.series, series)
-        if hidden_fields:
+        _old_series, hidden, unsaved, shown = _values_changed_by_series(
+          issue_revision, series)
+        if hidden or unsaved:
             warning = 'The series %s does not show the %s of this issue.' \
-                      % (series, ', '.join(hidden_fields))
+                      % (series, ', '.join({**hidden, **unsaved}))
         else:
             warning = ''
-        details = ['The %s "%s" will be kept, but not shown.' % field
-                   for field in hidden_fields.items()]
+        details = ['The %s "%s" %s.' % (label, value, text)
+                   for text, values in (
+                     ('will be kept, but not shown', hidden),
+                     ('will not be saved', unsaved),
+                     ('will become visible', shown))
+                   for label, value in values.items()]
         details += [
           'The %s "%s" will be removed, as %s does not have exactly one '
           'with this name.' % (label, name, series.publisher)
