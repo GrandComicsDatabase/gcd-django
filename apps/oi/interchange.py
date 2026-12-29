@@ -78,7 +78,8 @@ from apps.gcd.models import (Brand, CharacterNameDetail, CharacterRelation,
                              FeatureLogo, FeatureNameDetail, Group,
                              GroupNameDetail, IndiciaPrinter,
                              IndiciaPublisher, StoryArc, Universe)
-from apps.gcd.models.story import STORY_TYPES
+from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
+from apps.gcd.models.support import GENRES
 
 RESERVED = '^;()[]{}'
 # a list of linked objects has no qualifiers and members, only the escape,
@@ -2030,6 +2031,10 @@ CREDIT_KEYS = {'as: ': 'credited_as', 'signed as: ': 'signed_as',
                'signature: ': 'signature', 'generic signature: ': 'signature',
                'source: ': 'sourced_by'}
 GENERIC_SIGNATURE = 'generic signature: '
+# the only credit type which the issue form offers
+ISSUE_CREDIT_TYPE = 'editing'
+# the name which GCD shows for the genre fantasy
+SHOWN_GENRES = {'fantasy-supernatural': 'fantasy'}
 YES = 'yes'
 DEFAULT_VARIANT_COVER_STATUS = 'ARTWORK_DIFFERENCE'
 
@@ -2087,13 +2092,26 @@ def _decimal_text(value):
     return None if value is None else '{:f}'.format(value.normalize())
 
 
+def _genres_of(text):
+    """
+    The genres of the text of a genre field, in lower case as the sequence
+    form saves them, without empty ones. RecordWriter._record writes them,
+    RecordDecoder._genres checks them.
+    """
+    return [genre.strip().lower() for genre in text.split(';')
+            if genre.strip()]
+
+
 def _credit_types():
     """
-    The names of the credit types by lower case name.
+    The names of the credit types by lower case name, only the six of the
+    sequence form: the form splits a combined one, such as 'pencils and
+    inks', when it is saved.
     """
     from apps.gcd.models import CreditType
     return {name.lower(): name
-            for name in CreditType.objects.values_list('name', flat=True)}
+            for name in CreditType.objects.filter(
+              name__in=CREDIT_TYPES).values_list('name', flat=True)}
 
 
 def _reads_as_credit_keyword(text, credit_types):
@@ -2260,6 +2278,10 @@ class RecordWriter:
                     if related else None
             elif name == 'page_count':
                 value = _decimal_text(data_object.page_count)
+            elif name == 'genre':
+                # as the upload saves it; a genre which is not in the list
+                # stays in the file
+                value = '; '.join(_genres_of(data_object.genre))
             else:
                 value = getattr(data_object, name)
             record[name] = value
@@ -2589,6 +2611,7 @@ class RecordDecoder:
         # roles and credit types are keywords of the notation
         self.resolver = Resolver()
         self.credit_types = _credit_types()
+        self.genres = GENRES['en']
 
     def _boolean(self, value, path):
         """
@@ -2623,10 +2646,25 @@ class RecordDecoder:
                 for item in split_items(tokens_of(value),
                                         brackets=_brackets(LIST_RESERVED))]
 
-    def _credit(self, tokens):
+    def _genres(self, text, path):
+        """
+        The genres of the text as the field genre holds them; an error with
+        the genres of the official list for one which is not in the list.
+        """
+        genres = [SHOWN_GENRES.get(genre, genre)
+                  for genre in _genres_of(text)]
+        for genre in genres:
+            if genre not in self.genres:
+                raise NotationError('not_found',
+                                    'genre "%s" does not exist' % genre,
+                                    path, genre, self.genres)
+        return '; '.join(genres)
+
+    def _credit(self, tokens, credit_types):
         """
         The entry of a credit from its tokens; a syntax error for a value
-        given twice, an 'invalid' one without credit type.
+        given twice, an 'invalid' one without credit type or with one which
+        is not in credit_types, the names which the credit may have.
         """
         item = parse_item(tokens, sigils=False)
         if item.children is not None:
@@ -2641,8 +2679,11 @@ class RecordDecoder:
                 if entry.credit_type:
                     raise _syntax_error('repeated credit type', position,
                                         text)
-                entry.credit_type = Ref(
-                  self.credit_types[text.strip().lower()], position=position)
+                credit_type = self.credit_types[text.strip().lower()]
+                if credit_type not in credit_types:
+                    raise NotationError('invalid', 'not for this credit',
+                                        position, text, sorted(credit_types))
+                entry.credit_type = Ref(credit_type, position=position)
                 continue
             if plain and all(flag in CREDIT_FLAGS for flag in flags):
                 for flag in flags:
@@ -2668,17 +2709,20 @@ class RecordDecoder:
         if not entry.credit_type:
             raise NotationError('invalid', 'missing credit type',
                                 entry.position, item.name.label,
-                                sorted(self.credit_types.values()))
+                                sorted(credit_types))
         return entry
 
     def _credits(self, value, fields, path):
         """
         The entries of the credits of the value, placed in path; an
-        'invalid' error for a value which is not one of the fields.
+        'invalid' error for a value which is not one of the fields, and for
+        a credit of an issue which is not ISSUE_CREDIT_TYPE.
         """
+        credit_types = [ISSUE_CREDIT_TYPE] if fields == ISSUE_CREDIT_FIELDS \
+            else self.credit_types.values()
         entries = []
         for item in split_items(tokens_of(value)):
-            entry = self._credit(item)
+            entry = self._credit(item, credit_types)
             for ref in (entry.creator, entry.credit_type, entry.signature):
                 _located(ref, path)
             for name in entry.values:
@@ -2720,7 +2764,8 @@ class RecordDecoder:
         """
         The decoded value of the field name: a boolean, credit entries,
         characters, references, a decimal or a text; a key date which is
-        not empty is checked to be YYYY-MM-DD, as on the issue page.
+        not empty is checked to be YYYY-MM-DD, as on the issue page, and a
+        genre to be in the official list, for files of both formats.
         """
         if name in self.booleans:
             return self._boolean(value, path)
@@ -2744,6 +2789,8 @@ class RecordDecoder:
         if name == 'page_count':
             return _decimal(value, path)
         text = self._string(value, path)
+        if name == 'genre':
+            return self._genres(text, path)
         if name == 'key_date' and text:
             from apps.gcd.views.details import KEY_DATE_REGEXP
             if not KEY_DATE_REGEXP.search(text):
