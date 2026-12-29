@@ -577,6 +577,106 @@ def test_weekly_dates_of_a_year(adding_client, any_added_series, add_values,
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('interval, note', [
+  ('1', True), ('3', True), ('12', False)])
+def test_note_of_a_monthly_written_with_its_year_only(
+      adding_client, any_added_series, add_values, interval, note):
+    """Every month or every 3 months written {year}: the issues of a year
+    get the same text, which the note says. One issue a year gets none."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='5', date_interval=interval,
+                 date_pattern='{year}')
+
+    texts = _texts(_rows(page, action))
+    assert texts[0] == ('1990', '1990-00-00')
+    assert (len(set(texts)) < 5) == note
+    assert (NO_DAY_NOTE in _words(page)) == note
+    page = _post(adding_client, page, action, {'page_count': 'abc'})
+    assert (NO_DAY_NOTE in _words(page)) == note
+
+
+NEW_LIST = ('Nothing is saved yet. This list is new: check it, then select '
+            'Submit new Issues again.')
+ROW_ERROR = 'Nothing is saved yet. The row of %s has an error: correct it.'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('button, said', [('add', True), ('preview', False)])
+def test_submit_that_shows_a_new_list_says_so(
+      adding_client, any_added_series, add_values, button, said):
+    """A Submit without a list, or with another rule than that of the
+    list, saves nothing: a sentence above the list says it. Preview Dates,
+    which never saves, does not need it."""
+    action = _url(any_added_series)
+    before = _counts()
+
+    page = _post(adding_client, adding_client.get(action), action,
+                 _dated(add_values), button)
+    assert (NEW_LIST in _words(page)) == said
+    page = _post(adding_client, page, action, {'date_interval': '2'}, button)
+
+    words = _words(page)
+    assert (NEW_LIST in words) == said
+    if said:
+        assert words.index(NEW_LIST) < words.index('Keydate')
+    assert 'has an error: correct it' not in words
+    assert _counts() == before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('button', ['add', 'preview'])
+@pytest.mark.parametrize('change', [{}, {'date_interval': '2'},
+                                    {'page_count': 'abc'}])
+def test_first_row_with_an_error_is_named_above_the_list(
+      adding_client, any_added_series, add_values, change, button):
+    """Wrong key dates in the rows of May and July: the sentence above
+    the list names May, also in a new list and beside an error of the
+    form."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    before = _counts()
+
+    page = _post(adding_client, page, action, dict(change, **{
+      'dates-4-key_date': 'abc', 'dates-6-key_date': 'abc'}), button)
+
+    words = _words(page)
+    assert ROW_ERROR % '1990-05' in words
+    assert words.count('has an error: correct it') == 1
+    assert words.index('has an error: correct it') < words.index('Keydate')
+    assert NEW_LIST not in words
+    assert _counts() == before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('dates, wrong', [
+  ({'first_date': '1990-01-03'}, 'first_date'),
+  ({'first_date': '1990-01-03', 'first_on_sale_date': '1990-01-01'},
+   'first_date'),
+  ({'first_date': '', 'first_on_sale_date': '1990-01-03'},
+   'first_on_sale_date')])
+def test_first_date_on_a_weekday_not_ticked_is_refused(
+      adding_client, any_added_series, add_values, dates, wrong):
+    """A Wednesday with only Monday ticked is not the date of the first
+    issue: no other day is guessed, the page asks for it. For months the
+    ticks count for nothing."""
+    action = _url(any_added_series)
+    before = _counts()
+
+    page = _list(adding_client, any_added_series, add_values,
+                 date_unit='weeks', date_interval='2', date_weekdays=['0'],
+                 **dates)
+
+    assert page.context['form'].errors == {wrong: [
+      'This is a Wednesday, which is not ticked in On weekdays.']}
+    assert 'dates-TOTAL_FORMS' not in _rendered(page, action)
+    assert _counts() == before
+    page = _post(adding_client, page, action, {'date_unit': 'months'},
+                 button='preview')
+    assert page.context['form'].errors == {}
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize('unit', ['weeks', 'days'])
 def test_dates_without_a_day_get_a_note(adding_client, any_added_series,
                                         add_values, unit):
@@ -840,6 +940,8 @@ def test_interval_and_unit_share_one_row(adding_client, any_added_series,
     assert row.index('name="date_interval"') < row.index('name="date_unit"')
     assert html.count('name="date_unit"') == 1
     assert 'For weeks, tick the weekdays below.' in row
+    unit = re.search('<select[^>]*name="date_unit"[^>]*>', row).group()
+    assert 'aria-label="Unit of the interval"' in unit
 
 
 @pytest.mark.django_db
@@ -1913,10 +2015,6 @@ def _saved_on_sale(series):
     # Out on Tuesdays and Fridays, on sale the day before.
     ('1996-10-22', ['1', '4'], '1996-10-21',
      ['1996-10-22', '1996-10-25', '1996-10-29', '1996-11-01'],
-     ['1996-10-21', '1996-10-24', '1996-10-28', '1996-10-31']),
-    # The first date is a Monday: the first issue is out on the Tuesday.
-    ('1996-10-21', ['1', '4'], '1996-10-21',
-     ['1996-10-22', '1996-10-25', '1996-10-29', '1996-11-01'],
      ['1996-10-21', '1996-10-24', '1996-10-28', '1996-10-31'])])
 def test_weekly_on_sale_dates_keep_their_distance(
       adding_client, any_added_series, add_values, first_date, weekdays,
@@ -1969,8 +2067,8 @@ def test_monthly_on_sale_dates_follow_the_months(
 @pytest.mark.parametrize('first_on_sale, rule, on_sale, key_dates', [
   ('1996-10-16', {'date_unit': 'weeks'}, ['1996-10-16', '1996-10-23'],
    ['1996-10-16', '1996-10-23']),
-  # A Wednesday, with Friday ticked.
-  ('1996-10-16', {'date_unit': 'weeks', 'date_weekdays': ['4']},
+  # A Friday, with Friday ticked.
+  ('1996-10-18', {'date_unit': 'weeks', 'date_weekdays': ['4']},
    ['1996-10-18', '1996-10-25'], ['1996-10-18', '1996-10-25']),
   ('1989-11', {}, ['1989-11', '1989-12'], ['1989-11-00', '1989-12-00']),
   ('1989-11-30', {}, ['1989-11-30', '1989-12-30'],
@@ -2224,6 +2322,140 @@ def test_uncertain_is_saved_with_an_on_sale_date_only(
                               ('1990-02-00', ''),
                               ('1990-03-00', '1990-01' + mark)]:
         assert '<td> %s\n  <td> %s\n' % (key_date, on_sale) in content
+
+
+def _on_sale_heading(page):
+    """Return the heading of the on-sale dates in the list of a page."""
+    return re.search(r'<td class="px-1">(On-sale date[^<]*)</td>',
+                     page.content.decode()).group(1)
+
+
+def _key_dates(response, action):
+    """Return the key date of each row of the list."""
+    return [row['key_date'] for row in _rows(response, action)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('pattern, on_sale, key_dates', [
+  ('{year}', '1990-01-20', ['1990-01-20', '1990-02-20', '1990-03-20']),
+  ('{year}', '1990-01', ['1990-01-00', '1990-02-00', '1990-03-00']),
+  ('{year}', '1989-11', ['1990-00-00', '1990-00-00', '1990-01-00']),
+  ('{month} {year}', '1990-01-20',
+   ['1990-01-20', '1990-02-20', '1990-03-20']),
+  ('{month} {year}', '1989-11-20',
+   ['1990-01-00', '1990-02-00', '1990-03-00'])])
+def test_key_date_takes_the_detail_of_the_on_sale_date(
+      adding_client, any_added_series, add_values, pattern, on_sale,
+      key_dates):
+    """A month or a day that the publication date lacks comes from an
+    on-sale date of the same year or month. The first date was typed as a
+    month: the list shows months, not a day 01 that nobody typed. The note
+    about equal key dates shows only when two are equal."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='3', first_date='1990-01',
+                 first_on_sale_date=on_sale, date_pattern=pattern)
+
+    assert _key_dates(page, action) == key_dates
+    assert _days_shown(page) == ['1990-01', '1990-02', '1990-03']
+    assert (NO_DAY_NOTE in _words(page)) == (len(set(key_dates)) < 3)
+    assert _post(adding_client, page, action, {}).status_code == 302
+    assert [key for text, key in _saved_dates(any_added_series)] == key_dates
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('dates, start, no_on_sale', [
+  ({'first_date': '1990-01'}, '1990-02-20', '1990-02-00'),
+  ({'first_date': ''}, '1990-02-20', '1990-02-20')])
+def test_key_date_follows_the_on_sale_date_typed_in_the_row(
+      adding_client, any_added_series, add_values, dates, start, no_on_sale):
+    """The key date of a row follows the on-sale date typed there, with
+    or without a publication date: one more list shows it, then it is
+    saved. A wrong or an empty on-sale date gives it nothing."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='2', first_on_sale_date='1990-01-20',
+                 **dates)
+    shown = _days_shown(page)
+    assert _key_dates(page, action) == ['1990-01-20', start]
+    counts = _counts()
+
+    for typed, key_date in [('1990-2-18', '1990-02-18'),
+                            ('abc', no_on_sale), ('', no_on_sale),
+                            ('1990-02-18', '1990-02-18')]:
+        page = _post(adding_client, page, action,
+                     {'dates-1-on_sale_date': typed})
+        assert page.status_code == 200
+        assert _key_dates(page, action) == ['1990-01-20', key_date]
+        assert _on_sale(page, action)[1] == typed
+        assert _days_shown(page) == shown
+    assert _counts() == counts
+
+    assert _post(adding_client, page, action, {}).status_code == 302
+    assert [key for text, key in _saved_dates(any_added_series)] == [
+      '1990-01-20', '1990-02-18']
+    assert _saved_on_sale(any_added_series) == [(1990, 1, 20), (1990, 2, 18)]
+
+
+@pytest.mark.django_db
+def test_key_date_typed_by_hand_stays_beside_a_typed_on_sale_date(
+      adding_client, any_added_series, add_values):
+    """Both dates typed in a row are saved as typed, at once: the page
+    has no other date to show."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='2', first_on_sale_date='1990-01-20')
+
+    response = _post(adding_client, page, action, {
+      'dates-0-key_date': '1990-01-05',
+      'dates-0-on_sale_date': '1990-01-18',
+      'dates-1-on_sale_date': '1990-02-18',
+      'dates-1-key_date': '1990-02-18'})
+
+    assert response.status_code == 302
+    assert _saved_dates(any_added_series) == [
+      ('January 1990', '1990-01-05'), ('February 1990', '1990-02-18')]
+
+
+@pytest.mark.django_db
+def test_help_of_the_written_form_names_the_on_sale_date(
+      adding_client, any_added_series):
+    """The help text says when the key date ends in 00."""
+    row = _row_of(adding_client.get(_url(any_added_series))
+                  .content.decode(), 'date_pattern')
+
+    assert ('Without {day} the key date ends in 00, unless an on-sale date '
+            'of the same month or year has the day.') in \
+        ' '.join(row.split())
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('ticks, headings', [
+  (['', 'on'], ['On-sale date', 'On-sale date (uncertain)']),
+  (['on', ''], ['On-sale date (uncertain)', 'On-sale date'])])
+def test_uncertain_is_shown_in_the_list_before_it_is_saved(
+      adding_client, any_added_series, add_values, ticks, headings):
+    """The heading of the on-sale dates says that they are uncertain. A
+    tick changed under a list is not saved unseen: a new list shows it.
+    An error of the form keeps the list, and its heading, as it was."""
+    action = _url(any_added_series)
+    before, after = [{'on_sale_date_uncertain': [tick] if tick else []}
+                     for tick in ticks]
+    page = _list(adding_client, any_added_series, add_values,
+                 first_on_sale_date='1989-11', number_of_issues='2', **before)
+    assert _on_sale_heading(page) == headings[0]
+    counts = _counts()
+
+    page = _post(adding_client, page, action,
+                 dict(after, page_count='abc'))
+    assert _on_sale_heading(page) == headings[0]
+    page = _post(adding_client, page, action, {'page_count': '36'})
+
+    assert _counts() == counts
+    assert _on_sale_heading(page) == headings[1]
+    assert _post(adding_client, page, action, {}).status_code == 302
+    assert [revision.on_sale_date_uncertain for revision
+            in _new_revisions(any_added_series)] == [bool(ticks[1])] * 2
 
 
 @pytest.mark.django_db
