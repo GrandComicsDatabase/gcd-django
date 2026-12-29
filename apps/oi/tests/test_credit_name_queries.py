@@ -405,15 +405,48 @@ def test_the_editing_history_starts_with_what_the_first_change_held(
     assert '<td>Text Editor</td>' in first_row
 
 
+@pytest.mark.django_db
+def test_the_credit_history_starts_with_the_role_of_the_first_change(
+      client, editor, any_added_issue):
+    """
+    The first row of the pencils history of a sequence shows what the
+    first approved change held for the pencils: the text of the field,
+    escaped, and the active pencils credit with its source, not a credit
+    of another role nor a deleted one.
+    """
+    changeset, _ = _add_credited(client, editor, any_added_issue, 1, 1)
+    _approve(changeset)
+    revision = changeset.storyrevisions.get()
+    revision.pencils = 'Pen & Co'
+    revision.save()
+    changeset.storycreditrevisions.update(is_sourced=True,
+                                          sourced_by='Some Source')
+    for number, role, deleted in ((1, 'inks', False), (2, 'pencils', True)):
+        StoryCreditRevision.objects.create(
+          changeset=changeset, story_revision=revision, deleted=deleted,
+          creator=_cyrillic_name(number), is_credited=True,
+          credit_type=CreditType.objects.get(id=CREDIT_TYPES[role]))
+    story = any_added_issue.active_stories().get()
+
+    content = client.get(reverse('credit_type_history', kwargs={
+        'story_id': story.id, 'credit_type': 'pencils'})).content.decode()
+
+    first_row = content.split('</th>')[-1].split('</tr>')[1]
+    held = re.findall(r'<td>(.*?)</td>', first_row, re.S)[2]
+    assert re.sub(r'<[^>]+>', '', held) == (
+      'Pen &amp; Co; %s 0 (credited as %s 0) (sourced: Some Source)'
+      % (OFFICIAL, CYRILLIC))
+
+
 def _own_cover_reads(client, variant_rev, base_type):
     """
     Give the base issue of the variant-add change of variant_rev, not in
     the change, a first sequence of type base_type, and the variant its
-    own cover sequence with credited pencils credits set to the Cyrillic
-    names of Latin official creators. Return the reads of the name table
-    by the preview of the variant, to a reader of English, with one and
-    with three such credits; each preview shows every credit as
-    "<Cyrillic> [<Latin>] (credited)".
+    own cover sequence with a credited pencils, inks and colors credit,
+    set to the Cyrillic names of Latin official creators. Return the
+    reads of the name table by the preview of the variant, to a reader of
+    English, with the first and with all three credits; each preview
+    shows every credit as "<Cyrillic> [<Latin>] (credited)".
     """
     Story.objects.create(
         issue=variant_rev.variant_of, sequence_number=0,
@@ -428,11 +461,11 @@ def _own_cover_reads(client, variant_rev, base_type):
                   kwargs={'model_name': 'issue', 'id': variant_rev.id})
     texts = []
     reads = []
-    for number in (0, 1, 2):
+    for number, role in enumerate(('pencils', 'inks', 'colors')):
         StoryCreditRevision.objects.create(
           changeset=variant_rev.changeset, story_revision=own_cover,
           creator=_cyrillic_name(number), is_credited=True,
-          credit_type=CreditType.objects.get(id=CREDIT_TYPES['pencils']))
+          credit_type=CreditType.objects.get(id=CREDIT_TYPES[role]))
         texts.append('%s %d [%s %d]</a> (credited)' % (
             CYRILLIC, number, OFFICIAL, number))
         if number == 1:
@@ -455,8 +488,8 @@ def test_the_variant_own_cover_reads_the_names_at_once(
     The preview of a variant-add change, base issue not in the change,
     of a variant with a cover of its own (variant_cover_status 3) that
     replaces the cover sequence of the base issue, reads the name table
-    as often with three credited credits on that cover, set to the
-    Cyrillic name of Latin official creators, as with one.
+    as often with a pencils, an inks and a colors credit on that cover,
+    set to the Cyrillic name of Latin official creators, as with one.
     """
     client.force_login(editor)
     reads = _own_cover_reads(client, any_added_variant_rev, 'cover')
@@ -471,8 +504,8 @@ def test_the_variant_cover_beside_a_base_without_one_reads_names_at_once(
     The preview of a variant-add change, base issue not in the change,
     whose base issue starts with a comic story and has no cover sequence,
     shows the cover sequence of the variant itself; it reads the name
-    table as often with three credited credits on that cover, set to the
-    Cyrillic name of Latin official creators, as with one.
+    table as often with a pencils, an inks and a colors credit on that cover,
+    set to the Cyrillic name of Latin official creators, as with one.
     """
     client.force_login(editor)
     reads = _own_cover_reads(client, any_added_variant_rev, 'comic story')

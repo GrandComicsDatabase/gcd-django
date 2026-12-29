@@ -43,7 +43,8 @@ from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      CreatorRelation, CreatorSignature,
                                      NameType, RelationType)
 from apps.gcd.search_indexes import StoryIndex
-from apps.gcd.templatetags.credits import search_creator_credit
+from apps.gcd.templatetags.credits import (search_creator_credit,
+                                           show_creator_credit)
 from apps.gcd.models.story import (CREDIT_TYPES, STORY_TYPES,
                                    HaystackMatchedStoryTable,
                                    MatchedSearchStoryTable)
@@ -767,6 +768,70 @@ def test_the_sequence_modal_reads_the_latin_names_at_once(client):
 
     assert '%s3 [Latin Example 3]</a>' % NATIVE in content
     assert len(three_credits) == len(one_credit)
+
+
+def _names_read(queries):
+    """Return the statements of queries that read the creator names."""
+    return [query['sql'] for query in queries.captured_queries
+            if 'FROM `gcd_creator_name_detail`' in
+            query['sql'].replace('"', '`')]
+
+
+def test_the_sequence_modal_reads_the_names_of_all_roles_at_once(client):
+    """The sequence modal reads the creator names as often for a pencils
+    credit alone as for one with inks and colors credits beside it."""
+    story = _story()
+    url = reverse('show_story_modal', args=[story.pk])
+    reads = []
+    for number, role in enumerate(('pencils', 'inks', 'colors')):
+        credit = _credit(_creator(
+            official='%s%d' % (NATIVE, number),
+            names=[('Latin Example %d' % number, _latin(), None, False)]),
+            story=story)
+        credit.credit_type = CreditType.objects.get_or_create(
+            id=CREDIT_TYPES[role], defaults={
+                'name': role, 'sort_code': CREDIT_TYPES[role]})[0]
+        credit.save()
+        client.get(url)
+        with CaptureQueriesContext(connection) as queries:
+            content = client.get(url).content.decode()
+        reads.append(len(_names_read(queries)))
+
+    for number in range(3):
+        assert '%s%d [Latin Example %d]</a>' % (NATIVE, number,
+                                                number) in content
+    assert reads == [reads[0]] * 3
+
+
+def test_the_list_view_leaves_out_a_deleted_credit(client):
+    """The list view of the issue page shows the active credits of a
+    sequence only, as on beta: a deleted credit stays out."""
+    story = _story()
+    _credit(_creator(official='Active Example', official_script=_latin()),
+            story=story)
+    _credit(_creator(official='Deleted Example', official_script=_latin()),
+            story=story, deleted=True)
+
+    content, _ = _issue_page(client, story.issue)
+
+    assert 'Active Example</a>' in content
+    assert 'Deleted Example' not in content
+
+
+def test_the_credits_of_a_role_as_text_read_no_names():
+    """The credits of a role as text without links, of a sequence loaded
+    with its credits and creators, run no query: a text shows no bracket,
+    so it needs no other name of the creators."""
+    story = _story()
+    _three_credits(story)
+    [loaded] = Story.objects.filter(pk=story.pk).prefetch_related(
+        'credits__creator__creator', 'credits__creator__type')
+
+    with CaptureQueriesContext(connection) as queries:
+        text = show_creator_credit(loaded, 'pencils', url=False)
+
+    assert text == '; '.join('%s%d' % (NATIVE, n) for n in (1, 2, 3))
+    assert not queries.captured_queries
 
 
 def test_the_cover_tables_bring_the_latin_names():

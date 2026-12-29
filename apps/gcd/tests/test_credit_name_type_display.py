@@ -272,6 +272,8 @@ CREATORS = {
     ('several latin', CYRILLIC, 'en', True,
      f'{CYRILLIC} [{OFFICIAL}] (credited)'),
     ('several latin', CYRILLIC, 'bg', True, f'{CYRILLIC} (credited)'),
+    ('several latin', CYRILLIC, 'el', True,
+     f'{CYRILLIC} [{OFFICIAL}] (credited)'),
     ('person of a studio', HAN, 'en', False, f'{HAN} [{OFFICIAL}]'),
     ('person of a studio', OFFICIAL, 'en', True, f'{OFFICIAL} (credited)'),
     ('person of a studio', STUDIO, 'en', True,
@@ -375,3 +377,14 @@ def test_the_script_of_the_credit_gives_no_bracket(scripts):
                                   [cyrillic]).name == CYRILLIC
     assert creator.reader_bracket(other, official,
                                   [cyrillic, Script.LATIN_PK]) is None
+
+
+def test_the_official_name_wins_over_a_marked_name_of_its_script(scripts):
+    """The official name is the official name of its own script, also
+    beside another name of that script marked before it became so."""
+    creator = _creator(OFFICIAL, 'Latn', [(OTHER_LATIN, 'Latn', None)],
+                       marked=(OTHER_LATIN,))
+
+    found = creator.script_official_name(Script.LATIN_PK)
+
+    assert found.name == OFFICIAL

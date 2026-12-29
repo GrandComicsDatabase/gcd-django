@@ -6333,17 +6333,14 @@ def issue(request, issue_id):
     """
     Display the issue details page, including story details.
     """
-    # the issue-level credits come with their creators and names,
-    # read by issue|show_creator_credit, one query for all of them
+    # the issue-level credits come with their creators, one query for
+    # all of them; issue|show_creator_credit loads the creators' names
     issue_credits = Prefetch('credits', queryset=IssueCredit.objects
                              .select_related('creator__creator',
                                              'creator__type'))
     issue = get_object_or_404(
               Issue.objects.select_related('series__publisher')
-                           .prefetch_related(
-                             issue_credits,
-                             CreatorNameDetail.active_names_prefetch(
-                               'credits__creator__creator')),
+                           .prefetch_related(issue_credits),
               id=issue_id)
 
     if issue.deleted:

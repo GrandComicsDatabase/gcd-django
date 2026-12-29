@@ -11,7 +11,7 @@ creator.
 import pytest
 from django.urls import reverse
 
-from apps.gcd.models import CreditType, StoryCredit
+from apps.gcd.models import CreditType, NameType, StoryCredit
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi.models import (IssueCreditRevision, ReprintRevision,
                             StoryCreditRevision)
@@ -117,4 +117,32 @@ def test_an_editing_page_reads_the_names_in_constant_queries(
     for number in range(4):
         assert '%s %d [%s %d]</a> (credited)' % (
             CYRILLIC, number, OFFICIAL, number) in content
+    assert counts[1] == counts[0]
+
+
+def test_an_editing_page_reads_the_name_types_at_once(
+        client, editor, any_added_issue):  # noqa: F811
+    """
+    The page that removes a new sequence runs as many queries with four
+    credits set to names that have a name type, here Pen Name, as with
+    one such credit.
+    """
+    url, add_credit = _new_sequence_page(client, editor, any_added_issue,
+                                         'remove')
+    pen_name = NameType.objects.get_or_create(
+        id=7, defaults={'type': 'Pen Name'})[0]
+    counts = []
+    for numbers in (range(1), range(1, 4)):
+        for number in numbers:
+            name = _cyrillic_name(number)
+            name.type = pen_name
+            name.save()
+            add_credit(creator=name, is_credited=True,
+                       credit_type=CreditType.objects.get(
+                         id=CREDIT_TYPES['pencils']))
+        content, count = _counted(client, url)
+        counts.append(count)
+
+    for number in range(4):
+        assert '%s %d' % (CYRILLIC, number) in content
     assert counts[1] == counts[0]

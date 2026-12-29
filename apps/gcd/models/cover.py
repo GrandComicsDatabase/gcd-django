@@ -159,7 +159,7 @@ class CoverIssuePublisherTable(IssuePublisherTable):
         distinct issues, which more joined columns would make slower.
         """
         data = data.prefetch_related(
-          'series__publisher__country', 'variant_of__series',
+          'series__publisher__country',
           *CoverIssueStoryTable.row_prefetches())
         super().__init__(data, *args, **kwargs)
 
