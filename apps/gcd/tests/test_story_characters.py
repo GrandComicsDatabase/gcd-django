@@ -1045,6 +1045,30 @@ def test_pages_of_a_change_list_appearances_by_sort_name(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('deleted', [False, True])
+def test_preview_shows_the_groups_of_a_sequence_without_characters(
+        client, unsorted_change, deleted):
+    """
+    The preview shows the Characters block of a sequence that has groups
+    but no characters, as the issue page does once it is approved; not
+    when the change deletes all its groups.
+    """
+    revision = unsorted_change.storyrevisions.get()
+    revision.characters = ''
+    revision.save()
+    revision.story_character_revisions.all().delete()
+    revision.story_group_revisions.update(deleted=deleted)
+
+    response = client.get(reverse('preview_revision', kwargs={
+      'model_name': 'issue',
+      'id': unsorted_change.issuerevisions.get().id}))
+
+    html = response.content.decode()
+    assert _linked_names(html) == ([], [] if deleted else BY_SORT_NAME[1])
+    assert html.count('Characters:') == (0 if deleted else 1)
+
+
+@pytest.mark.django_db
 def test_remove_page_lists_appearances_by_sort_name(client, cast,
                                                     unsorted_change):
     """

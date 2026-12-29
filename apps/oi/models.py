@@ -7891,7 +7891,8 @@ class PreviewStory(Story):
 
     def has_characters(self):
         return self.revision.characters or \
-          self.revision.story_character_revisions.exclude(deleted=True)
+          self.revision.story_character_revisions.exclude(deleted=True) or \
+          self.revision.story_group_revisions.exclude(deleted=True)
 
     def show_characters(self):
         return self._show_characters(self)
