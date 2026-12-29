@@ -153,6 +153,7 @@ def _import_into_new_changeset(user, issue, content, file_format):
 
 def _error_text(response):
     """The text of the error page which the response leads to."""
+    assert 'error' in response['Location'], 'the upload did not stop'
     return Error.objects.get(
       error_key=response['Location'].split('=')[-1]).error_text
 
@@ -599,6 +600,9 @@ def _flat_with(user, story, column, value):
     ('credits', 'John Doe (script)',
      'creator name detail &quot;John Doe&quot; does not exist.'),
     ('type', 'comic', 'story type &quot;comic&quot; does not exist.'),
+    ('genre', 'war; humour', 'line 3, column genre: genre '
+                             '&quot;humour&quot; does not exist, '
+                             'candidates: adventure | drama | humor | '),
     ('notes', 'dangling ^', 'line 3, column notes'),
     ('title_inferred', 'maybe', 'expected &quot;yes&quot;')])
 def test_import_is_all_or_nothing(importer, credited_story, column, value,
@@ -1101,6 +1105,8 @@ def legacy_story(any_added_story, any_language):
     appearance(superman, earth_2, is_origin=True, notes='as Kal-El, once')
     appearance(clark, earth_2)
     story.characters = ''
+    # the upload takes only a genre of the official list
+    story.genre = 'humor'
     story.save()
     return story
 
@@ -3020,3 +3026,327 @@ def test_upload_reads_a_brand_the_issue_lacks_by_the_publisher(
 
     assert 'error' not in response['Location'], _error_text(response)
     assert list(issue_revision.brand_emblem.all()) == [namesake]
+
+
+def _file_with_genre(user, story, file_format, legacy, genre):
+    """
+    A file in the format with the genre in its first sequence: the file of
+    format 1.0 of LEGACY_STORIES if legacy, else the download of format 2.0
+    of the issue of the story. For the checks of the genre in an upload.
+    """
+    loaded = _load(_legacy_file(file_format) if legacy else
+                   _export(user, story.issue.id, file_format), file_format)
+    if file_format in ('json', 'yaml'):
+        loaded['story_set'][0]['genre'] = genre
+        if file_format == 'yaml':
+            return yaml.safe_dump(loaded).encode()
+        return json.dumps(loaded).encode()
+    # the TSV file ends with a line break
+    rows = [row for row in loaded if row != ['']]
+    if legacy:
+        rows[1][SEQUENCE_KEYS_1_0.index('genre')] = genre
+    else:
+        rows[2][rows[0].index('genre')] = genre
+    if file_format == 'csv':
+        text = io.StringIO()
+        csv.writer(text).writerows(rows)
+        return text.getvalue().encode()
+    return ''.join('\t'.join(row) + '\r\n' for row in rows).encode()
+
+
+def _import_sequences_into_new_changeset(user, issue, content, file_format):
+    """
+    Uploads the file with Import Sequences into a new change of the issue,
+    returns the response and the change.
+    """
+    changeset = Changeset.objects.create(indexer=user, state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+    IssueRevision.clone(issue, changeset)
+    response = import_export.import_sequences_from_file(
+      _request(user, 'post', {
+        'flatfile': SimpleUploadedFile('issue.' + file_format, content),
+        BUTTONS[file_format]: '1'}),
+      issue.id, changeset.id)
+    return response, changeset
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('legacy', [True, False])
+@pytest.mark.parametrize('genre, saved', [
+    ('Superhero; War', 'superhero; war'),
+    ('; superhero', 'superhero'),
+    ('fantasy-supernatural; Humor', 'fantasy; humor')])
+def test_upload_saves_the_genres_as_the_sequence_form_does(
+      importer, credited_story, file_format, legacy, genre, saved):
+    """
+    The genres of an upload are saved in lower case without empty parts, as
+    the sequence form saves them, in both formats (17,120 sequences of the
+    catalog have a genre in capitals, 4 an empty part); the name which the
+    form shows for fantasy is read as fantasy.
+    """
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      _file_with_genre(importer, credited_story, file_format, legacy, genre),
+      file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    assert issue_revision.changeset.storyrevisions.order_by(
+      'sequence_number').first().genre == saved
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_a_genre_of_line_breaks_is_no_genre(importer, credited_story,
+                                            file_format):
+    """
+    A genre of only line breaks, as sequence 473130 of the catalog has, is
+    uploaded as no genre.
+    """
+    genre = '\r\n\r\n' if file_format in ('json', 'yaml') else '^r^n^r^n'
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      _file_with_genre(importer, credited_story, file_format, False, genre),
+      file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    assert issue_revision.changeset.storyrevisions.get().genre == ''
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('legacy', [True, False])
+def test_an_unlisted_genre_stops_the_upload(importer, credited_story,
+                                            file_format, legacy):
+    """
+    A genre outside the official list stops the upload in both formats:
+    the page gives its place, the word and the genres of the list, no
+    sequence is added and the issue is unchanged.
+    """
+    # 125 sequences of issue 888556 have this genre
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      _file_with_genre(importer, credited_story, file_format, legacy,
+                       'satire-parody; humour'), file_format)
+
+    text = _page_text(response)
+    place = 'issue.story_set[0].genre' if file_format in ('json', 'yaml') \
+        else 'line %d, column genre' % (2 if legacy else 3)
+    assert 'at %s: genre "humour" does not exist, candidates: ' \
+        'adventure | drama | humor | ' % place in text
+    assert ' | war | western-frontier. ' in text
+    assert not issue_revision.changeset.storyrevisions.exists()
+    issue_revision.refresh_from_db()
+    issue = credited_story.issue
+    assert (issue_revision.number, issue_revision.notes) == (issue.number,
+                                                             issue.notes)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('legacy', [True, False])
+@pytest.mark.parametrize('genre', ['Superhero', 'humour'])
+def test_import_sequences_checks_the_genre(importer, credited_story, legacy,
+                                           genre):
+    """Import Sequences saves and refuses a genre as Import Issue does."""
+    content = _file_with_genre(importer, credited_story, 'csv', legacy,
+                               genre)
+    if legacy:
+        # Import Sequences reads each row of format 1.0 as a sequence
+        content = content.split(b'\r\n', 1)[1]
+
+    response, changeset = _import_sequences_into_new_changeset(
+      importer, credited_story.issue, content, 'csv')
+
+    if genre == 'humour':
+        assert 'column genre: genre "humour" does not exist, candidates: ' \
+            in _page_text(response)
+        assert not changeset.storyrevisions.exists()
+    else:
+        assert 'error' not in response['Location'], _error_text(response)
+        assert changeset.storyrevisions.order_by(
+          'sequence_number').first().genre == 'superhero'
+
+
+@pytest.mark.django_db
+def test_the_cover_of_a_variant_has_its_genre_checked(importer,
+                                                      credited_story):
+    """
+    The cover which comes with a variant on the Add Issues page has its
+    genre saved in lower case or refused, then no issue is added.
+    """
+    issue = credited_story.issue
+    added = Changeset.objects.filter(change_type=CTYPES['issue_add'],
+                                     indexer=importer)
+
+    response = _import_rows_to_series(importer, issue.series, [
+      _variant_row(issue), LEGACY_STORIES[1] + ['humour']])
+    assert 'at line 2, column genre: genre "humour" does not exist, ' in \
+        _page_text(response)
+    assert not added.exists()
+
+    response = _import_rows_to_series(importer, issue.series, [
+      _variant_row(issue), LEGACY_STORIES[1] + ['Superhero']])
+    assert 'error' not in response['Location'], _error_text(response)
+    assert added.get().storyrevisions.get().genre == 'superhero'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_a_genre_in_capitals_downloads_twice_the_same(
+      importer, credited_story, file_format):
+    """
+    The first download of format 2.0 writes a genre in capitals as the
+    upload saves it, so that the second download is the same file.
+    """
+    Story.objects.filter(id=credited_story.id).update(
+      genre='Science Fiction; War')
+    exported = _export(importer, credited_story.issue.id, file_format)
+    assert b'science fiction; war' in exported
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, exported, file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    reexported = _export(importer, issue_revision.id, file_format,
+                         revision=True)
+    assert _load(reexported, file_format) == _load(exported, file_format)
+
+
+@pytest.mark.django_db
+def test_the_downloads_keep_an_unlisted_genre(importer, credited_story,
+                                              client):
+    """
+    A download keeps a genre outside the official list: format 2.0 writes
+    it in lower case, the (TSV) download of today as it is stored.
+    """
+    Story.objects.filter(id=credited_story.id).update(
+      genre='; Humour; Satire-Parody')
+    issue = credited_story.issue
+
+    story, = issue_record(issue)['story_set']
+    assert story['genre'] == 'humour; satire-parody'
+
+    client.force_login(importer)
+    response = client.get(reverse('export_issue', args=[issue.id]))
+    rows = _load(response.content, 'tsv')
+    assert rows[1][SEQUENCE_KEYS_1_0.index('genre')] == \
+        '; Humour; Satire-Parody'
+
+
+@pytest.fixture
+def all_credit_types():
+    """
+    The credit types of the sequence form, and two of the combined ones of
+    the catalog, which the form splits when it is saved.
+    """
+    # the shared fixtures give their types a sort code below 100
+    for number, name in enumerate([
+          'script', 'pencils', 'inks', 'colors', 'letters', 'editing',
+          'pencils and inks', 'painting'], start=100):
+        CreditType.objects.get_or_create(name=name,
+                                         defaults={'sort_code': number})
+
+
+def _file_with_issue_credits(file_format, credits):
+    """A file of format 2.0 of an issue with only a number and credits."""
+    if file_format == 'json':
+        return json.dumps({'record': 'issue', 'number': '1',
+                           'credits': credits}).encode()
+    return ('record\tnumber\tcredits\r\nissue\t1\t%s\r\n' %
+            credits).encode()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('credits, message', [
+    ('Jane Doe (script)', 'position 11: not for this credit "script", '
+                          'candidates: editing.'),
+    ('Jane Doe (editing); Jane Doe (Letters)',
+     'position 31: not for this credit "Letters", candidates: editing.'),
+    ('Jane Doe', 'position 1: missing credit type "Jane Doe", '
+                 'candidates: editing.')])
+@pytest.mark.parametrize('file_format', ['tsv', 'json'])
+def test_a_credit_of_an_issue_is_editing(importer, credited_story,
+                                         all_credit_types, credits, message,
+                                         file_format):
+    """
+    A credit of an issue has the credit type editing, the only one which
+    the issue form offers; another type stops the upload at its place.
+    """
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      _file_with_issue_credits(file_format, credits), file_format)
+
+    place = 'issue.credits' if file_format == 'json' \
+        else 'line 2, column credits'
+    assert 'at %s, %s' % (place, message) in _page_text(response)
+    assert not issue_revision.issue_credit_revisions.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', ['tsv', 'json'])
+def test_an_editing_credit_of_an_issue_is_saved(importer, credited_story,
+                                                all_credit_types,
+                                                file_format):
+    """The credit type editing of a credit of an issue is still taken."""
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      _file_with_issue_credits(file_format, 'Jane Doe (Editing) (credited)'),
+      file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    credit = issue_revision.issue_credit_revisions.get()
+    assert (credit.creator.name, credit.credit_type.name,
+            credit.is_credited) == ('Jane Doe', 'editing', True)
+
+
+@pytest.mark.django_db
+def test_a_combined_credit_type_is_refused(importer, credited_story,
+                                           all_credit_types):
+    """
+    A credit of a sequence has one of the six types of the sequence form; a
+    combined type stops the upload, which lists the six.
+    """
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      _flat_with(importer, credited_story, 'credits',
+                 'Jane Doe (pencils and inks)'), 'tsv')
+
+    assert 'at line 3, column credits, position 1: missing credit type ' \
+        '"Jane Doe", candidates: colors | editing | inks | letters | ' \
+        'pencils | script.' in _page_text(response)
+    assert not issue_revision.changeset.storyrevisions.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('escaped', [False, True])
+def test_painting_is_a_credit_name(importer, credited_story,
+                                   all_credit_types, file_format, escaped):
+    """
+    'painting' after a credit type is a credit name, as in 265,371 credits
+    of the catalog: written without an escape and read back the same; a
+    file which escapes it is read the same.
+    """
+    StoryCredit.objects.filter(
+      story=credited_story, credit_type__name='script').delete()
+    StoryCredit.objects.filter(story=credited_story).update(
+      is_credited=False, credited_as='', is_signed=False, signature=None,
+      signed_as='', credit_name='painting')
+    exported = _export(importer, credited_story.issue.id, file_format)
+    assert b'Jane Doe (pencils) (painting)' in exported
+
+    content = exported
+    if escaped:
+        content = exported.replace(b'(painting)', b'(^painting)')
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, content, file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    credit = issue_revision.changeset.storyrevisions.get() \
+        .story_credit_revisions.get()
+    assert (credit.credit_type.name, credit.credit_name) == (
+      'pencils', 'painting')
+    reexported = _export(importer, issue_revision.id, file_format,
+                         revision=True)
+    assert _load(reexported, file_format) == _load(exported, file_format)

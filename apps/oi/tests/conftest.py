@@ -776,5 +776,7 @@ def story_with_characters(any_added_story, any_language):
     appearance(ben, [group], universe=dc, group_universe=marvel,
                is_origin=True)
     story.characters = 'Ben Parker (Flashback; Cameo)'
+    # the upload takes only a genre of the official list
+    story.genre = 'humor'
     story.save()
     return story
