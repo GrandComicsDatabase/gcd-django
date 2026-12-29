@@ -201,6 +201,49 @@ def test_detail_reads_do_not_grow_with_the_sequences(client, catalog):
     assert len(_detail_reads(large)) == len(_detail_reads(small))
 
 
+def _lengths_of_id_lists(sql):
+    """Return how many ids each IN list of the statement names."""
+    return [ids.count(',') + 1
+            for ids in re.findall(r' IN \(([\d, ]+)\)', sql)]
+
+
+def test_details_of_many_sequences_are_read_for_250_at_a_time(client,
+                                                              catalog):
+    """An Issue with 251 sequences reads each detail in two statements.
+
+    None names more than 250 sequences, and the last sequence of the
+    first part and the only one of the second show their details.
+    """
+    issue, story = catalog['issue'], catalog['story']
+    first = story('Sequence number 0', full=False)
+    Story.objects.bulk_create([
+        Story(issue=issue, title=f'Sequence number {number}',
+              type=first.type, page_count=1, sequence_number=number + 1)
+        for number in range(1, 249)])
+    last = []
+    for number in (250, 251):
+        sequence = story(f'Full sequence {number}')
+        Story.objects.filter(pk=sequence.pk).update(sequence_number=number)
+        _group_appearance(sequence)
+        last.append(sequence)
+
+    html, queries = _published(client, issue)
+
+    for sequence in last:
+        panel = _section(html, sequence)
+        assert f'Detail group of sequence {sequence.pk}'.encode() in panel
+        assert f'Active award of {sequence.title}'.encode() in html
+    assert html.count(b'Zebra detail keyword') == 2
+    for table in ('taggit_taggeditem', 'gcd_received_award',
+                  'gcd_character_order', 'gcd_story_character',
+                  'gcd_group_character'):
+        reads = [query['sql'] for query in queries
+                 if f'FROM `{table}`' in query['sql']
+                 and max(_lengths_of_id_lists(query['sql']), default=0)]
+        lengths = [max(_lengths_of_id_lists(sql)) for sql in reads]
+        assert lengths == [250, 1], (table, lengths)
+
+
 def test_page_reads_do_not_grow_without_appearances(client, catalog):
     """Sequences with no appearances: the whole page is constant."""
     story = catalog['story']

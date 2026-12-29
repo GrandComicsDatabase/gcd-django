@@ -940,13 +940,67 @@ def test_same_sort_names_of_a_revision_are_shown_in_revision_order(cast):
                                                     'Twin Alpha']
 
 
+def _unsorted_names(cast):
+    """
+    Two characters and two teams: the first of each pair, by the id and
+    by the name itself, is the last one by its sort name.
+    """
+    characters, teams = [], []
+    for name, sort_name in (('Alice Young', 'Young, Alice'),
+                            ('Zelda Abbot', 'Abbot, Zelda')):
+        character = cast._name(name, '')
+        character.sort_name = sort_name
+        character.save()
+        characters.append(character)
+    for name, sort_name in (('A Yellow Team', 'Yellow Team'),
+                            ('The Azure Team', 'Azure Team')):
+        group = Group.objects.create(
+          name=name, sort_name=sort_name, disambiguation='',
+          language=cast.language, description='', notes='')
+        teams.append(GroupNameDetail.objects.create(
+          name=name, sort_name=sort_name, group=group,
+          is_official_name=True))
+    return characters, teams
+
+
+def _linked_names(html):
+    """The characters and the teams that html links, in its order."""
+    return (re.findall(r'<a href="/character/\d+/">([^<]+)</a>', html),
+            re.findall(r'<a href="/group/\d+/"><b>([^<]+)</b></a>', html))
+
+
+# _unsorted_names by the sort names.
+BY_SORT_NAME = (['Zelda Abbot', 'Alice Young'],
+                ['The Azure Team', 'A Yellow Team'])
+
+
+@pytest.mark.django_db
+def test_a_sequence_lists_its_appearances_by_sort_name(client, cast):
+    """
+    The issue page, and the credit of a sequence that the page did not
+    load, list the characters and the teams by their sort name, as beta
+    does, and not in the order in which they were added.
+    """
+    story = Story.objects.create(issue=cast.issues[0], type=cast.comic,
+                                 sequence_number=1)
+    characters, teams = _unsorted_names(cast)
+    for character in characters:
+        _appear(story, character, None)
+    for team in teams:
+        StoryGroup.objects.create(story=story, group_name=team, notes='')
+
+    response = client.get(story.issue.get_absolute_url())
+
+    assert _linked_names(response.content.decode()) == BY_SORT_NAME
+    assert _linked_names(Story.objects.get(id=story.id)
+                         .show_characters()) == BY_SORT_NAME
+
+
 @pytest.fixture
 def unsorted_change(client, cast):
     """
-    An open change of an issue with a sequence of two characters and two
-    teams, seen by its indexer. The first character and the first team of
-    each pair, by the id of the appearance, by the id of the name and by
-    the name itself, is the last one by its sort name.
+    An open change of an issue with a sequence of the characters and the
+    teams of _unsorted_names, added in their order, seen by its indexer.
     """
     revision = _revision(cast, 'plain')
     changeset, issue = revision.changeset, revision.issue
@@ -958,22 +1012,12 @@ def unsorted_change(client, cast):
                            seen_privacy_policy=True)
     revision.story_character_revisions.all().delete()
     revision.story_group_revisions.all().delete()
-    for name, sort_name in (('Alice Young', 'Young, Alice'),
-                            ('Zelda Abbot', 'Abbot, Zelda')):
-        appearance = cast._name(name, '')
-        appearance.sort_name = sort_name
-        appearance.save()
-        StoryCharacterRevision(character=appearance).save_added_revision(
+    characters, teams = _unsorted_names(cast)
+    for character in characters:
+        StoryCharacterRevision(character=character).save_added_revision(
           changeset=changeset, story_revision=revision)
-    for name, sort_name in (('A Yellow Team', 'Yellow Team'),
-                            ('The Azure Team', 'Azure Team')):
-        group = Group.objects.create(
-          name=name, sort_name=sort_name, disambiguation='',
-          language=cast.language, description='', notes='')
-        appearance = GroupNameDetail.objects.create(
-          name=name, sort_name=sort_name, group=group,
-          is_official_name=True)
-        StoryGroupRevision(group_name=appearance).save_added_revision(
+    for team in teams:
+        StoryGroupRevision(group_name=team).save_added_revision(
           changeset=changeset, story_revision=revision)
     client.force_login(changeset.indexer)
     return changeset
@@ -996,12 +1040,7 @@ def test_pages_of_a_change_list_appearances_by_sort_name(
           'id': unsorted_change.issuerevisions.get().id})
     response = client.get(url)
     assert response.status_code == 200
-    html = response.content.decode()
-
-    assert re.findall(r'<a href="/character/\d+/">([^<]+)</a>', html) == [
-      'Zelda Abbot', 'Alice Young']
-    assert re.findall(r'<a href="/group/\d+/"><b>([^<]+)</b></a>', html) == [
-      'The Azure Team', 'A Yellow Team']
+    assert _linked_names(response.content.decode()) == BY_SORT_NAME
 
 
 def _discarded_revision(cast, variant, issue=0, edit=None):
@@ -1106,6 +1145,166 @@ def test_a_discarded_revision_is_compared_with_the_data_of_its_time(cast):
     revision.compare_changes()
 
     assert not revision.changed['characters']
+
+
+@pytest.mark.django_db
+def test_a_discarded_edit_is_compared_with_the_last_of_one_time(cast):
+    """
+    Approved revisions of an appearance made at the same time as the
+    discarded one count as approved before it, and the last of them by
+    its id is the one it is compared with: only that one has the role of
+    the discarded revision, so the characters are not marked as changed.
+    """
+    revision = _edited_revision(cast, 'more')
+    made = revision.story_character_revisions.get(character=cast.another)
+    approved = made.previous_revision
+    StoryCharacterRevision.objects.filter(id=approved.id).update(role=None)
+    for role in (None, made.role):
+        other = StoryCharacterRevision.objects.create(
+          changeset=approved.changeset,
+          story_revision=approved.story_revision,
+          story_character=approved.story_character,
+          character=approved.character, committed=True, role=role,
+          universe=approved.universe)
+        StoryCharacterRevision.objects.filter(id=other.id).update(
+          created=made.created)
+    revision.changeset.discard(revision.changeset.indexer, 'Not wanted.')
+    revision = StoryRevision.objects.get(id=revision.id)
+
+    revision.compare_changes()
+
+    assert not revision.changed['characters']
+
+
+@pytest.mark.django_db
+def test_a_discarded_edit_needs_no_approved_revision_after_a_change(cast):
+    """
+    The comparison of a discarded change stops at the first appearance
+    that changed. A later one that has no approved revision, as data
+    older than the revisions, does not stop the page with an error.
+    """
+    revision = _edited_revision(cast, 'more')
+    edited = revision.story_character_revisions.get(character=cast.another)
+    edited.role = None
+    edited.save()
+    later = revision.story_character_revisions.get(character=cast.third)
+    StoryCharacterRevision.objects.filter(
+      id=later.previous_revision_id).update(committed=None)
+    revision.changeset.discard(revision.changeset.indexer, 'Not wanted.')
+    revision = StoryRevision.objects.get(id=revision.id)
+
+    revision.compare_changes()
+
+    assert revision.changed['characters']
+
+
+def _discarded_additions(cast):
+    """
+    The revision of an approved sequence in a discarded change, whose
+    only appearance the change adds.
+    """
+    revision = _edited_revision(cast, 'plain')
+    revision.story_character_revisions.all().delete()
+    StoryCharacterRevision(character=cast.third).save_added_revision(
+      changeset=revision.changeset, story_revision=revision)
+    revision.changeset.discard(revision.changeset.indexer, 'Not wanted.')
+    return StoryRevision.objects.get(id=revision.id)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change', [
+  lambda cast: _edited_revision(cast, 'more'), _discarded_additions],
+  ids=['open edit', 'discarded additions'])
+def test_no_approved_revision_is_looked_for_when_none_is_needed(cast,
+                                                                change):
+    """
+    The appearances of an open change store their approved revision, and
+    those that a discarded change adds have none: the comparison reads
+    the revisions of the appearances once and looks for no other.
+    """
+    revision = change(cast)
+    with CaptureQueriesContext(connection) as queries:
+        revision.compare_changes()
+    reads = [query['sql'] for query in queries.captured_queries
+             if 'FROM `oi_story_character_revision`' in query['sql']]
+    assert len(reads) == 1, reads
+
+
+@pytest.mark.django_db
+def test_other_relations_of_characters_show_no_civilian_identity(client,
+                                                                 cast):
+    """
+    A relation of another type between two characters of a sequence does
+    not make one the civilian identity of the other: each display shows
+    the characters as without the relation.
+    """
+    other_type = CharacterRelationType.objects.get_or_create(
+      id=3, defaults={'type': 'related to', 'reverse_type': 'related to'})[0]
+    CharacterRelation.objects.create(
+      from_character=cast.first.character,
+      to_character=cast.second.character, relation_type=other_type,
+      notes='')
+    story = Story.objects.create(issue=cast.issues[0], type=cast.comic,
+                                 sequence_number=1)
+    for name in (cast.first, cast.second):
+        _appear(story, name, None)
+
+    shown = _shown(client, story)
+
+    assert shown['text'] == 'First Member; Second Member'
+    assert shown['by name'] == [[], [['First Member', [], None],
+                                     ['Second Member', [], None]]]
+    assert shown['issue page'] == ['Characters: First Member Second Member']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('display', ['linked', 'issue page'])
+def test_only_relations_of_the_characters_shown_are_read(client, cast,
+                                                         display):
+    """
+    The read of the relations between characters names the characters of
+    the sequence, so that it does not read those of all characters.
+    """
+    story = _sequence(cast, 'plain')
+    with CaptureQueriesContext(connection) as queries:
+        DISPLAYS[display](client, story)
+    reads = [query['sql'] for query in queries.captured_queries
+             if 'FROM `gcd_character_relation`' in query['sql']]
+    assert len(reads) == 1, reads
+    named = re.search(r'`from_character_id` IN \(([\d, ]+)\)', reads[0])
+    assert {int(number) for number in named.group(1).split(',')} == {
+      name.character_id for name in (cast.hero, cast.person, cast.first,
+                                     cast.second, cast.other)}
+
+
+@pytest.mark.django_db
+def test_identities_of_a_query_read_as_often_for_more_items(cast):
+    """
+    The forms of a change give the identities a query of the appearances,
+    not a list: the characters come with it, in as many statements for a
+    sequence with more characters.
+    """
+    counts = []
+    for issue, variant in enumerate(('plain', 'more')):
+        story = _sequence(cast, variant, issue)
+        with CaptureQueriesContext(connection) as queries:
+            _build_character_identity_cache(story.appearing_characters.all())
+        counts.append(len(queries.captured_queries))
+    assert counts[0] == counts[1]
+
+
+@pytest.mark.django_db
+def test_no_universe_note_for_an_issue_without_a_date(cast):
+    """
+    The compare cell of a sequence whose issue has no key date shows its
+    universes without a note that they were used before their year.
+    """
+    story = _sequence(cast, 'plain')
+    Issue.objects.filter(id=story.issue_id).update(key_date='')
+    shown = show_characters(Story.objects.get(id=story.id),
+                            css_style=False, compare=True)
+    assert 'Some Multiverse : Some Universe' in shown
+    assert 'Note: Universe' not in shown
 
 
 class _Appearance:

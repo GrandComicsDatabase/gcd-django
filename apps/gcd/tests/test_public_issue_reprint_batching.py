@@ -297,6 +297,77 @@ def test_reprint_chains_add_no_queries_per_reprinted_sequence(
     assert len(four_queries) == len(two_queries)
 
 
+def _many_sequences(issue, story, number):
+    """Make ``number`` sequences of ``issue``; return them in order."""
+    first = story(issue, 'Sequence of many 1')
+    Story.objects.bulk_create([
+        Story(issue=issue, title=f'Sequence of many {index}',
+              type=first.type, page_count=1, sequence_number=index)
+        for index in range(2, number + 1)])
+    return list(issue.story_set.order_by('sequence_number'))
+
+
+def _lengths_of_id_lists(queries, table):
+    """Return the length of the longest IN list of each read of table."""
+    lengths = []
+    for query in queries:
+        lists = re.findall(r' IN \(([\d, ]+)\)', query['sql'])
+        if f'FROM `{table}`' in query['sql'] and lists:
+            lengths.append(max(ids.count(',') + 1 for ids in lists))
+    return lengths
+
+
+def test_reprints_of_many_sequences_are_read_for_250_at_a_time(
+        client, catalog):
+    """
+    An Issue with 251 sequences, each a reprint of the cover of another
+    Issue: the reprints and the publisher codes are read with at most
+    250 ids in a statement, and the last covers show their codes.
+    """
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    shown = _many_sequences(issue, story, 251)
+    code_type = CodeNumberType.objects.get_or_create(
+        id=1, defaults={'name': 'Public reprint test code'})[0]
+    for index, sequence in enumerate(shown, start=1):
+        source = make_issue('1940-01-00', publication_date='1940')
+        PublisherCodeNumber.objects.create(
+            issue=source, number_type=code_type, number=f'M-{index}')
+        Reprint.objects.create(
+            origin=story(source, f'Cover {index}', kind='cover', sequence=0),
+            target=sequence)
+
+    html, queries = _published(client, issue)
+
+    for index in (1, 249, 250, 251):
+        assert f'(M-{index})'.encode() in html
+    # The rows from and in the sequences, then those of the covers.
+    assert sorted(_lengths_of_id_lists(
+        queries, Reprint._meta.db_table)) == [1, 1, 1, 250, 250, 250]
+    assert sorted(_lengths_of_id_lists(
+        queries, PublisherCodeNumber._meta.db_table)) == [1, 250]
+
+
+def test_one_source_of_many_sequences_is_read_once(client, catalog):
+    """
+    251 sequences reprinted from one sequence, itself a reprint: the page
+    shows the further reprint once for each of them.
+    """
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    source = story(make_issue('1940-01-00'), 'Source of all')
+    Reprint.objects.create(origin=story(make_issue('1930-01-00'), 'Oldest'),
+                           target=source, notes='Further reprint note')
+    Reprint.objects.bulk_create([
+        Reprint(origin=source, origin_issue=source.issue, target=sequence,
+                target_issue=issue)
+        for sequence in _many_sequences(issue, story, 251)])
+
+    html, _ = _published(client, issue)
+
+    assert html.count(b'Further reprint note') == 251
+
+
 def test_reprint_cycle_is_read_once(client, catalog):
     """A sequence reprinted from and in the same sequence ends the page.
 
