@@ -5,6 +5,7 @@
 import re
 from collections import Counter
 from math import ceil
+from types import SimpleNamespace
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
 from operator import attrgetter
@@ -85,7 +86,8 @@ from apps.gcd.models.feature import FeatureTable, CreatorFeatureTable, \
                                     CharacterFeatureTable, \
                                     GroupFeatureTable, FeatureLogoTable, \
                                     DailyChangesFeatureTable
-from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
+from apps.gcd.models.issue import issue_descriptor, IssueTable, \
+                                  BrandGroupIssueTable, \
                                   BrandGroupIssueCoverTable, \
                                   BrandEmblemIssueTable, \
                                   BrandEmblemIssueCoverTable, \
@@ -2750,13 +2752,35 @@ def series_characters(request, series_id):
     return generic_sortable_list(request, characters, table, template, context)
 
 
-def _text_character_rows(sequences):
+# the fields of the issue that series_text_characters reads with each text
+TEXT_CHARACTER_ISSUE_FIELDS = (
+    'id', 'number', 'title', 'volume', 'volume_not_printed',
+    'display_volume_with_number', 'variant_name', 'publication_date')
+
+
+def _first_appearance_label(issue):
+    """
+    The label of an issue in the first appearance of the text character
+    list: its descriptor as on the other pages, with the volume and the
+    title where the site shows them, and its variant name. issue holds
+    the series and TEXT_CHARACTER_ISSUE_FIELDS.
+
+    The number itself is the label where both are empty, for the [nn] of
+    a singleton: the link to the issue needs a text.
+    """
+    label = issue_descriptor(issue)
+    if issue.variant_name:
+        label = ('%s [%s]' % (label, issue.variant_name)).strip()
+    return label or issue.number
+
+
+def _text_character_rows(series, sequences):
     """
     The names in the characters texts of sequences, one row per name.
 
-    sequences gives (sequence id, issue id, issue number, variant name,
-    publication date, text) in the order of the series; a row keeps the
-    first issue with its name. A row is a name that starts an item
+    sequences gives (sequence id, text, and the values of
+    TEXT_CHARACTER_ISSUE_FIELDS) in the order of the series; a row keeps
+    the first issue with its name. A row is a name that starts an item
     of a text: the reader cannot tell the other names of a character from
     the members of a group in square brackets, so these are not rows.
     Names that differ only in case or white space are one row, shown in
@@ -2770,10 +2794,15 @@ def _text_character_rows(sequences):
     keys = {}
     unread_items = 0
     unread_sequences = set()
-    for position, (story_id, issue_id, number, variant, published, text) \
-            in enumerate(sequences):
-        if variant:
-            number = '%s [%s]' % (number, variant)
+    issue = None
+    for position, (story_id, text, *values) in enumerate(sequences):
+        issue_id = values[0]
+        if issue is None or issue.id != issue_id:
+            # the values read with the text: no query for the issue, and
+            # no model object, slow to build for thousands of issues
+            issue = SimpleNamespace(series=series, **dict(zip(
+              TEXT_CHARACTER_ISSUE_FIELDS, values)))
+            label = _first_appearance_label(issue)
         for name in item_names(text):
             if name is None:
                 unread_items += 1
@@ -2786,8 +2815,8 @@ def _text_character_rows(sequences):
                 names[key] = {'key': key, 'spellings': Counter(),
                               'issues': set(), 'sequences': set(),
                               'first_issue_id': issue_id,
-                              'first_number': number,
-                              'first_date': published,
+                              'first_number': label,
+                              'first_date': issue.publication_date,
                               'first_sort': position}
             entry = names[key]
             entry['spellings'][name] += 1
@@ -2811,21 +2840,21 @@ def series_text_characters(request, series_id):
 
     Reading all texts of a large series takes seconds, so the result is
     cached under the series and its modified time, which the approval of
-    an issue changeset updates.
+    an issue changeset updates. The key names what the rows hold, the
+    labels of the issues: a change of the rows needs a new name.
     """
     series = get_gcd_object(Series, series_id)
-    cache_key = 'series_text_characters_%d_%s' % (
+    cache_key = 'series_text_characters_labels_%d_%s' % (
       series.id, series.modified.strftime('%Y%m%d%H%M%S%f'))
     found = cache.get(cache_key)
     if found is None:
         sequences = series.text_character_stories()\
                           .order_by('issue__sort_code', 'sequence_number',
                                     'id')\
-                          .values_list('id', 'issue_id', 'issue__number',
-                                       'issue__variant_name',
-                                       'issue__publication_date',
-                                       'characters')
-        found = _text_character_rows(sequences)
+                          .values_list('id', 'characters', *(
+                            'issue__%s' % field
+                            for field in TEXT_CHARACTER_ISSUE_FIELDS))
+        found = _text_character_rows(series, sequences)
         cache.set(cache_key, found, 24 * 60 * 60)
     rows, unread_items, unread_sequences = found
 
