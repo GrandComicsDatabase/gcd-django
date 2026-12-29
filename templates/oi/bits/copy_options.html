@@ -30,13 +30,13 @@ apps/oi/views.py, those above several sequences from _copy_boxes_for_all.
     <fieldset>
       {% if options.for_all %}
         <legend>Options for All Sequences</legend>
-        <p>Also copy, for all sequences:</p>
+        <p class="px-1">Also copy, for all sequences:</p>
       {% else %}
         <legend>Also copy</legend>
         <input type="hidden" name="{{ options.shown_name }}"
                value="{{ options.shown }}">
       {% endif %}
-      <div class="flex flex-wrap gap-x-4">
+      <div class="px-1 flex flex-wrap gap-x-4">
         {% for box in options.boxes %}
           <label>
             <input type="checkbox"
