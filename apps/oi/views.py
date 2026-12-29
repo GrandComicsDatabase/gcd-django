@@ -6150,7 +6150,7 @@ def _values_changed_by_series(issue_revision, new_series):
         # _copy_fields_to skips the field, but the printers are links
         if field == 'indicia_printer':
             old_value = new_value
-        elif issue_revision.committed and old_value != new_value:
+        elif old_value != new_value:
             # an earlier change was not saved, or this one: the issue has
             # the value which was kept
             old_value = _series_field_value(issue_revision.issue, field)
