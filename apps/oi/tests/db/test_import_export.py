@@ -8,6 +8,7 @@ from collections import Counter
 from decimal import Decimal
 from html.parser import HTMLParser
 
+import chardet
 import pytest
 import yaml
 
@@ -3681,3 +3682,91 @@ def test_the_form_refuses_the_signature_of_another_creator(
 
     form.is_valid()
     assert form.non_field_errors() == errors
+
+
+def _post_upload(client, user, view_name, issue, content, file_format):
+    """
+    The response of the server for the file, posted by the user to the
+    view of an upload form, an error 500 as a response; for Import Issue
+    and Import Sequences into a new change of the issue.
+    """
+    client.force_login(user)
+    client.raise_request_exception = False
+    name, args = 'file', [issue.series_id]
+    if view_name != 'import_issues_to_series':
+        changeset = Changeset.objects.create(
+          indexer=user, state=states.OPEN, change_type=CTYPES['issue'])
+        IssueRevision.clone(issue, changeset)
+        name, args = 'flatfile', [issue.id, changeset.id]
+    return client.post(reverse(view_name, args=args), {
+      name: SimpleUploadedFile('issue.' + file_format, content),
+      BUTTONS[file_format]: '1'})
+
+
+UPLOADS = ['import_issues_to_series', 'import_issue', 'import_stories']
+NO_TEXT_FILE = 'The file cannot be read as text. Choose a CSV, TSV, JSON ' \
+    'or YAML file; save a spreadsheet, such as an .xlsx or .ods file, as ' \
+    'CSV first.'
+# bytes of a file which is not UTF-8, with the encoding chardet names
+NO_ENCODING = b'PK\x03\x04\xf2\xc6\xda\xca\xe3D'
+NO_TEXT_FILES = [
+  (NO_ENCODING, None),
+  # an encoding which cannot read it
+  (b'n\x81mero caf\xe9 \x8d', 'Windows-1254'),
+  # an encoding which Python does not have
+  (b'\xfe\xff\x00\x00abcd', 'X-ISO-10646-UCS-4-3412'),
+  # the start of an .xlsx file, taken for a text with NUL characters
+  (b'PK\x03\x04\x14\x00\x06\x00\x08\x00\x00\x00!\x00\xb5\x91',
+   'Windows-1252')]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('view_name', UPLOADS)
+def test_a_file_of_no_known_encoding_is_refused(
+      importer, credited_story, client, view_name, file_format):
+    """
+    A file whose encoding is not known, such as an .xlsx file chosen by
+    mistake, is refused by each button of each upload form with the error
+    page, which says what file to choose.
+    """
+    response = _post_upload(client, importer, view_name,
+                            credited_story.issue, NO_ENCODING, file_format)
+
+    assert response.status_code == 302
+    assert NO_TEXT_FILE + ' Back to the <a href=' in _page_text(response)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('content, encoding', NO_TEXT_FILES)
+def test_a_file_which_is_no_text_is_refused(
+      importer, credited_story, client, content, encoding):
+    """
+    A file which is no text gets the same error page, whatever encoding is
+    detected for it.
+    """
+    assert chardet.detect(content)['encoding'] == encoding
+
+    response = _post_upload(client, importer, 'import_issue',
+                            credited_story.issue, content, 'csv')
+
+    assert response.status_code == 302
+    assert NO_TEXT_FILE in _page_text(response)
+
+
+@pytest.mark.django_db
+def test_a_cell_too_long_for_a_csv_file_is_refused(
+      importer, credited_story, client):
+    """
+    A CSV file with a cell longer than Python reads, as after a quote
+    which is never closed, is refused with the error page.
+    """
+    content = b'record,number,notes\r\nissue,5,"' + \
+        b'x' * (csv.field_size_limit() + 1)
+
+    response = _post_upload(client, importer, 'import_issue',
+                            credited_story.issue, content, 'csv')
+
+    assert response.status_code == 302
+    assert 'Invalid CSV format: field larger than field limit' in \
+        _page_text(response)
