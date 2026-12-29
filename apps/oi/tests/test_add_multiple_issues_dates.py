@@ -427,7 +427,7 @@ def test_first_submit_with_dates_shows_the_list(
                                             for month in range(1, 13)]
     assert _texts(rows) == MONTHLY
     assert not any(row['skip'] for row in rows)
-    assert '12 issues, from 1990-01-15 to 1990-12-15.' in _words(response)
+    assert '12 issues, from 1990-01 to 1990-12.' in _words(response)
     assert _counts() == before
 
 
@@ -471,7 +471,7 @@ def test_each_control_of_the_list_has_a_label(
     reader.feed(page.content.decode())
 
     for row, month in enumerate(range(1, 13)):
-        day = '1990-%02d-15' % month
+        day = '1990-%02d' % month
         for name, words in [('publication_date', 'Publication date of'),
                             ('key_date', 'Keydate of'),
                             ('skip', 'No issue on')]:
@@ -628,7 +628,7 @@ def test_date_ticked_no_issue_moves_the_issues_on(
     assert (issues[1][0].isoformat(), str(issues[1][1])) == \
         ('1990-03-15', '2')
     assert _texts(rows)[-1] == ('January 1991', '1991-01-00')
-    assert '12 issues, from 1990-01-15 to 1991-01-15.' in _words(page)
+    assert '12 issues, from 1990-01 to 1991-01.' in _words(page)
 
     response = _post(adding_client, page, action, {})
 
@@ -975,8 +975,8 @@ def _creator_name(name):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('button, dated, shown', [
-  ('preview', True, '12 issues, from 1990-01-15 to 1990-12-15.'),
-  ('add', True, '12 issues, from 1990-01-15 to 1990-12-15.'),
+  ('preview', True, '12 issues, from 1990-01 to 1990-12.'),
+  ('add', True, '12 issues, from 1990-01 to 1990-12.'),
   ('preview', False, 'Enter the first date to preview the dates.')])
 def test_untouched_credits_row_shows_no_errors(
       adding_client, any_added_series, add_values, editing_credit_type,
@@ -1081,7 +1081,7 @@ def test_error_of_the_form_keeps_the_list_as_typed(
     assert _texts(_rows(page, action)) == TYPED_LIST
     assert _ticked(_rows(page, action)) == ['1990-04-15']
     assert _numbers(page) == numbers
-    assert '12 issues, from 1990-01-15 to 1990-12-15.' in _words(page)
+    assert '12 issues, from 1990-01 to 1990-12.' in _words(page)
     page = _post(adding_client, page, action, {'number_of_issues': '12'})
     assert _ticked(_rows(page, action)) == ['1990-04-15']
     assert _counts() == before
@@ -1256,12 +1256,13 @@ def test_error_page_keeps_the_basis_of_its_list(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('change, noted', [
-  ({'page_count': 'abc'}, True), ({'date_pattern': '{month}'}, False)])
+@pytest.mark.parametrize('change', [
+  {'page_count': 'abc'}, {'date_pattern': '{month}'}])
 def test_note_of_dates_without_a_day_stays_with_an_error(
-      adding_client, any_added_series, add_values, change, noted):
+      adding_client, any_added_series, add_values, change):
     """The note about dates without a day stays above the list of a page
-    with an error, but when the written form itself is wrong."""
+    with an error, also when the written form itself is wrong: the list
+    still has these dates."""
     action = _url(any_added_series)
     page = _list(adding_client, any_added_series, add_values,
                  date_unit='weeks')
@@ -1270,4 +1271,166 @@ def test_note_of_dates_without_a_day_stays_with_an_error(
 
     assert 'dates-TOTAL_FORMS' in _rendered(page, action)
     assert len(_rows(page, action)) == 12
-    assert (NO_DAY_NOTE in _words(page)) == noted
+    assert NO_DAY_NOTE in _words(page)
+
+
+# A first date without its day, for a series that comes out by months.
+DAY_NEEDED = 'Enter the day too, as YYYY-MM-DD: the dates need it.'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('method', METHODS)
+@pytest.mark.parametrize('interval, pattern', [
+  ('1', '{month} {year}'), ('3', '{year}')])
+def test_month_as_first_date_gives_the_list_of_its_first_day(
+      adding_client, any_added_series, add_values, method, interval, pattern):
+    """1990-01 with months is the same rule as 1990-01-01: the same rows,
+    days and texts, on each of the four forms."""
+    action = _url(any_added_series, method)
+    changes = {'date_interval': interval, 'date_pattern': pattern}
+
+    by_month, by_day = [
+      _list(adding_client, any_added_series, add_values, method,
+            first_date=first_date, **changes)
+      for first_date in ('1990-01', '1990-01-01')]
+
+    assert by_month.context['form'].errors == {}
+    assert len(_rows(by_month, action)) == 12
+    assert _rows(by_month, action) == _rows(by_day, action)
+
+
+@pytest.mark.django_db
+def test_month_as_first_date_saves_the_dates_of_its_list(
+      adding_client, any_added_series, add_values):
+    """The list made from 1990-01 is saved as it is shown."""
+    page = _list(adding_client, any_added_series, add_values,
+                 first_date='1990-01')
+
+    response = _post(adding_client, page, _url(any_added_series), {})
+
+    assert response.status_code == 302
+    assert _saved_dates(any_added_series) == MONTHLY
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('button', ['add', 'preview'])
+@pytest.mark.parametrize('changes', [
+  {'date_unit': 'days'}, {'date_unit': 'weeks'},
+  {'date_unit': 'weeks', 'date_weekdays': ['2']},
+  {'date_pattern': '{day} {month} {year}'}])
+def test_month_as_first_date_is_refused_where_a_day_is_needed(
+      adding_client, any_added_series, add_values, changes, button):
+    """Days, weeks and a date written with its day cannot start from a
+    month: no day is guessed, the page asks for it and saves nothing."""
+    action = _url(any_added_series)
+    before = _counts()
+
+    page = _post(adding_client, adding_client.get(action), action,
+                 _dated(add_values, first_date='1990-01', **changes), button)
+
+    assert page.status_code == 200
+    assert page.context['form'].errors['first_date'] == [DAY_NEEDED]
+    assert _rendered(page, action)['first_date'] == ['1990-01']
+    assert 'dates-TOTAL_FORMS' not in _rendered(page, action)
+    assert _counts() == before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('first_date', ['1990', '1990-13', '01-1990'])
+def test_first_date_that_is_no_month_and_no_day_is_refused(
+      adding_client, any_added_series, add_values, first_date):
+    """Only YYYY-MM-DD and YYYY-MM are a first date."""
+    page = _list(adding_client, any_added_series, add_values,
+                 first_date=first_date)
+
+    assert page.context['form'].errors['first_date'] == [
+      'Enter a valid date.']
+
+
+def _days_shown(response):
+    """Return the text of the first cell of each row of the list."""
+    listed = response.content.decode().split('No issue</td>')[1]
+    cells = re.findall(r'<tr>\s*<td.*?</td>', listed, re.S)
+    return [' '.join(re.sub('<[^>]*>', '', cell).split()) for cell in cells]
+
+
+@pytest.mark.django_db
+def test_day_of_the_first_date_changes_no_text_of_a_monthly(
+      adding_client, any_added_series, add_values):
+    """1990-01-15 and 1990-01 give a monthly the same texts."""
+    by_day, by_month = [
+      _texts(_rows(_list(adding_client, any_added_series, add_values,
+                         first_date=first_date), _url(any_added_series)))
+      for first_date in ('1990-01-15', '1990-01')]
+
+    assert by_day == by_month == MONTHLY
+
+
+@pytest.mark.django_db
+def test_first_date_changed_to_its_month_names_the_typed_dates(
+      adding_client, any_added_series, add_values):
+    """From 1990-01-15 to 1990-01 the days are others: the typed dates
+    and the ticks are named above the new list."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+
+    page = _post(adding_client, page, action,
+                 dict(TYPED, first_date='1990-01'))
+
+    assert _texts(_rows(page, action)) == MONTHLY
+    assert _left_out(page) == [
+      '1990-02-15: February-March 1990, 1990-02-00',
+      '1990-03-15: March 1990, 1990-03-15',
+      '1990-04-15: No issue']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change', [{}, {'page_count': 'abc'}])
+@pytest.mark.parametrize('rule, days, last', [
+  ({}, ['1990-01', '1990-02'], '1990-12'),
+  ({'date_pattern': '{day} {month} {year}'},
+   ['Mon 1990-01-15', 'Thu 1990-02-15'], '1990-12-15'),
+  ({'date_unit': 'weeks'}, ['Mon 1990-01-15', 'Mon 1990-01-22'],
+   '1990-04-02')])
+def test_list_shows_the_day_only_when_it_is_used(
+      adding_client, any_added_series, add_values, rule, days, last, change):
+    """A monthly whose dates have no day is listed by its months: no day
+    that nobody needs is shown, in the rows, the labels and the summary. The
+    same on a page with an error of the form."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values, **rule)
+    page = _post(adding_client, page, action, change, button='preview')
+
+    first = days[0].split()[-1]
+    assert _days_shown(page)[:2] == days
+    assert '12 issues, from %s to %s.' % (first, last) in _words(page)
+    assert 'Publication date of %s</label>' % first in _words(page)
+
+
+@pytest.mark.django_db
+def test_month_as_first_date_then_a_day_in_the_written_form(
+      adding_client, any_added_series, add_values):
+    """A list made from 1990-01, then {day} in "Written as": the page asks
+    for the day and keeps the list as typed."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 first_date='1990-01')
+
+    page = _post(adding_client, page, action,
+                 dict(TYPED, date_pattern='{day} {month} {year}'))
+
+    assert page.context['form'].errors['first_date'] == [DAY_NEEDED]
+    assert _texts(_rows(page, action)) == TYPED_LIST
+    assert _ticked(_rows(page, action)) == ['1990-04-01']
+    assert _days_shown(page)[0] == '1990-01'
+
+
+@pytest.mark.django_db
+def test_help_of_the_first_date_says_when_its_day_is_used(
+      adding_client, any_added_series):
+    """The form says that months need no day, and when the day counts."""
+    row = _row_of(adding_client.get(_url(any_added_series))
+                  .content.decode(), 'first_date')
+
+    assert ('For months, YYYY-MM is enough: the day is used only when the '
+            'date is written with {day}.') in ' '.join(row.split())
