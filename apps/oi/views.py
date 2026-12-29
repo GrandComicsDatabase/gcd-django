@@ -6150,6 +6150,10 @@ def _values_changed_by_series(issue_revision, new_series):
         # _copy_fields_to skips the field, but the printers are links
         if field == 'indicia_printer':
             old_value = new_value
+        elif issue_revision.committed and old_value != new_value:
+            # an earlier change was not saved, or this one: the issue has
+            # the value which was kept
+            old_value = _series_field_value(issue_revision.issue, field)
         if was_on and old_value and not in_number:
             hidden[label] = old_value
         if new_value and new_value != old_value:
@@ -6189,9 +6193,10 @@ def _moved_issues(revision):
         old_series, hidden, unsaved, shown = _values_changed_by_series(
           issue_revision, new_series)
         lists = [(text, values) for text, values in (
-          ('The new series does not show', hidden),
-          ('The change does not save', unsaved),
-          ('Unlike the old series, the new series shows', shown)) if values]
+          ('The new series does not show the', hidden),
+          ('The change does not save the', unsaved),
+          ('Unlike the old series, the new series shows the', shown))
+          if values]
         if lists and old_series != new_series:
             moved_issues.append((issue_revision, old_series, new_series,
                                  lists))
