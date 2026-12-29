@@ -3488,7 +3488,7 @@ def test_a_page_count_the_field_cannot_hold_is_refused(
       file_format)
 
     assert re.search(
-      'at (issue.page_count|line [12], column page_count)(, position 1)?: ',
+      'at (issue.page_count|line [12], column page_count): ',
       _page_text(response))
     before = issue_revision.page_count
     issue_revision.refresh_from_db()
