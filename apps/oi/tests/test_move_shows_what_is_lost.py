@@ -544,6 +544,10 @@ def test_the_move_asks_as_much_for_many_issues(
     submit, which goes over the issues one by one, is left out."""
     for issue in _issues(series_with_brands, *map(str, range(50, 70))):
         issue.brand_emblem.set([Brand.objects.create(name=issue.number)])
+        issue.indicia_publisher = IndiciaPublisher.objects.create(
+          name=issue.number, parent=series_with_brands.publisher,
+          country=publisher.country)
+        issue.save()
         _add_history(editor, issue)
     revision = _reserve_series(client, series_with_brands)
     _move_series(client, revision, publisher)
@@ -561,6 +565,7 @@ def test_the_move_asks_as_much_for_many_issues(
         revisions = _revisions(revision.changeset)
         assert len(revisions) == count
         assert all(one.brand_emblem.exists() for one in revisions)
+        assert all(one.indicia_publisher for one in revisions[3:])
         queries.append(len(asked))
 
     assert queries[0] == queries[1]
