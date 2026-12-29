@@ -3375,3 +3375,174 @@ def test_painting_is_a_credit_name(importer, credited_story,
     reexported = _export(importer, issue_revision.id, file_format,
                          revision=True)
     assert _load(reexported, file_format) == _load(exported, file_format)
+
+
+PLAIN_YAML = '''%s
+number: 1.10
+key_date: 1947-01-00
+on_sale_date: 1947-01-15
+price: %s
+story_set:
+- type: comic story
+  title: No
+  page_count: 8
+'''
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('record', ['record: issue', ''])
+@pytest.mark.parametrize('missing', ['', '~', 'null'])
+def test_plain_yaml_values_are_the_text_typed(importer, credited_story,
+                                              record, missing):
+    """
+    A value typed in a YAML file without quotes is the text typed, not the
+    date, number or boolean which YAML makes of it, in both formats: a key
+    date without day (1947-01-00), the number 1.10 and the title No. An
+    empty value or null is no value.
+    """
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      (PLAIN_YAML % (record, missing)).encode(), 'yaml')
+
+    assert 'error' not in response['Location'], _error_text(response)
+    issue_revision.refresh_from_db()
+    assert (issue_revision.key_date, issue_revision.number,
+            issue_revision.price) == ('1947-01-00', '1.10', '')
+    assert (issue_revision.year_on_sale, issue_revision.month_on_sale,
+            issue_revision.day_on_sale) == (1947, 1, 15)
+    assert issue_revision.changeset.storyrevisions.get().title == 'No'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('word, uncertain', [
+    ('true', True), ('True', True), ('yes', True), ('Yes', True),
+    ('on', True), ('false', False), ('no', False), ('NO', False),
+    ('Off', False), ('', False)])
+def test_yes_and_no_of_a_yaml_file_in_any_case(importer, credited_story,
+                                               word, uncertain):
+    """The words of YAML for yes and no, without quotes, set a flag."""
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      ('record: issue\nnumber: 5\npage_count: 36\n'
+       'page_count_uncertain: %s\n' % word).encode(), 'yaml')
+
+    assert 'error' not in response['Location'], _error_text(response)
+    issue_revision.refresh_from_db()
+    assert issue_revision.page_count_uncertain is uncertain
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('key', ['no', '1947-01-01', '12', 'null'])
+def test_an_unknown_yaml_key_is_quoted_as_typed(importer, credited_story,
+                                                key):
+    """
+    An unknown key which YAML reads as a boolean, a date, a number or no
+    value stops the upload with its place.
+    """
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      ('record: issue\nnumber: 5\n%s: x\n' % key).encode(), 'yaml')
+
+    text = _page_text(response)
+    assert 'at issue: unknown key' in text
+    assert key == 'null' or '"%s"' % key in text
+
+
+# the position of the page count in an issue row of format 1.0
+LEGACY_PAGE_COUNT = 8
+
+
+def _with_page_count(file_format, legacy, page_count):
+    """An issue of the format with the page count, as typed by hand."""
+    if file_format == 'json':
+        return '{%s"number": "5", "page_count": %s}' % (
+          '' if legacy else '"record": "issue", ', page_count)
+    if file_format == 'yaml':
+        return '%snumber: 5\npage_count: %s\n' % (
+          '' if legacy else 'record: issue\n', page_count)
+    separator = ',' if file_format == 'csv' else '\t'
+    if legacy:
+        row = list(LEGACY_ISSUE)
+        row[LEGACY_PAGE_COUNT] = page_count
+        return separator.join('"%s"' % cell if file_format == 'csv' else cell
+                              for cell in row)
+    return '\n'.join(separator.join(row) for row in [
+      ('record', 'number', 'page_count'), ('issue', '5', page_count)])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('legacy', [True, False])
+@pytest.mark.parametrize('page_count', ['NaN', 'Infinity', '12345678',
+                                        '8.3333'])
+def test_a_page_count_the_field_cannot_hold_is_refused(
+      importer, credited_story, file_format, legacy, page_count):
+    """
+    A page count which the field cannot hold stops the upload with its
+    place, as the issue form refuses it: no number, more than 7 digits
+    before the point or more than 3 after it.
+    """
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      _with_page_count(file_format, legacy, page_count).encode(),
+      file_format)
+
+    assert re.search(
+      'at (issue.page_count|line [12], column page_count)(, position 1)?: ',
+      _page_text(response))
+    before = issue_revision.page_count
+    issue_revision.refresh_from_db()
+    assert issue_revision.page_count == before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('digits', ['\u00b2', '1\u00b2'])
+def test_a_superscript_is_no_id(importer, credited_story, digits):
+    """An id of superscript digits stops the upload with its place."""
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      ('record: issue\nnumber: 5\n'
+       'indicia_publisher: "A {#%s}"\n' % digits).encode(), 'yaml')
+
+    assert 'at issue.indicia_publisher, position 4: invalid id' in \
+        _page_text(response)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('name, value', [
+    ('genre', 'humour'), ('credits', 'Jane Doe (pencils and inks)'),
+    ('page_count', 'eight')])
+def test_add_issues_does_not_check_the_sequences_it_leaves_out(
+      importer, credited_story, file_format, name, value):
+    """
+    Add Issues adds an issue without its sequences, so a value of such a
+    sequence which an upload refuses does not stop it.
+    """
+    issue = credited_story.issue
+    exported = _load(_export(importer, issue.id, file_format), file_format)
+    if file_format in ('json', 'yaml'):
+        exported['story_set'][0][name] = value
+        content = json.dumps(exported)
+    else:
+        rows = [row for row in exported if row != ['']]
+        assert rows[2][0] == 'sequence'
+        rows[2][rows[0].index(name)] = value
+        text = io.StringIO()
+        csv.writer(text, delimiter='\t' if file_format == 'tsv' else ',',
+                   quoting=csv.QUOTE_NONE if file_format == 'tsv' else
+                   csv.QUOTE_MINIMAL, quotechar=None if file_format == 'tsv'
+                   else '"').writerows(rows)
+        content = text.getvalue()
+
+    response = import_export.import_issues_to_series(
+      _request(importer, 'post', {
+        'file': SimpleUploadedFile('issue.' + file_format, content.encode()),
+        BUTTONS[file_format]: '1'}),
+      issue.series.id)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    changeset = Changeset.objects.get(change_type=CTYPES['issue_add'],
+                                      indexer=importer)
+    assert changeset.issuerevisions.get().number == issue.number
+    assert not changeset.storyrevisions.exists()
