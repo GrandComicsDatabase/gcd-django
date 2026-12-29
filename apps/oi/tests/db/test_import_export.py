@@ -28,6 +28,7 @@ from apps.gcd.models import BrandUse, IndiciaPublisher, Publisher
 from apps.indexer.models import Error
 from apps.stddata.models import Language, Script
 from apps.oi import import_export, states
+from apps.oi.forms.story import StoryCreditRevisionForm
 from apps.oi.interchange import (
     FLAGS, AppearanceRow, GroupRow, Ref, Resolver, characters_text,
     issue_record, read_characters, render_characters)
@@ -3546,3 +3547,129 @@ def test_add_issues_does_not_check_the_sequences_it_leaves_out(
                                       indexer=importer)
     assert changeset.issuerevisions.get().number == issue.number
     assert not changeset.storyrevisions.exists()
+
+
+@pytest.fixture
+def signatures(credited_story):
+    """
+    The signatures by owner and name: 'Doe' of the writer of the story, and
+    'Doe' and 'J. Art' of the artist, another creator of the name Jane Doe
+    who also has the name J. Artist.
+    """
+    writer = CreatorNameDetail.objects.get(name='Jane Doe')
+    artist = Creator.objects.create(
+      gcd_official_name='Jane Doe', sort_name='Doe, Jane', bio='',
+      disambiguation='artist')
+    for name in ('Jane Doe', 'J. Artist'):
+        CreatorNameDetail.objects.create(
+          name=name, creator=artist, in_script=writer.in_script,
+          is_official_name=name == 'Jane Doe')
+    return {(owner, name): CreatorSignature.objects.create(
+              name=name, creator=creator, notes='', generic=False)
+            for owner, creator, name in [
+              ('artist', artist, 'Doe'), ('artist', artist, 'J. Art'),
+              ('writer', writer.creator, 'Doe')]}
+
+
+def _file_with_credits(file_format, credits):
+    """A file of format 2.0 of an issue and a sequence with the credits."""
+    if file_format in ('json', 'yaml'):
+        return json.dumps({
+          'record': 'issue', 'number': '1',
+          'story_set': [{'type': 'comic story',
+                         'credits': credits}]}).encode()
+    rows = [['record', 'number', 'type', 'credits'],
+            ['issue', '1', '', ''],
+            ['sequence', '', 'comic story', credits]]
+    separator = ',' if file_format == 'csv' else '\t'
+    return ''.join(separator.join(row) + '\r\n' for row in rows).encode()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_the_signature_of_another_creator_is_refused(
+      importer, credited_story, signatures, file_format):
+    """
+    A credit linked to the signature of another creator stops the upload,
+    as the sequence form refuses it (StoryCreditRevisionForm.clean), with
+    the place of the signature, its name, its creator and the credited one.
+    """
+    start = 'Jane Doe {^(writer^)} (script) (signed) (signature: '
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      _file_with_credits(file_format, start + 'J. Art)'), file_format)
+
+    place = 'issue.story_set[0].credits' \
+        if file_format in ('json', 'yaml') else 'line 3, column credits'
+    assert 'at %s, position %d: signature "J. Art" belongs to the creator ' \
+        'Jane Doe {artist}, not to Jane Doe {(writer)}.' % (
+          place, len(start) + 1) in _page_text(response)
+    assert not issue_revision.changeset.storyrevisions.exists()
+
+
+@pytest.mark.django_db
+def test_import_sequences_refuses_the_signature_of_another_creator(
+      importer, credited_story, signatures):
+    """Import Sequences refuses such a signature as Import Issue does."""
+    content = _file_with_credits(
+      'csv', 'Jane Doe {^(writer^)} (script) (signed) (signature: J. Art)')
+    response, changeset = _import_sequences_into_new_changeset(
+      importer, credited_story.issue, content, 'csv')
+
+    assert 'signature "J. Art" belongs to the creator Jane Doe {artist}, ' \
+        'not to Jane Doe {(writer)}.' in _page_text(response)
+    assert not changeset.storyrevisions.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('credited, owner, name', [
+    ('Jane Doe {^(writer^)}', 'writer', 'Doe'),
+    ('Jane Doe {artist}', 'artist', 'Doe'),
+    # another name of the creator who owns the signature
+    ('J. Artist', 'artist', 'J. Art')])
+def test_the_signature_of_the_credited_creator_is_taken(
+      importer, credited_story, signatures, credited, owner, name):
+    """
+    Of the signatures of one name the one of the credited creator is taken,
+    whichever name of the creator the credit gives.
+    """
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, _file_with_credits(
+        'json', '%s (script) (signed) (signature: %s)' % (credited, name)),
+      'json')
+
+    assert 'error' not in response['Location'], _error_text(response)
+    credit = issue_revision.changeset.storyrevisions.get() \
+        .story_credit_revisions.get()
+    assert credit.signature == signatures[owner, name]
+
+
+@pytest.mark.django_db
+def test_a_signature_of_an_unknown_creator_gives_one_error(
+      importer, credited_story, signatures):
+    """A creator who does not exist is the only error of the credit."""
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, _file_with_credits(
+        'json', 'Nobody (script) (signed) (signature: J. Art)'), 'json')
+
+    text = _page_text(response)
+    assert '"Nobody" does not exist' in text
+    assert 'belongs to' not in text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('owner, errors', [
+    ('writer', []),
+    ('artist', ['Creator of selected signature differs from selected '
+                'creator.'])])
+def test_the_form_refuses_the_signature_of_another_creator(
+      credited_story, signatures, owner, errors):
+    """The sequence form takes only a signature of the credited creator."""
+    form = StoryCreditRevisionForm({
+      'creator': CreatorNameDetail.objects.get(
+        creator=signatures['writer', 'Doe'].creator).id,
+      'credit_type': CreditType.objects.get(name='script').id,
+      'is_signed': 'on', 'signature': signatures[owner, 'Doe'].id})
+
+    form.is_valid()
+    assert form.non_field_errors() == errors
