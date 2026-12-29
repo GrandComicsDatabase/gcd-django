@@ -25,6 +25,7 @@ from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset, CoverRevision,
                             ReceivedAwardRevision, SeriesRevision,
                             StoryRevision)
+from apps.oi.templatetags.compare import cell_value, field_value
 from apps.stddata.models import Date
 
 pytestmark = pytest.mark.django_db
@@ -268,3 +269,15 @@ def test_missing_year_on_the_compare_page(client, editor, any_country,
     assert rows['Year Began'] == [on_page, on_page]
     assert rows['Year Began Uncertain'] == ['Yes', 'Yes']
     assert rows['Year Ended'] == ['', '']
+
+
+def test_flag_of_a_missing_year_keeps_its_cell():
+    """
+    Only the year leaves its cell empty: a flag that is not set still
+    says so, as in the rows of the other flags.
+    """
+    revision = oi_models.FeatureRevision()
+
+    assert cell_value(revision, 'year_first_published') == ''
+    flag = 'year_first_published_uncertain'
+    assert cell_value(revision, flag) == field_value(revision, flag) != ''

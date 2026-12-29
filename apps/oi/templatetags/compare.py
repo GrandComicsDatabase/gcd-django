@@ -113,6 +113,20 @@ def _sum_page_counts(sequences):
       total=Sum('page_count'))['total'] or 0
 
 
+@register.filter
+def cell_value(revision, field):
+    """
+    The value of a field as its cell of the compare page shows it: by
+    field_value, but nothing for a year, a month or a day that is missing,
+    None or 0. The flag of a year stays. Used by compare_field.html.
+    """
+    value = field_value(revision, field)
+    if not value and ('year' in field or field.endswith('_on_sale')) \
+       and not field.endswith('_uncertain'):
+        return ''
+    return value
+
+
 # display certain similar fields' data in the same way
 @register.filter
 def field_value(revision, field):
@@ -153,10 +167,6 @@ def field_value(revision, field):
     if field == 'characters':
         return mark_safe(revision.show_characters(css_style=False,
                                                   compare=True))
-    if not value and ('year' in field or field.endswith('_on_sale')) \
-       and not field.endswith('_uncertain'):
-        # a missing year, month or day, None or 0, leaves its cell empty
-        return ''
     if field in ['is_surrogate', 'no_volume', 'display_volume_with_number',
                  'no_brand', 'page_count_uncertain', 'title_inferred',
                  'no_barcode', 'no_indicia_frequency', 'no_isbn',
