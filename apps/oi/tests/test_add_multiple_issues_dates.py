@@ -859,23 +859,59 @@ def test_preview_without_first_date_asks_for_it(
     assert _counts() == before
 
 
-@pytest.mark.django_db
-@pytest.mark.parametrize('code, read, first', [('it', str.lower, 'gennaio'),
-                                               ('XZZ', str, 'January')])
-def test_month_names_follow_the_language_of_the_series(
-      adding_client, any_added_series, code, read, first):
-    """V16: the month names are proposed in the language of the series."""
-    series = any_added_series
+def _proposed_month_names(client, series, code):
+    """Return the month names in the form for a series in a language."""
     series.language = Language.objects.get_or_create(
       code=code, defaults={'name': code})[0]
     series.save()
     action = _url(series)
+    return _rendered(client.get(action), action)['date_month_names'][0]
 
-    names = _rendered(adding_client.get(action),
-                      action)['date_month_names'][0].split(', ')
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('code, first, last', [
+  ('en', 'January', 'December'), ('it', 'gennaio', 'dicembre'),
+  ('no', 'januar', 'desember'), ('zh', '一月', '十二月'),
+  ('in', 'Januari', 'Desember'), ('iw', 'ינואר', 'דצמבר'),
+  ('sr', 'јануар', 'децембар')])
+def test_month_names_follow_the_language_of_the_series(
+      adding_client, any_added_series, code, first, last):
+    """V16: the month names are proposed in the language of the series,
+    also when Django has that language under another code."""
+    names = _proposed_month_names(
+      adding_client, any_added_series, code).split(', ')
 
     assert len(names) == 12
-    assert read(names[0]) == first
+    assert (names[0].lower(), names[-1].lower()) == (
+      first.lower(), last.lower())
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('code', [
+  'XZZ', 'zxx', 'tl', 'fy', 'my', 'sh', 'be', 'cy', 'hi', 'km', 'lb', 'ne'])
+def test_month_names_that_are_not_sure_are_left_to_the_editor(
+      adding_client, any_added_series, code):
+    """Without month names of the language the box is empty: never the
+    English ones, one script of two, or names with a wrong spelling."""
+    assert _proposed_month_names(
+      adding_client, any_added_series, code) == ''
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('names', ['', 'only, two'])
+def test_month_names_are_asked_only_when_they_are_written(
+      adding_client, any_added_series, add_values, names):
+    """A date written with the year alone needs no month names."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 date_month_names=names)
+    assert page.context['form'].errors['date_month_names'] == [
+      'Enter the twelve month names, separated by commas.']
+
+    page = _post(adding_client, page, action, {'date_pattern': '{year}'})
+
+    assert page.context['form'].errors == {}
+    assert _texts(_rows(page, action))[0] == ('1990', '1990-00-00')
 
 
 @pytest.mark.django_db
@@ -1357,6 +1393,148 @@ def test_last_issue_changed_after_the_list_shows_the_numbers_first(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('step_between', [
+  {}, {'button': 'preview'}, {'changes': {'page_count': 'abc'}}])
+@pytest.mark.parametrize('method', METHODS)
+def test_first_dates_emptied_after_the_list_say_so_before_saving(
+      adding_client, any_added_series, add_values, method, step_between):
+    """The list says that its dates are saved. When both first dates are
+    emptied above it, Submit says that the issues get no dates, names what
+    was typed in the list and saves nothing; the next Submit adds the
+    issues without dates."""
+    action = _url(any_added_series, method)
+    page = _list(adding_client, any_added_series, add_values, method,
+                 first_on_sale_date='1990-01-20')
+    before = _counts()
+    emptied = {'first_date': '', 'first_on_sale_date': '',
+               'dates-1-key_date': '1990-02-20', 'dates-3-skip': 'on'}
+    if step_between:
+        page = _post(adding_client, page, action,
+                     dict(emptied, **step_between.get('changes', {})),
+                     button=step_between.get('button', 'add'))
+        assert page.context['form'].errors
+        assert 'dates-TOTAL_FORMS' in _rendered(page, action)
+
+    page = _post(adding_client, page, action, dict(emptied, page_count='36'))
+
+    assert page.status_code == 200
+    assert _counts() == before
+    assert page.context['form'].errors == {}
+    assert _form_action(page, action) == action + '#dates-preview'
+    assert 'id="dates-preview"' in page.content.decode()
+    words = _words(page)
+    assert ('There is no first date now: the issues get no dates. Nothing '
+            'is saved yet. To add them without dates, select Submit new '
+            'Issues again.') in words
+    assert re.findall('<li>(.*?)</li>', words.split(
+      'What you typed in the list:')[1].split('</ul>')[0]) == [
+        '1990-02-15: February 1990, 1990-02-20', '1990-04-15: No issue']
+    assert 'dates-TOTAL_FORMS' not in _rendered(page, action)
+    response = _post(adding_client, page, action, {})
+    assert response.status_code == 302
+    assert _saved_dates(any_added_series) == [('', '')] * 12
+    assert _saved_on_sale(any_added_series) == [(None, None, None)] * 12
+
+
+@pytest.mark.django_db
+def test_first_dates_emptied_under_an_untouched_list(
+      adding_client, any_added_series, add_values):
+    """With nothing typed in the list, no line names anything."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+
+    page = _post(adding_client, page, action, {'first_date': ''})
+
+    assert 'There is no first date now' in _words(page)
+    assert 'What you typed' not in _words(page)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change, field, error', [
+  ({'dates-0-key_date': 'xyz'}, 'key_date', 'Enter a valid value.'),
+  ({'dates-0-key_date': ''}, '__all__', KEY_DATE_EMPTY),
+  ({'dates-0-on_sale_date': '1799'}, 'on_sale_date',
+   'Unreasonable year entered.')])
+@pytest.mark.parametrize('button, form_change', [
+  ('preview', {}), ('add', {'number_of_issues': '10'})])
+def test_new_list_shows_the_error_of_a_typed_date(
+      adding_client, any_added_series, add_values, change, field, error,
+      button, form_change):
+    """A wrong date typed in a row has its error in each list that shows
+    it, not only after Submit."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+
+    page = _post(adding_client, page, action, dict(change, **form_change),
+                 button=button)
+
+    assert page.context['dates_formset'][0].errors[field] == [error]
+    assert error in page.content.decode()
+    assert page.context['dates_formset'].total_error_count() == 1
+
+
+@pytest.mark.django_db
+def test_date_without_an_issue_has_no_boxes(
+      adding_client, any_added_series, add_values):
+    """Nothing can be typed on a date shown as No issue, where it would
+    not be saved. Its texts stay, and the boxes are back with the issue."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    page = _post(adding_client, page, action, {
+      'dates-1-skip': 'on', 'dates-1-key_date': '1990-02-20'})
+
+    def kinds(page):
+        """Return the type of each control of the dates of two rows."""
+        return [re.search('<input type="([a-z]+)" name="dates-%d-%s"' % (
+                  row, name), page.content.decode())[1]
+                for row in (0, 1) for name in IssueDateRowForm.DATES]
+
+    assert kinds(page) == ['text'] * 3 + ['hidden'] * 3
+    row = re.findall('<tr>.*?</tr>', page.content.decode().split(
+      'Keydate</td>')[1], re.S)[1]
+    assert ' '.join(re.sub('<[^>]*>', ' ', row).split()) == (
+      '1990-02 February 1990 1990-02-20 No issue on 1990-02')
+    assert 'None' not in row
+    page = _post(adding_client, page, action, {'page_count': 'abc'})
+    assert kinds(page) == ['text'] * 3 + ['hidden'] * 3
+    page = _post(adding_client, page, action,
+                 {'page_count': '36', 'dates-1-skip': []})
+
+    assert kinds(page) == ['text'] * 6
+    assert _texts(_rows(page, action))[1] == ('February 1990', '1990-02-20')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('error', [False, True])
+@pytest.mark.parametrize('change', [
+  {'dates-1-day': 'abc'}, {'dates-1-day': []}, {'dates-TOTAL_FORMS': '0'},
+  {'dates-TOTAL_FORMS': 'abc'}, {'dates-TOTAL_FORMS': '13'},
+  {'dates-0-by_rule': []}, {'dates-0-by_rule': '|'},
+  {'dates-%d-number' % row: '' for row in range(12)}])
+def test_list_not_as_the_page_wrote_it_saves_nothing(
+      adding_client, any_added_series, add_values, change, error):
+    """A posted list that lacks a part, which no page sends, is answered
+    with a page: the error of the form, then the list made again."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    listed = _texts(_rows(page, action))
+    before = _counts()
+    if error:
+        change = dict(change, page_count='abc')
+
+    page = _post(adding_client, page, action, change)
+
+    assert page.status_code == 200
+    assert _counts() == before
+    if error:
+        assert list(page.context['form'].errors) == ['page_count']
+        page = _post(adding_client, page, action, {'page_count': '36'})
+        assert page.status_code == 200
+        assert _counts() == before
+    assert _texts(_rows(page, action)) == listed
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize('button', ['add', 'preview'])
 @pytest.mark.parametrize('typed', [
   {'publication_date': '15 February 1990', 'key_date': '1990-02-15'},
@@ -1412,7 +1590,7 @@ def test_typed_date_put_back_follows_the_rule_again(
 
 
 @pytest.mark.django_db
-def test_error_page_keeps_the_basis_of_its_list(
+def test_error_page_does_not_save_the_list_of_before(
       adding_client, any_added_series, add_values):
     """A form changed together with an error does not save the list of
     before the change: once the error is corrected, a new list is shown."""
@@ -1754,13 +1932,14 @@ def test_wrong_first_on_sale_date_is_refused(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('first_date, first_on_sale, field', [
-  ('2099-12-08', '2099-12-20', 'first_date'),
+  ('2099-12-08', '2099-12-20', 'first_on_sale_date'),
+  ('2099-12-20', '2099-12-08', 'first_date'),
   ('', '2099-12-20', 'first_on_sale_date')])
 def test_on_sale_dates_past_2099_are_refused(
       adding_client, any_added_series, add_values, first_date, first_on_sale,
       field):
-    """On-sale dates that go past 2099, by their distance too, are an
-    error on the first date that was typed."""
+    """Dates that go past 2099, by their distance too, are an error on
+    the first date that is the later one: its dates end first."""
     page = _list(adding_client, any_added_series, add_values,
                  first_date=first_date, first_on_sale_date=first_on_sale,
                  **dict(WEEKLY, number_of_issues='3'))
