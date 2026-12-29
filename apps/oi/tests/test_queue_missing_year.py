@@ -15,12 +15,17 @@ from django.contrib.auth.models import Permission
 from django.urls import reverse
 
 from apps.gcd.models import (Brand, BrandGroup, Issue, Printer, Publisher,
-                             Series)
+                             Series, StoryType, Universe)
+from apps.gcd.models.award import Award
+from apps.gcd.models.character import CharacterNameDetail
+from apps.gcd.models.creator import Creator
 from apps.gcd.models.feature import FeatureType
 from apps.oi import models as oi_models
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset, CoverRevision,
-                            SeriesRevision)
+                            ReceivedAwardRevision, SeriesRevision,
+                            StoryRevision)
+from apps.stddata.models import Date
 
 pytestmark = pytest.mark.django_db
 
@@ -160,3 +165,106 @@ def test_new_series_in_the_queues(client, editor, any_country, any_language,
     client.force_login(editor)
 
     assert 'Some Series (%s series)' % shown in _page(client, queue)
+
+
+@pytest.mark.parametrize('year, flag, shown', (
+  (1990, False, ' (1990)'), (1991, True, ' (1991 ?)'), (None, True, ''),
+  (None, False, '')))
+@pytest.mark.parametrize('queue', QUEUES)
+def test_received_award_in_the_queues(client, editor, queue, year, flag,
+                                      shown):
+    """
+    An award is named with its year and with the creator that got it, who
+    has a guessed birth year; an award without a year gets no brackets.
+    """
+    creator = Creator.objects.create(
+      gcd_official_name='Test Person', death_date=Date.objects.create(),
+      birth_date=Date.objects.create(year='1978', year_uncertain=True))
+    ReceivedAwardRevision.objects.create(
+      changeset=Changeset.objects.create(
+        state=states.REVIEWING, indexer=editor, approver=editor,
+        change_type=CTYPES['received_award']),
+      recipient=creator, award=Award.objects.create(name='Test Award'),
+      award_name='Best Test', award_year=year, award_year_uncertain=flag)
+    client.force_login(editor)
+
+    page = _page(client, queue)
+
+    name = 'Test Person (b. 1978?): Test Award - Best Test'
+    assert name + shown in page
+    assert shown or name + ' (' not in page
+
+
+@pytest.mark.parametrize('flag, shown', ((False, '1990'), (True, '1990?')))
+def test_universe_used_before_its_first_year(client, editor, any_language,
+                                             any_added_issue, flag, shown):
+    """
+    The compare page of a sequence notes a universe that is younger than
+    the issue, with the first year as the page of the universe writes it:
+    for the universe of the sequence and for the one of a character.
+    """
+    universe = Universe.objects.create(
+      multiverse='Test Verse', name='Main', designation='Test-1',
+      year_first_published=1990, year_first_published_uncertain=flag)
+    hero = CharacterNameDetail.objects.create(
+      name='Some Hero', sort_name='Some Hero', is_official_name=True,
+      character=oi_models.Character.objects.create(
+        name='Some Hero', sort_name='Some Hero', universe=universe,
+        language=any_language))
+    changeset = Changeset.objects.create(
+      state=states.REVIEWING, indexer=editor, approver=editor,
+      change_type=CTYPES['issue'])
+    oi_models.IssueRevision.clone(any_added_issue, changeset)
+    revision = StoryRevision.objects.create(
+      changeset=changeset, issue=any_added_issue, title='Some Title',
+      sequence_number=0, type=StoryType.objects.get_or_create(
+        name='comic story', defaults={'sort_code': 1})[0])
+    revision.universe.add(universe)
+    revision.story_character_revisions.create(
+      changeset=changeset, character=hero, universe=universe)
+    client.force_login(editor)
+
+    response = client.get('/changeset/%d/compare/' % changeset.id)
+
+    assert response.status_code == 200
+    note = 'Universe "%s" used before its year first published %s.' % (
+      html.escape(str(universe)), shown)
+    assert ' '.join(response.content.decode().split()).count(note) == 2
+
+
+@pytest.mark.parametrize('model, year, on_page', (
+  ('publisher', None, ''), ('publisher', 1990, '1990'),
+  ('series', 0, ''), ('series', 1990, '1990')))
+def test_missing_year_on_the_compare_page(client, editor, any_country,
+                                          any_language, model, year, on_page):
+    """
+    The compare page leaves the cell of a missing year empty, as it does
+    for the other missing texts: no None, and no 0 for a series.
+    """
+    values = {'name': 'Some Name', 'country': any_country,
+              'year_began': year, 'year_began_uncertain': True}
+    if model == 'series':
+        values.update(language=any_language, is_comics_publication=True,
+                      publisher=Publisher.objects.create(
+                        name='Test Publisher', country=any_country))
+    kind = {'publisher': oi_models.PublisherRevision,
+            'series': SeriesRevision}[model]
+    added, changeset = [Changeset.objects.create(
+                          state=state, indexer=editor, approver=editor,
+                          change_type=CTYPES[model])
+                        for state in (states.APPROVED, states.REVIEWING)]
+    first = kind.objects.create(changeset=added, **values)
+    first.commit_to_display()
+    kind.clone(first.source, changeset)
+    client.force_login(editor)
+
+    response = client.get('/changeset/%d/compare/' % changeset.id)
+
+    rows = {}
+    for row in re.findall(r'<tr.*?</tr>', response.content.decode(), re.S):
+        cells = [' '.join(html.unescape(re.sub(r'<[^>]*>', '', cell)).split())
+                 for cell in re.findall(r'<t[dh].*?>(.*?)</t[dh]>', row, re.S)]
+        rows[cells[0]] = cells[1:]
+    assert rows['Year Began'] == [on_page, on_page]
+    assert rows['Year Began Uncertain'] == ['Yes', 'Yes']
+    assert rows['Year Ended'] == ['', '']

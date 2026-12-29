@@ -37,8 +37,10 @@ from apps.gcd.models import (Brand, BrandGroup, BrandUse, Character, Cover,
                              Publisher, Reprint, Series, Story, StoryArc,
                              Universe)
 from apps.gcd.models.award import Award, ReceivedAward
-from apps.gcd.models.creator import (Creator, CreatorDegree,
-                                     CreatorNameDetail, Degree, School)
+from apps.gcd.models.character import CharacterRelation, GroupRelation
+from apps.gcd.models.creator import (Creator, CreatorArtInfluence,
+                                     CreatorDegree, CreatorNameDetail,
+                                     Degree, School)
 from apps.gcd.models.feature import FeatureNameDetail, FeatureType
 from apps.gcd.models.story import STORY_TYPES, CreditType
 from apps.oi import states
@@ -479,6 +481,26 @@ def test_on_sale_date_with_question_marks(client, make_series, flag, shown):
     assert _text(line) == shown
 
 
+@pytest.mark.parametrize('flag', (True, False))
+@pytest.mark.parametrize('on_sale', ('2005-04', '2005', '200?-04'))
+def test_on_sale_date_without_day(client, make_series, on_sale, flag):
+    """
+    A day or month that nobody typed gets no text of its own: the date ends
+    where the known part ends, and the mark of a guess follows it.
+    """
+    issue = Issue.objects.create(
+      series=make_series('Short Series', 2005), number='1', sort_code=1,
+      key_date='2005-04-00', publication_date='April 2005',
+      on_sale_date=on_sale, on_sale_date_uncertain=flag)
+    shown = on_sale + (' ?' if flag else '')
+
+    page = _get(client, '/series/%d/details/' % issue.series.id)
+    assert _cells(page, 'April 2005', 'On-sale') == [shown]
+    page = _get(client, '/issue/%d/' % issue.id)
+    line = re.search(r'On-sale Date:</span>(.*?)</div>', page).group(1)
+    assert _text(line) == shown
+
+
 def test_sequence_list(client, issues, feature):
     """The sequences of a feature, whose issue links its series."""
     for issue in issues:
@@ -538,6 +560,92 @@ def test_birth_and_death(client, creator):
     assert '1980? month?' in page
     page = _get(client, '/creator/name/Person/')
     assert _cells(page, 'Test Person', 'Date of Birth') == ['19??']
+
+
+@pytest.mark.parametrize('year, flag, name', (
+  ('1978', False, 'Test Person (b. 1978)'),
+  ('1978', True, 'Test Person (b. 1978?)'),
+  ('19??', True, 'Test Person (b. 19??)'),
+  ('', False, 'Test Person'), ('', True, 'Test Person')))
+def test_birth_year_in_the_name_of_a_creator(client, reader, creator, issues,
+                                             year, flag, name):
+    """
+    The name of a creator holds the birth year as the page of the creator
+    writes it: in titles, lists, links, menus and the birthdays of a day.
+    """
+    today, birth = datetime.today(), creator.birth_date
+    birth.year, birth.year_uncertain = year, flag
+    birth.month, birth.day = '%02d' % today.month, '%02d' % today.day
+    birth.save()
+    detail = creator.creator_names.get()
+    story = Story.objects.create(
+      issue=issues[0], sequence_number=1, title='Some Story',
+      type_id=STORY_TYPES['comic story'])
+    story.credits.create(
+      creator=detail, credit_type=CreditType.objects.get_or_create(
+        id=1, defaults={'name': 'script', 'sort_code': 1})[0])
+    school = School.objects.create(school_name='Test School')
+    CreatorDegree.objects.create(
+      creator=creator, school=school, notes='',
+      degree=Degree.objects.create(degree_name='Test Degree'))
+    influence = CreatorArtInfluence.objects.create(
+      creator=creator, influence_name='Some Painter', notes='')
+    # the address, and the text around the name on its page
+    pages = (
+      ('/creator/name/Person/', '%s'),
+      ('/creator/%d/' % creator.id, 'GCD :: Creator :: %s -->'),
+      ('/creator/%d/issues/' % creator.id, 'for creator %s -->'),
+      ('/series/%d/details/creators/' % issues[0].series.id, 'Role %s '),
+      ('/school/%d/' % school.id, 'Test Degree %s -'),
+      ('/creator_art_influence/%d/' % influence.id, '%s - Influence'),
+      ('/daily_creators/', '%s'),
+      ('/autocomplete/creator_name/', '"text": "%s"'),
+    )
+
+    client.force_login(reader)
+
+    texts = {url: _text(_get(client, url, q='Test')) for url, _ in pages}
+    assert [(url, texts[url]) for url, around in pages
+            if around % name not in texts[url]] == []
+    assert year or not [url for url in texts if '(b.' in texts[url]]
+
+
+@pytest.mark.parametrize('kind', ('character', 'group'))
+@pytest.mark.parametrize('year, flag, name', (
+  (1965, False, 'Test Hero (p. 1965)'), (1965, True, 'Test Hero (p. 1965?)'),
+  (None, True, 'Test Hero'), (None, False, 'Test Hero')))
+def test_first_year_in_the_name_of_a_character(client, reader, place, kind,
+                                               year, flag, name):
+    """
+    The name of a character or group holds its first year as the page of
+    the record writes it: in titles, relations and menus.
+    """
+    model = {'character': Character, 'group': Group}[kind]
+    relation = {'character': CharacterRelation, 'group': GroupRelation}[kind]
+    relation_type = relation._meta.get_field('relation_type').related_model
+    hero, other = [model.objects.create(
+                     name=text, sort_name=text, language=place['language'],
+                     year_first_published=first,
+                     year_first_published_uncertain=guess)
+                   for text, first, guess in (('Test Hero', year, flag),
+                                              ('Other Hero', None, False))]
+    relation.objects.create(
+      # type 1 is a translation, which shows its name without the year
+      relation_type=relation_type.objects.get_or_create(
+        id=2, defaults={'type': 'some kind', 'reverse_type': 'kind of'})[0],
+      **{'to_' + kind: other, 'from_' + kind: hero})
+    names = {'character': 'character_names', 'group': 'group_names'}[kind]
+    for record in (hero, other):
+        getattr(record, names).create(name=record.name, is_official_name=True,
+                                      sort_name=record.name)
+
+    page = _text(_get(client, '/%s/%d/' % (kind, other.id)))
+    assert ' - %s ' % name in page
+    page = _text(_get(client, '/%s/%d/issues/' % (kind, hero.id)))
+    assert 'for %s %s (Testish Dates)' % (kind, name) in page
+    client.force_login(reader)
+    page = _get(client, '/autocomplete/%s_name/' % kind, q='Test')
+    assert '"%s (Testish Dates)' % name in page
 
 
 @pytest.mark.parametrize('year, flag, on_creator, on_school', (
