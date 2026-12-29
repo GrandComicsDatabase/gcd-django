@@ -973,6 +973,54 @@ def test_a_cover_sequence_which_was_not_shown_or_hidden_is_not_listed(
 
 
 @pytest.mark.django_db
+def test_the_cover_sequence_of_a_variant_which_gets_its_own_is_listed(
+        client, editor, variant):
+    """The change says that the artwork is different and adds the cover."""
+    _own, target = _comics_and_other(variant, True)
+    Issue.objects.filter(id=variant.id).update(
+      variant_cover_status=VCS_Codes.ONLY_SCAN_DIFFERENCE)
+    revision = _reserve(client, variant)
+    revision.variant_cover_status = VCS_Codes.ARTWORK_DIFFERENCE
+    revision.save()
+    StoryRevision.objects.create(
+      changeset=revision.changeset, issue=variant, sequence_number=0,
+      no_editing=True, type_id=STORY_TYPES['cover'], title='Shiny Cover')
+
+    _messages, before, after = _list_of_move(client, editor, revision, target)
+
+    assert before == after == ['cover sequence: Shiny Cover']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('pages, listed', [(3, False), (30, True)])
+def test_a_move_between_two_series_which_are_not_comics(
+        client, editor, any_added_issue, variant, pages, listed):
+    """Neither shows the image of the base, and "about comics" data shows
+    the cover sequence only for an issue with full index."""
+    _add_sequences(editor, any_added_issue, {'page_count': pages})
+    Cover.objects.create(issue=any_added_issue)
+    _add_sequences(editor, variant, {'type_id': STORY_TYPES['cover'],
+                                     'title': 'Shiny Cover'})
+    own = _series(variant.series, is_comics_publication=False)
+    target = _series(variant.series, is_comics_publication=False,
+                     has_about_comics=True)
+    _set_flags(variant.series, is_comics_publication=True)
+    Issue.objects.filter(id=variant.id).update(series=own)
+    variant.revisions.update(series=own)
+    revision = _reserve(client, variant)
+
+    lists = _list_of_move(client, editor, revision, target)
+
+    items = ['cover sequence: Shiny Cover'] * listed
+    assert lists[1:] == (items, items)
+
+    Issue.objects.filter(id=variant.id).update(
+      series=own, variant_cover_status=VCS_Codes.NO_DIFFERENCE)
+    page = _get(client, _move_url(_reserve(client, variant), target))
+    assert 'The cover "' not in html.unescape(page)
+
+
+@pytest.mark.django_db
 def test_the_cover_sequence_of_a_base_issue_is_not_listed(
         client, editor, any_added_issue):
     """Each series shows it, only at another place of the page."""

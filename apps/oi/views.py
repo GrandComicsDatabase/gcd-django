@@ -6125,7 +6125,6 @@ def _cover_changed_by_series(issue_revision, old_series, new_series):
     for issue, series in ((in_old, old_series), (in_new, new_series)):
         issue.series = series
         issue.is_indexed = index
-        issue.variant_of = issue_revision.variant_of
         issue.variant_cover_status = issue_revision.variant_cover_status
     for values, shows, hides in ((hidden, in_old, in_new),
                                  (shown, in_new, in_old)):
