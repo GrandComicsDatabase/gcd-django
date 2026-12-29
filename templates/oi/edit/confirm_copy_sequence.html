@@ -46,7 +46,9 @@
         <fieldset class="my-3">
           <legend id="toc_{{ row.story.id }}">{{ row.story|show_story_short }} in {{ row.story.issue }}</legend>
           {% if not needs_main_cover %}<p>Position {{ row.position }} — Copy as {{ row.copy_type }}</p>{% endif %}
-          {% include "oi/bits/copy_options.html" with options=row.copy_options %}
+          {% with options=row.copy_options %}
+            {% include "oi/bits/copy_options.html" %}
+          {% endwith %}
           {% with story=row.story preview=1 %}
             {% include "gcd/details/tw_single_story.html" %}
           {% endwith %}
