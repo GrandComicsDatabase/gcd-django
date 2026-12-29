@@ -37,7 +37,7 @@ from django_filters import ChoiceFilter, FilterSet, MultipleChoiceFilter
 
 from apps.oi.forms.issue import MAX_DATE_ROWS
 from apps.stddata import gcddates
-from apps.stddata.frequency import DAYS, WEEKS, occurrences
+from apps.stddata.frequency import occurrences
 from apps.stddata.models import Country
 
 from apps.indexer.models import Indexer
@@ -3487,20 +3487,21 @@ def _dates_context(form, basis, dates_formset, dates_rows):
     and number of the issue on it, None for a day without an issue.
     """
     issue_days = [day for row, day, issue in dates_rows if issue]
-    # Days or weeks written without their day: the issues of a month get
-    # the same texts, which the list points out. A form with an error can
-    # lack the unit or the pattern.
-    pattern = form.cleaned_data.get('date_pattern')
-    no_day = (form.cleaned_data.get('date_unit') in (DAYS, WEEKS) and
-              pattern and
-              gcddates.pattern_precision(pattern) != gcddates.DAY)
+    # Read from the list, as the form above it can be another by now. When
+    # the texts have no day, a list with one row in each month shows its
+    # months only; in another list, the issues of a month get the same
+    # texts, which the note points out.
+    no_day = dates_formset[0]['rule_key_date'].value().endswith('-00')
+    months = {(day.year, day.month) for row, day, issue in dates_rows}
+    months_only = no_day and len(months) == len(dates_rows)
     return {
       'dates_formset': dates_formset,
       'dates_rows': dates_rows,
       'dates_basis': basis,
       'dates_summary': {'count': len(issue_days),
                         'first': issue_days[0], 'last': issue_days[-1],
-                        'no_day': no_day},
+                        'no_day': no_day and not months_only},
+      'dates_day_format': 'Y-m' if months_only else 'Y-m-d',
     }
 
 

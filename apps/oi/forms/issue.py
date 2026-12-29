@@ -972,8 +972,11 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
                   'often the series comes out. Leave the first date empty '
                   'to add the issues without dates.')
     first_date = forms.DateField(
-        required=False, input_formats=['%Y-%m-%d'], label='First date',
-        help_text='The date of the first new issue, as YYYY-MM-DD.')
+        required=False, input_formats=['%Y-%m-%d', '%Y-%m'],
+        label='First date',
+        help_text='The date of the first new issue, as YYYY-MM-DD. For '
+                  'months, YYYY-MM is enough: the day is used only when '
+                  'the date is written with {day}.')
     date_interval = forms.IntegerField(
         required=False, min_value=1, initial=1, label='Repeat every')
     date_unit = forms.ChoiceField(
@@ -1072,9 +1075,15 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
             if not cd.get(name):
                 self.add_error(
                   name, forms.Field.default_error_messages['required'])
-        pattern_error = gcddates.pattern_error(cd['date_pattern'])
+        pattern = cd['date_pattern']
+        pattern_error = gcddates.pattern_error(pattern)
         if pattern_error:
             self.add_error('date_pattern', pattern_error)
+        day_used = (cd.get('date_unit') != frequency.MONTHS or
+                    gcddates.pattern_precision(pattern) == gcddates.DAY)
+        if day_used and self['first_date'].value().count('-') == 1:
+            self.add_error('first_date', 'Enter the day too, as YYYY-MM-DD: '
+                           'the dates need it.')
         names = [name.strip() for name in cd['date_month_names'].split(',')]
         if len(names) == 12 and all(names):
             cd['date_month_names'] = names

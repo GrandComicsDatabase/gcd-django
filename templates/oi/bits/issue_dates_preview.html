@@ -11,8 +11,8 @@ form above it has no error to show.
     <input type="hidden" name="dates_basis" value="{{ dates_basis }}">
     <p class="mt-2 mb-2">
       {{ dates_summary.count }} issue{{ dates_summary.count|pluralize }},
-      from {{ dates_summary.first|date:"Y-m-d" }}
-      to {{ dates_summary.last|date:"Y-m-d" }}.
+      from {{ dates_summary.first|date:dates_day_format }}
+      to {{ dates_summary.last|date:dates_day_format }}.
       Check the dates: they are saved as shown here. Correct a date in its
       box. Tick No issue for a date without an issue, then select Preview
       Dates again.
@@ -49,7 +49,9 @@ form above it has no error to show.
       {% for row, day, issue in dates_rows %}
       <tr>
         <td class="px-1 align-top">{{ row.day }}{{ row.rule_publication_date }}
-          {{ row.rule_key_date }}{{ day|date:"D Y-m-d" }}</td>
+          {{ row.rule_key_date }}
+          {% if dates_day_format != "Y-m" %}{{ day|date:"D" }}{% endif %}
+          {{ day|date:dates_day_format }}</td>
         <td class="px-1 align-top">
           {% if issue %}{{ row.volume }}{{ issue.volume }}{% endif %}
         </td>
@@ -59,18 +61,18 @@ form above it has no error to show.
         <td class="px-1 align-top">
           {{ row.non_field_errors }}{{ row.publication_date.errors }}
           <label class="sr-only" for="{{ row.publication_date.id_for_label }}">
-            Publication date of {{ day|date:"Y-m-d" }}</label>
+            Publication date of {{ day|date:dates_day_format }}</label>
           {{ row.publication_date }}
         </td>
         <td class="px-1 align-top">
           {{ row.key_date.errors }}
           <label class="sr-only" for="{{ row.key_date.id_for_label }}">
-            Keydate of {{ day|date:"Y-m-d" }}</label>
+            Keydate of {{ day|date:dates_day_format }}</label>
           {{ row.key_date }}
         </td>
         <td class="px-1 align-top text-center">
           <label class="sr-only" for="{{ row.skip.id_for_label }}">
-            No issue on {{ day|date:"Y-m-d" }}</label>
+            No issue on {{ day|date:dates_day_format }}</label>
           {{ row.skip }}
         </td>
       </tr>
