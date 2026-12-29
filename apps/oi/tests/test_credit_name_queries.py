@@ -216,7 +216,7 @@ def test_the_credit_history_shows_a_credit_alike_in_all_rows(
 def _unmarked_cyrillic_credit(story, number):
     """
     Add to story an uncredited pencils credit of a creator with a Latin
-    official name and two unmarked Cyrillic names, set to the first
+    official name and two unmarked Cyrillic names, set to the second
     Cyrillic name: a name that is not the official name of its script.
     Return the official name and the name.
     """
@@ -229,11 +229,11 @@ def _unmarked_cyrillic_credit(story, number):
     CreatorNameDetail.objects.create(
         name=official, sort_name=official, creator=creator,
         is_official_name=True, in_script_id=Script.PKS['Latn'])
-    name = CreatorNameDetail.objects.create(
-        name=cyrillic, sort_name=cyrillic, creator=creator,
-        in_script_id=Script.PKS['Cyrl'])
     CreatorNameDetail.objects.create(
         name=other, sort_name=other, creator=creator,
+        in_script_id=Script.PKS['Cyrl'])
+    name = CreatorNameDetail.objects.create(
+        name=cyrillic, sort_name=cyrillic, creator=creator,
         in_script_id=Script.PKS['Cyrl'])
     StoryCredit.objects.create(
         creator=name, story=story,

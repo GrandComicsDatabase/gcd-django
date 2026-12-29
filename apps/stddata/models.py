@@ -1,3 +1,5 @@
+import icu
+
 from asgiref.local import Local
 from django.db import models
 from django.utils.translation.trans_real import parse_accept_lang_header
@@ -156,27 +158,17 @@ class Script(models.Model):
     maintainer on PR #1293, issue #1240).
     """
     LATIN_PK = 37
-    # the ids of the scripts of stddata/fixtures/script.yaml that browser
-    # languages use, by ISO 15924 code
+    # the ids, by ISO 15924 code, of the scripts of
+    # stddata/fixtures/script.yaml that a browser language is written in
+    # and that names of creators use; a script enters with its first name
     PKS = {'Latn': 37, 'Cyrl': 14, 'Jpan': 31, 'Hang': 22, 'Hani': 23,
            'Hans': 25, 'Hant': 26, 'Grek': 18, 'Arab': 2, 'Hebr': 27,
            'Thai': 79}
-    # the scripts a reader of a language reads, by language tag in lower
-    # case; any other language is read in Latin script
-    LANGUAGE_SCRIPTS = dict(
-      [(language, ('Cyrl',)) for language in (
-        'ba', 'be', 'bg', 'cv', 'kk', 'ky', 'mk', 'mn', 'ru', 'tg', 'tt',
-        'uk')] +
-      [(language, ('Hant', 'Hans', 'Hani')) for language in (
-        'zh-tw', 'zh-hk', 'zh-mo', 'yue')] +
-      [(language, ('Arab',)) for language in ('ar', 'fa', 'ps', 'ur')] +
-      [(language, ('Hebr',)) for language in ('he', 'iw', 'yi')] +
-      [('sr', ('Cyrl', 'Latn')),
-       ('ja', ('Jpan', 'Hani')),
-       ('ko', ('Hang', 'Hani')),
-       ('zh', ('Hans', 'Hant', 'Hani')),
-       ('el', ('Grek',)),
-       ('th', ('Thai',))])
+    # the scripts of PKS read by who reads the script of a language, where
+    # they are not that script alone
+    READ_TOGETHER = {'Jpan': ('Jpan', 'Hani'), 'Kore': ('Hang', 'Hani'),
+                     'Hans': ('Hans', 'Hant', 'Hani'),
+                     'Hant': ('Hant', 'Hans', 'Hani')}
 
     class Meta:
         ordering = ('name',)
@@ -191,23 +183,18 @@ class Script(models.Model):
     @classmethod
     def _language_script_codes(cls, language):
         """
-        Return the codes of the scripts a reader of the language tag (in
-        lower case) reads. The table gives them, by language and region
-        ('zh-tw') or by language alone ('zh-cn' as 'zh'). A script subtag
-        after the language gives that script alone ('sr-latn'), or before
-        the others of the language when this uses Han ('zh-hant-tw' as
-        'zh-tw'); a script subtag the site does not know changes nothing.
+        Return the codes of the scripts a reader of the language tag
+        reads. ICU gives the script the language is mostly written in,
+        also by its region ('zh-tw'), or that of the tag ('sr-latn');
+        Latin for a script not in PKS and for a malformed tag.
         """
-        codes = {code.lower(): code for code in cls.PKS}
-        parts = language.split('-')
-        table = cls.LANGUAGE_SCRIPTS.get(
-          '-'.join(parts[:2]), cls.LANGUAGE_SCRIPTS.get(parts[0], ('Latn',)))
-        script = codes.get(parts[1]) if len(parts) > 1 else None
-        if script is None:
-            return table
-        if script in table and 'Hani' in table:
-            return (script, *(code for code in table if code != script))
-        return (script,)
+        # icu.Locale.forLanguageTag would raise on a malformed tag
+        locale = icu.Locale(language)
+        locale.addLikelySubtags()
+        code = locale.getScript()
+        if code in cls.READ_TOGETHER:
+            return cls.READ_TOGETHER[code]
+        return (code if code in cls.PKS else 'Latn',)
 
     @classmethod
     def activate_reader(cls, accept_language):

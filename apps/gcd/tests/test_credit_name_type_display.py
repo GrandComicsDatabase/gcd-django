@@ -6,8 +6,8 @@ architect, sections 1 and 2).
 
 Names of type ghost, house, joint, studio and misspelled keep the
 display upstream/beta gives them beside an official name of another
-type, also when such a name is the only name of its script: the Credits
-page of the wiki describes it ("The credit
+type, also when such a name is the only name of its script or marked: the
+Credits page of the wiki describes it ("The credit
 will display as 'Frank Frazetta (ghosted as Al Capp)'", "Clayton Cowles
 of Virtual Calligraphy", "Joint names behave just like house names").
 The texts expected for them are those of upstream/beta, which reads no
@@ -138,21 +138,24 @@ def _beta_text(name_type, creator):
     }[name_type]
 
 
+@pytest.mark.parametrize('marked', [(), (TYPED,)])
 @pytest.mark.parametrize('header', ['en', 'ja'])
 @pytest.mark.parametrize('name_type', ['ghost', 'house', 'joint', 'studio',
                                        'misspelled'])
 def test_a_typed_latin_name_keeps_the_display_of_beta(
-        scripts, client, name_type, header):
+        scripts, client, name_type, header, marked):
     """
     A credit set to the only Latin name of a creator with a Japanese
     official name, a name of type ghost, house, joint, studio or
     misspelled (credited, so that it reads "misspelled as") with no
     relation, shows as on upstream/beta to a reader of English and to
     a reader of Japanese: the text of its type, not the Latin name shown
-    as an official name.
+    as an official name, also when the name is marked "Official Name for
+    Script", as after a later change of its type.
     """
     creator = _creator(JAPANESE, 'Jpan',
-                       [(TYPED, 'Latn', NAME_TYPES[name_type])])
+                       [(TYPED, 'Latn', NAME_TYPES[name_type])],
+                       marked=marked)
 
     content = _issue_page(client, creator, TYPED, header,
                           is_credited=name_type == 'misspelled')
@@ -213,7 +216,8 @@ CREATORS = {
         (ALIAS, 'Jpan', None), (OFFICIAL, 'Latn', None)]),
     'cyrillic alias': (CYRILLIC, 'Cyrl', [
         (CYRILLIC_ALIAS, 'Cyrl', None), (OFFICIAL, 'Latn', None)]),
-    # several Latin names, none marked, and one Cyrillic name
+    # several Latin names, none marked, the first entered counts, and one
+    # Cyrillic name
     'several latin': (JAPANESE, 'Jpan', [
         (OFFICIAL, 'Latn', None), (OTHER_LATIN, 'Latn', None),
         (CYRILLIC, 'Cyrl', None)]),
@@ -234,6 +238,8 @@ CREATORS = {
     # a studio name beside an official name without a type
     'untyped studio': (JAPANESE, 'Jpan', [
         (STUDIO, 'Latn', NAME_TYPES['studio'])]),
+    'marked studio': (JAPANESE, 'Jpan', [
+        (STUDIO, 'Latn', NAME_TYPES['studio'])], None, (STUDIO,)),
 }
 
 
@@ -255,16 +261,21 @@ CREATORS = {
      f'{CYRILLIC} [{OFFICIAL}] (credited as {CYRILLIC_ALIAS})'),
     ('cyrillic alias', CYRILLIC_ALIAS, 'bg', True,
      f'{CYRILLIC} (credited as {CYRILLIC_ALIAS})'),
-    ('several latin', JAPANESE, 'en', False, JAPANESE),
-    ('several latin', OFFICIAL, 'en', True,
-     f'{JAPANESE} (credited as {OFFICIAL})'),
+    ('several latin', JAPANESE, 'en', False, f'{JAPANESE} [{OFFICIAL}]'),
+    ('several latin', OFFICIAL, 'en', True, f'{OFFICIAL} (credited)'),
+    ('several latin', OTHER_LATIN, 'en', True,
+     f'{JAPANESE} (credited as {OTHER_LATIN})'),
+    ('several latin', OTHER_LATIN, 'en', False,
+     f'{JAPANESE} ({OTHER_LATIN})'),
+    ('several latin', OTHER_LATIN, 'bg', True,
+     f'{JAPANESE} [{CYRILLIC}] (credited as {OTHER_LATIN})'),
     ('several latin', CYRILLIC, 'en', True,
-     f'{CYRILLIC} [{JAPANESE}] (credited)'),
+     f'{CYRILLIC} [{OFFICIAL}] (credited)'),
     ('several latin', CYRILLIC, 'bg', True, f'{CYRILLIC} (credited)'),
     ('person of a studio', HAN, 'en', False, f'{HAN} [{OFFICIAL}]'),
     ('person of a studio', OFFICIAL, 'en', True, f'{OFFICIAL} (credited)'),
     ('person of a studio', STUDIO, 'en', True,
-     f'{HAN} [{OFFICIAL}] (credited as {STUDIO})'),
+     f'{HAN} (credited as {STUDIO})'),
     ('latin with han', OFFICIAL, 'zh-CN,zh', False, f'{OFFICIAL} [{HAN}]'),
     ('latin with han', OFFICIAL, 'ja', False, f'{OFFICIAL} [{HAN}]'),
     ('latin with han', OFFICIAL, 'zh-CN,zh,en', False, OFFICIAL),
@@ -279,6 +290,9 @@ CREATORS = {
     ('untyped studio', STUDIO, 'en', True,
      f'{JAPANESE} (credited as {STUDIO})'),
     ('untyped studio', JAPANESE, 'en', False, JAPANESE),
+    ('marked studio', STUDIO, 'en', True,
+     f'{JAPANESE} (credited as {STUDIO})'),
+    ('marked studio', JAPANESE, 'en', False, JAPANESE),
 ])
 def test_a_credit_reads_as_the_rule_says(scripts, client, creator, name,
                                          header, credited, shown):
@@ -286,10 +300,10 @@ def test_a_credit_reads_as_the_rule_says(scripts, client, creator, name,
     The credit of the issue page, as a visitor reads it: the name it is
     set to when that is an official name (the creator's or that of its
     script), else the creator's official name with the chosen name after
-    it; in brackets, for a visitor who does not read the script of the
-    name shown first, the first official name of another text among the
-    visitor's scripts in browser order, Latin script and the creator's
-    official name. Source: the maintainer on PR #1293, issue #1240.
+    it; in brackets, for a visitor who reads the script of neither, the
+    first official name in a script not yet shown, of the visitor's
+    scripts in browser order, Latin script and the creator's official
+    name. Source: the maintainer on PR #1293, issue #1240.
     """
     content = _issue_page(client, _creator(*CREATORS[creator]), name,
                           header, is_credited=credited)
@@ -306,15 +320,15 @@ def test_a_credit_reads_as_the_rule_says(scripts, client, creator, name,
     (None, (), None),
     # the only name of the script, of the creator itself
     ('same', (), TYPED),
-    # the word of the editor, whatever the type
-    (None, (TYPED,), TYPED),
+    # marked, but of somebody else
+    (None, (TYPED,), None),
 ])
 def test_a_typed_name_is_official_for_the_creator_it_names(
         scripts, name_type, official_type, marked, expected):
     """
-    An unmarked ghost, house, joint, studio or misspelled name, alone in
-    its script, is its official name only beside an official name of the
-    same type; a marked one always is. Source: the wiki page Name_Type:
+    A ghost, house, joint, studio or misspelled name, alone in its
+    script, is its official name only beside an official name of the same
+    type, marked or not. Source: the wiki page Name_Type:
     a ghost name is the "name of a creator ghosted for", a studio name
     the "name of shop or studio worked for".
     """
@@ -329,28 +343,35 @@ def test_a_typed_name_is_official_for_the_creator_it_names(
 
 @pytest.mark.parametrize('name_type', ['ghost', 'house', 'joint', 'studio',
                                        'misspelled'])
-@pytest.mark.parametrize('marked, expected', [((), OFFICIAL),
-                                              ((TYPED,), TYPED)])
+@pytest.mark.parametrize('marked', [(), (TYPED,)])
 def test_a_typed_name_does_not_hide_the_name_of_the_creator(
-        scripts, name_type, marked, expected):
+        scripts, name_type, marked):
     """Beside one Latin name of the creator itself, a typed Latin name of
-    somebody else does not count, unless an editor marked it."""
+    somebody else, entered before it, does not count, marked or not."""
     creator = _creator(JAPANESE, 'Jpan', [
         (TYPED, 'Latn', NAME_TYPES[name_type]), (OFFICIAL, 'Latn', None)],
         marked=marked)
 
     found = creator.script_official_name(Script.LATIN_PK)
 
-    assert found.name == expected
+    assert found.name == OFFICIAL
 
 
-def test_a_name_of_the_same_text_is_no_bracket(scripts, client):
-    """A Latin name that repeats the text of the Japanese official name is
-    skipped; the visitor's next script gives the bracket."""
+def test_the_script_of_the_credit_gives_no_bracket(scripts):
+    """The brackets skip the scripts that the credit shows, those of the
+    name it is set to and of the name shown first, and give nothing to
+    a visitor who reads one of them."""
     creator = _creator(JAPANESE, 'Jpan', [
-        (JAPANESE, 'Latn', None), (CYRILLIC, 'Cyrl', None)])
+        (OFFICIAL, 'Latn', None), (OTHER_LATIN, 'Latn', None),
+        (CYRILLIC, 'Cyrl', None)])
     official = creator.official_creator_detail
+    other = creator.creator_names.get(name=OTHER_LATIN)
+    greek, cyrillic = Script.PKS['Grek'], Script.PKS['Cyrl']
 
-    assert creator.reader_bracket(official, [Script.LATIN_PK]) is None
-    assert creator.reader_bracket(
-        official, [Script.LATIN_PK, Script.PKS['Cyrl']]).name == CYRILLIC
+    assert creator.reader_bracket(official, official,
+                                  [greek]).name == OFFICIAL
+    assert creator.reader_bracket(other, official, [greek]) is None
+    assert creator.reader_bracket(other, official,
+                                  [cyrillic]).name == CYRILLIC
+    assert creator.reader_bracket(other, official,
+                                  [cyrillic, Script.LATIN_PK]) is None

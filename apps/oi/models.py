@@ -10571,10 +10571,6 @@ class CreatorNameDetailRevision(Revision):
                 return 0
             else:
                 return 1
-        if field_name == 'is_script_official_name' and self.added:
-            # The form ticks the box of an added name, no work of the
-            # editor (CustomInlineFormSet._clean_script_official_names).
-            return 0
         if field_name in self._field_list():
             return 1
         return 0

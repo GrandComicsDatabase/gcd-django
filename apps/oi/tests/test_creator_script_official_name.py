@@ -10,11 +10,11 @@ through the queue. The rules, from the S1039 design:
 - the box sits right after the script select of a name row;
 - it cannot be marked on a name in the script of the official name;
 - at most one name per script is marked;
-- the only name of the creator itself in a script, when an edit adds it,
-  is marked on save ("if only one name is added, it should be set to
-  official on save", the maintainer on issue #1295); an existing name is
-  never marked by an unrelated edit; several names of one script, none
-  marked, are saved so, with no error.
+- it cannot be marked on a ghost, house, joint, studio or misspelled
+  name, unless the official name has the same type;
+- the form marks no name by itself: without a mark the name entered first
+  counts (issue #1240), so a mark is always the choice of an editor and
+  counts as any other field.
 The forms are sent as the pages render them, with only what a user types
 or ticks; the official name is ticked by hand in every POST.
 """
@@ -29,6 +29,7 @@ from django.urls import reverse
 
 from apps.gcd.models import Creator, CreatorNameDetail, NameType
 from apps.gcd.models.creator import NAME_TYPES
+from apps.gcd.tests.test_creator_script_names import _credit, _story
 from apps.oi import states
 from apps.oi.models import (Changeset, CreatorNameDetailRevision,
                             CreatorRevision, CTYPES)
@@ -38,15 +39,18 @@ from apps.oi.tests.test_compare_added_row import (
 from apps.stddata.models import Date, Script
 
 LABEL = 'Official Name for Script'
-HELP_TEXT = ("Shown in brackets to visitors who read this script, when "
-             "the official name is in another script. At most one name "
-             "per script. A creator's only name in a script counts as "
-             "marked; ghost, house, joint, studio and misspelled names "
-             "are left out, unless the official name has the same type.")
+HELP_TEXT = ("The name shown for the creator in this script, when the "
+             "official name is in another script. At most one name per "
+             "script. Without a mark, the name entered first counts. Not "
+             "for ghost, house, joint, studio and misspelled names, unless "
+             "the official name has the same type.")
 SAME_SCRIPT = ("'Official Name for Script' cannot be marked on a name in "
                "the script of the official name.")
 ONE_PER_SCRIPT = ("Only one name per script can be marked with 'Official "
                   "Name for Script'.")
+OTHER_NAME = ("'Official Name for Script' cannot be marked on a ghost, "
+              "house, joint, studio or misspelled name, unless the official "
+              "name has the same type.")
 BOX = 'is_script_official_name'
 
 pytestmark = pytest.mark.django_db
@@ -248,18 +252,26 @@ def test_a_row_without_its_script_or_name_shows_its_own_error_alone(
     assert not CreatorRevision.objects.exists()
 
 
-def test_the_only_added_name_of_each_script_is_marked(scripts, client,
-                                                      logged_in_indexer):
+def test_the_only_added_name_of_each_script_is_not_marked(
+        scripts, client, logged_in_indexer):
     """A new creator with one Cyrillic and one Japanese name, neither
-    ticked, is saved with both marked; the official name is not."""
+    ticked, is saved with no mark, and after approval each is the official
+    name of its script all the same."""
     data, _ = _add_page(client, [(CYRILLIC, 'Cyrl', False),
                                  (JAPANESE, 'Jpan', False)])
 
     response = client.post(reverse('add_creator'), data)
 
     assert response.status_code == 302, form_errors(response)
-    assert _added_names() == {OFFICIAL: False, CYRILLIC: True,
-                              JAPANESE: True}
+    assert _added_names() == {OFFICIAL: False, CYRILLIC: False,
+                              JAPANESE: False}
+    # the page submitted the change
+    changeset = Changeset.objects.get()
+    changeset.assign(approver=logged_in_indexer, notes='')
+    Changeset.objects.get(id=changeset.id).approve(notes='')
+    creator = Creator.objects.get(gcd_official_name=OFFICIAL)
+    for code, name in (('Cyrl', CYRILLIC), ('Jpan', JAPANESE)):
+        assert creator.script_official_name(_script(code).id).name == name
 
 
 def _set_type(data, prefix, name, name_type):
@@ -270,41 +282,87 @@ def _set_type(data, prefix, name, name_type):
     data['%s-%d-type' % (prefix, _row_of(data, prefix, name))] = str(type_id)
 
 
-@pytest.mark.parametrize('official_type, types, ticked, marked', [
-    # the studio a person worked for does not name that person
-    (None, {CYRILLIC: 'studio'}, (), set()),
-    # the same name is the own one of a studio
-    ('studio', {CYRILLIC: 'studio'}, (), {CYRILLIC}),
-    # a ghost name beside the own name does not count
-    (None, {CYRILLIC: None, CYRILLIC_OTHER: 'ghost'}, (), {CYRILLIC}),
-    # the name the editor ticked stays the only one, whatever its type
-    (None, {CYRILLIC: None, CYRILLIC_OTHER: 'studio'}, (CYRILLIC_OTHER,),
-     {CYRILLIC_OTHER}),
-])
-def test_the_name_of_somebody_else_is_marked_only_by_the_editor(
-        scripts, client, logged_in_indexer, official_type, types, ticked,
-        marked):
+@pytest.mark.parametrize('name_type', NAME_TYPES)
+@pytest.mark.parametrize('same_type', [False, True])
+def test_a_box_on_the_name_of_somebody_else_refuses_the_new_creator(
+        scripts, client, logged_in_indexer, name_type, same_type):
     """
-    Of the Cyrillic names of a new creator, types gives the type of each,
-    the only one of the creator itself is saved marked, unless the editor
-    ticked one. A ghost, house, joint, studio or misspelled name is of
-    the creator itself only when the official name has the same type.
-    Source: the wiki page Name_Type, a studio name is the "name of shop
-    or studio worked for", a ghost name the "name of a creator ghosted
-    for".
+    The box on a ghost, house, joint, studio or misspelled Cyrillic name
+    is refused with its message and nothing is saved; beside an official
+    name of the same type it is saved marked. Source: the wiki page
+    Name_Type, a studio name is the "name of shop or studio worked for",
+    a ghost name the "name of a creator ghosted for".
     """
-    data, prefix = _add_page(client, [(name, 'Cyrl', name in ticked)
-                                      for name in types])
-    if official_type:
-        _set_type(data, prefix, OFFICIAL, official_type)
-    for name, name_type in types.items():
-        if name_type:
-            _set_type(data, prefix, name, name_type)
+    data, prefix = _add_page(client, [(CYRILLIC, 'Cyrl', True)])
+    _set_type(data, prefix, CYRILLIC, name_type)
+    if same_type:
+        _set_type(data, prefix, OFFICIAL, name_type)
 
     response = client.post(reverse('add_creator'), data)
 
+    if same_type:
+        assert response.status_code == 302, form_errors(response)
+        assert _added_names() == {OFFICIAL: False, CYRILLIC: True}
+    else:
+        assert response.status_code == 200
+        assert _non_form_errors(response) == [OTHER_NAME]
+        assert OTHER_NAME in html.unescape(response.content.decode())
+        assert not CreatorNameDetailRevision.objects.exists()
+
+
+@pytest.mark.parametrize('official_type', [None, 'joint'])
+def test_a_marked_name_in_an_edit_cannot_become_one_of_somebody_else(
+        scripts, client, logged_in_indexer, official_type):
+    """A creator whose Cyrillic name is marked, edited so that this name
+    is a studio name and the official name has no type or another one:
+    refused with the message, no revision altered."""
+    creator = _approved_creator(logged_in_indexer,
+                                [(CYRILLIC, 'Cyrl', True)])
+    changeset, data = _edit_page(client, creator)
+    prefix = _prefix(data)
+    _set_type(data, prefix, CYRILLIC, 'studio')
+    if official_type:
+        _set_type(data, prefix, OFFICIAL, official_type)
+
+    response = _save(client, changeset, data)
+
+    assert response.status_code == 200
+    assert _non_form_errors(response) == [OTHER_NAME]
+    assert not changeset.creatornamedetailrevisions.exclude(
+        type=None).exists()
+
+
+def _shown_credit(client, story):
+    """Return the pencils credit of the issue page of the story, as HTML,
+    to a reader of English."""
+    response = client.get(reverse('show_issue', args=[story.issue.pk]),
+                          HTTP_ACCEPT_LANGUAGE='en')
+    [credit] = re.findall(r'Pencils:.*?<td><div[^>]*><div>(.*?)</div>',
+                          response.content.decode(), re.S)
+    return credit
+
+
+def test_a_second_name_changes_no_credit(scripts, client,
+                                         logged_in_indexer):
+    """The credit set to the only Cyrillic name of a creator reads the same
+    on the issue page before and after an editor adds a second Cyrillic
+    name, without the box, through the queue."""
+    creator = _approved_creator(logged_in_indexer,
+                                [(CYRILLIC, 'Cyrl', False)])
+    story = _story()
+    _credit(creator.creator_names.get(name=CYRILLIC), story)
+    before = _shown_credit(client, story)
+    assert '%s [%s]</a>' % (CYRILLIC, OFFICIAL) in before
+    changeset, data = _edit_page(client, creator)
+    prefix = _prefix(data)
+    _add_row(data, prefix, _blank_row(data, prefix), CYRILLIC_OTHER, 'Cyrl')
+
+    response = _save(client, changeset, data)
     assert response.status_code == 302, form_errors(response)
-    assert {name for name, box in _added_names().items() if box} == marked
+    _approve(Changeset.objects.get(id=changeset.id))
+
+    assert creator.active_names().count() == 3
+    assert _shown_credit(client, story) == before
 
 
 def test_several_names_of_a_script_none_ticked_are_saved_so(
@@ -429,17 +487,18 @@ def _rows_of_name(content, name):
     return rows[start[0]:end]
 
 
-def test_a_name_added_in_an_edit_is_marked_compared_and_approved(
+def test_a_marked_name_added_in_an_edit_is_compared_and_approved(
         scripts, client, logged_in_indexer):
     """
-    A Cyrillic name added, not ticked, to a creator with only Latin names
-    is saved marked; the compare page lists the box with its label under
-    the added name; on approval the mark reaches the creator's name.
+    A Cyrillic name added and ticked, to a creator with only Latin names:
+    the compare page lists the box with its label under the added name; on
+    approval the mark reaches the creator's name.
     """
     creator = _approved_creator(logged_in_indexer, [])
     changeset, data = _edit_page(client, creator)
     prefix = _prefix(data)
-    _add_row(data, prefix, _blank_row(data, prefix), CYRILLIC, 'Cyrl')
+    _add_row(data, prefix, _blank_row(data, prefix), CYRILLIC, 'Cyrl',
+             marked=True)
 
     response = _save(client, changeset, data)
 
@@ -520,21 +579,18 @@ def test_a_box_ticked_in_an_edit_reaches_the_name_on_approval(
                       CYRILLIC_OTHER: True}
 
 
-@pytest.mark.parametrize('ticked', [True, False])
 def test_a_removed_name_does_not_count(
-        scripts, client, logged_in_indexer, ticked):
-    """
-    The marked Cyrillic name removed and another Cyrillic name added in
-    the same edit, ticked or not: no error for two marked names, and the
-    added name, the only one saved in its script, is marked.
-    """
+        scripts, client, logged_in_indexer):
+    """The marked Cyrillic name removed and another Cyrillic name added and
+    ticked in the same edit: no error for two marked names, and the added
+    name is marked."""
     creator = _approved_creator(logged_in_indexer,
                                 [(CYRILLIC, 'Cyrl', True)])
     changeset, data = _edit_page(client, creator)
     prefix = _prefix(data)
     _tick(data, prefix, CYRILLIC, field='DELETE')
     _add_row(data, prefix, _blank_row(data, prefix), CYRILLIC_OTHER, 'Cyrl',
-             marked=ticked)
+             marked=True)
 
     response = _save(client, changeset, data)
 
@@ -573,27 +629,26 @@ def test_a_wrong_box_in_an_edit_changes_no_record(
                                         CYRILLIC_OTHER: False}
 
 
-def test_the_box_of_an_added_name_gives_no_imp(scripts, client,
-                                               logged_in_indexer):
+def test_a_box_ticked_by_the_editor_gives_one_imp(scripts, client,
+                                                  logged_in_indexer):
     """
-    An added Cyrillic name that the form marked gives the IMPs of its
-    name and its script, 2, as many as without the mark; the box ticked
+    An added Cyrillic name gives the IMPs of its name and its script, 2;
+    ticked, one more, as any other field the editor fills; the box ticked
     on an existing name gives 1.
     """
     creator = _approved_creator(logged_in_indexer,
                                 [(JAPANESE, 'Jpan', False)])
     changeset, data = _edit_page(client, creator)
     prefix = _prefix(data)
-    _add_row(data, prefix, _blank_row(data, prefix), CYRILLIC, 'Cyrl')
+    blank = _blank_row(data, prefix)
+    _add_row(data, prefix, blank, CYRILLIC, 'Cyrl')
+    _add_row(data, prefix, blank, CYRILLIC_OTHER, 'Cyrl', marked=True)
     _tick(data, prefix, JAPANESE)
 
     response = _save(client, changeset, data)
 
     assert response.status_code == 302, form_errors(response)
     names = changeset.creatornamedetailrevisions
-    added = names.get(name=CYRILLIC)
-    assert added.is_script_official_name
-    assert added.calculate_imps() == 2
-    added.is_script_official_name = False
-    assert added.calculate_imps() == 2
+    assert names.get(name=CYRILLIC).calculate_imps() == 2
+    assert names.get(name=CYRILLIC_OTHER).calculate_imps() == 3
     assert names.get(name=JAPANESE).calculate_imps() == 1

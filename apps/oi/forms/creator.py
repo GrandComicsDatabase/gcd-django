@@ -86,14 +86,16 @@ def _check_death_not_before_birth(data):
 
 
 SCRIPT_OFFICIAL_NAME_HELP_TEXT = \
-  "Shown in brackets to visitors who read this script, when the official " \
-  "name is in another script. At most one name per script. A creator's " \
-  "only name in a script counts as marked; ghost, house, joint, studio " \
-  "and misspelled names are left out, unless the official name has the " \
-  "same type."
+  "The name shown for the creator in this script, when the official name " \
+  "is in another script. At most one name per script. Without a mark, the " \
+  "name entered first counts. Not for ghost, house, joint, studio and " \
+  "misspelled names, unless the official name has the same type."
 SAME_SCRIPT_MESSAGE = \
   "'Official Name for Script' cannot be marked on a name in the script " \
   "of the official name."
+OTHER_NAME_MESSAGE = \
+  "'Official Name for Script' cannot be marked on a ghost, house, joint, " \
+  "studio or misspelled name, unless the official name has the same type."
 ONE_PER_SCRIPT_MESSAGE = \
   "Only one name per script can be marked with 'Official Name for Script'."
 
@@ -196,46 +198,32 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
 
     def _clean_script_official_names(self):
         """
-        Check the boxes 'Official Name for Script' of the names kept, and
-        mark the only added name of a script.
+        Check the boxes 'Official Name for Script' of the names kept.
 
         The official name is the official name of its own script, so no
         name in that script is marked; in each other script at most one
-        name is. In each script without a marked name, the only name kept
-        of the creator itself (names_creator_itself) is marked when this
-        change adds it: it counts as the official name of the script. An
-        existing name is never marked without its box, and with several
-        such names in one script none is chosen.
+        name is, and only one of the creator itself (names_creator_itself).
         """
-        kept = [form for form in self.forms
+        kept = [form.cleaned_data for form in self.forms
                 if form.cleaned_data.get('name') and
                 form.cleaned_data.get('in_script') and
                 not form.cleaned_data.get('DELETE')]
-        official = [form.cleaned_data for form in kept
-                    if form.cleaned_data.get('is_official_name')]
+        official = [name for name in kept if name.get('is_official_name')]
         if len(official) != 1:
             # a row with errors of its own, which the page shows
             return
-        official_script = official[0]['in_script']
-        by_script = {}
-        for form in kept:
-            by_script.setdefault(form.cleaned_data['in_script'],
-                                 []).append(form)
-        for script, forms_of_script in by_script.items():
-            marked = [form for form in forms_of_script
-                      if form.cleaned_data.get('is_script_official_name')]
-            if marked and script == official_script:
-                raise forms.ValidationError(SAME_SCRIPT_MESSAGE)
-            if len(marked) > 1:
-                raise forms.ValidationError(ONE_PER_SCRIPT_MESSAGE)
-            if marked or script == official_script:
+        marked_scripts = set()
+        for name in kept:
+            if not name.get('is_script_official_name'):
                 continue
-            own = [form for form in forms_of_script if names_creator_itself(
-                     self._type_id(form.cleaned_data),
-                     self._type_id(official[0]))]
-            if len(own) == 1 and \
-               own[0].instance.creator_name_detail_id is None:
-                own[0].instance.is_script_official_name = True
+            if name['in_script'] == official[0]['in_script']:
+                raise forms.ValidationError(SAME_SCRIPT_MESSAGE)
+            if not names_creator_itself(self._type_id(name),
+                                        self._type_id(official[0])):
+                raise forms.ValidationError(OTHER_NAME_MESSAGE)
+            if name['in_script'] in marked_scripts:
+                raise forms.ValidationError(ONE_PER_SCRIPT_MESSAGE)
+            marked_scripts.add(name['in_script'])
 
     @staticmethod
     def _type_id(name):

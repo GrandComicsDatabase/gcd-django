@@ -175,10 +175,10 @@ class CreatorNameDetail(GcdData):
         maintainer on PR #1293, issue #1240): a credit set to the official
         name of its own script shows that name as a credit set to the
         official name does; any other shows the creator's official name
-        first. Brackets follow that first name when the visitor does not
-        read its script (Creator.reader_bracket). The texts without links
-        (API v1, the issue export, the search index) and the compare stay
-        as stored.
+        first. Brackets follow that first name when the visitor reads no
+        script the credit shows (Creator.reader_bracket). The texts
+        without links (API v1, the issue export, the search index) and the
+        compare stay as stored.
         """
         co_name = ''
         as_name = ''
@@ -264,7 +264,8 @@ class CreatorNameDetail(GcdData):
                               .to_creator
 
         if reader_script_pks is not None and shown:
-            bracket = self.creator.reader_bracket(shown, reader_script_pks)
+            bracket = self.creator.reader_bracket(self, shown,
+                                                  reader_script_pks)
             if bracket:
                 name += ' [%s]' % bracket.name
 
@@ -642,45 +643,41 @@ class Creator(GcdData):
         """
         Return the official name of the creator in the script of id
         script_id, or None. It is the official name when that is in the
-        script; else the active name of the script marked 'Official Name
-        for Script', whatever its type; else the only active name of the
-        creator itself in the script (names_creator_itself). Several such
-        names and none marked give None (the maintainer on PR #1293: "a
-        corresponding official name per script").
+        script; else, of the active names of the creator itself in the
+        script (names_creator_itself), the one marked 'Official Name for
+        Script', or the one entered first when none is marked (the
+        maintainer on PR #1293: "a corresponding official name per
+        script"; issue #1240: the "earliest").
         """
-        in_script = [name for name in self._active_name_list()
-                     if name.in_script_id == script_id]
-        if not in_script:
-            return None
         official = self.official_creator_detail
         if official.in_script_id == script_id:
             return official
-        marked = [name for name in in_script
-                  if name.is_script_official_name]
-        own = [name for name in in_script
-               if names_creator_itself(name.type_id, official.type_id)]
-        for names in (marked, own):
-            if len(names) == 1:
-                return names[0]
-        return None
+        own = [name for name in self._active_name_list()
+               if name.in_script_id == script_id and
+               names_creator_itself(name.type_id, official.type_id)]
+        return min(own, default=None, key=lambda name: (
+          not name.is_script_official_name, name.id))
 
-    def reader_bracket(self, shown, reader_script_pks):
+    def reader_bracket(self, name, shown, reader_script_pks):
         """
-        Return the name to show in brackets after shown, a name of the
-        creator, to a visitor who reads the scripts of the ids
-        reader_script_pks, or None when the visitor reads the script of
-        shown. It is the first official name with another text among those
-        of the visitor's scripts, in the order of the browser, of Latin
-        script, and the creator's official name.
+        Return the name to show in brackets to a visitor who reads the
+        scripts of the ids reader_script_pks, or None, for a credit set to
+        name that shows the name shown first. A visitor who reads the
+        script of one of the two needs none. The bracket is the first
+        official name in a script the credit does not show yet, among
+        those of the visitor's scripts, in the order of the browser, of
+        Latin script, and the creator's official name.
         """
-        if shown.in_script_id in reader_script_pks:
+        present = {name.in_script_id, shown.in_script_id}
+        if present.intersection(reader_script_pks):
             return None
         script_pks = reader_script_pks + [
           Script.LATIN_PK, self.official_creator_detail.in_script_id]
         for script_pk in script_pks:
-            name = self.script_official_name(script_pk)
-            if name and name.name != shown.name:
-                return name
+            if script_pk not in present:
+                official = self.script_official_name(script_pk)
+                if official:
+                    return official
         return None
 
     def active_art_influences(self):

@@ -11,19 +11,20 @@ Cyrillic, and no other Cyrillic-using language selected."
 
 The rule (S1039 design, first and second architects):
 - the official name of a creator in a script is the official name when
-  it is in that script; else the name marked "Official Name for Script"
-  in it; else the only active name in it of the creator itself, not a
-  ghost, house, joint, studio or misspelled name beside an official name
-  of another type; else none;
+  it is in that script; else, of the active names in it of the creator
+  itself, not a ghost, house, joint, studio or misspelled name beside an
+  official name of another type, the one marked "Official Name for
+  Script", without a mark the one entered first (issue #1240, "I'd
+  recommend the 'earliest' one"); else none;
 - the visitor's scripts come from the Accept-Language header of the
   browser (ISO 15924 codes, the codes of the catalog's scripts);
 - a credit set to the official name, or to the official name of its own
   script, shows that name first; any other shows the official name first
   and the chosen name after it, as on upstream/beta;
-- a bracket follows the first name only when no script of the visitor is
-  the script of that name: the first official name of another text among
-  those of the visitor's scripts, in browser order, of Latin script, and
-  the creator's official name;
+- a bracket follows the first name only when the visitor reads neither its
+  script nor that of the name the credit is set to: the first official
+  name in a script not yet shown, of the visitor's scripts, in browser
+  order, of Latin script, and the creator's official name;
 - every text without a link (API v1, the issue export, the search index,
   the compare) stays as on upstream/beta;
 - the pages that read the visitor's scripts send "Vary: Accept-Language"
@@ -127,23 +128,31 @@ def test_of_several_names_of_a_script_the_marked_one_counts(scripts):
                                                        CYRILLIC_OTHER)
 
 
-def test_several_names_of_a_script_none_marked_give_none(scripts):
-    """Two Cyrillic names, none marked: the script has no official name."""
+@pytest.mark.parametrize('turned', [False, True])
+def test_of_several_unmarked_names_the_first_entered_counts(scripts, turned):
+    """Two Cyrillic names, none marked: the one entered first is the
+    official name of the script (issue #1240), in whatever order the names
+    are loaded."""
     creator = _creator(OFFICIAL, 'Latn', [
         (CYRILLIC, 'Cyrl', False, False),
         (CYRILLIC_OTHER, 'Cyrl', False, False)])
+    creator.prefetched_active_names = sorted(
+        creator.creator_names.all(), key=lambda name: name.id,
+        reverse=turned)
 
-    assert creator.script_official_name(CYRL) is None
+    assert creator.script_official_name(CYRL) == _name(creator, CYRILLIC)
 
 
-def test_two_marked_names_of_a_script_give_none(scripts):
+def test_of_two_marked_names_the_first_entered_counts(scripts):
     """The forms refuse two marked names of one script; if a creator has
-    them all the same, neither is chosen."""
+    them all the same, the one entered first is chosen, also after an
+    unmarked name."""
     creator = _creator(OFFICIAL, 'Latn', [
+        ('Третий Автор', 'Cyrl', False, False),
         (CYRILLIC, 'Cyrl', True, False),
         (CYRILLIC_OTHER, 'Cyrl', True, False)])
 
-    assert creator.script_official_name(CYRL) is None
+    assert creator.script_official_name(CYRL) == _name(creator, CYRILLIC)
 
 
 def test_a_script_without_names_gives_none(scripts):
@@ -245,7 +254,7 @@ def test_the_script_pks_are_those_of_the_site(scripts):
     ('ba', [CYRL]), ('be', [CYRL]), ('bg', [CYRL]), ('cv', [CYRL]),
     ('kk', [CYRL]), ('ky', [CYRL]), ('mk', [CYRL]), ('mn', [CYRL]),
     ('tg', [CYRL]), ('tt', [CYRL]), ('uk', [CYRL]),
-    ('sr', [CYRL, LATN]),
+    ('sr', [CYRL]),
     ('sr-Latn', [LATN]),
     ('sr-Cyrl', [CYRL]),
     ('uz-Cyrl', [CYRL]),
@@ -263,9 +272,11 @@ def test_the_script_pks_are_those_of_the_site(scripts):
     ('zh-Hans', [HANS, HANT, HANI]),
     ('ja-Latn', [LATN]),
     ('ko-Kore-KR', [HANG, HANI]),
-    ('ru-Xxxx', [CYRL]),
+    ('ru-Xxxx', [LATN]),
+    ('kk-CN', [ARAB]),
     ('el', [GREK]),
     ('ar', [ARAB]), ('fa', [ARAB]), ('ps', [ARAB]), ('ur', [ARAB]),
+    ('ug', [ARAB]), ('sd', [ARAB]), ('ckb', [ARAB]),
     ('he', [HEBR]), ('iw', [HEBR]), ('yi', [HEBR]),
     ('th', [THAI]),
     ('hi-Deva', [LATN]),
@@ -274,15 +285,16 @@ def test_the_script_pks_are_those_of_the_site(scripts):
     ('ru;q=0', [LATN]),
     ('ru;q=0, en', [LATN]),
     ('*, ru', [CYRL]),
+    ('a', [LATN]), ('x-y', [LATN]),
 ])
 def test_the_scripts_of_the_browser_languages(scripts, header, expected):
     """
     The visitor's scripts from the Accept-Language header, in q order,
-    without repeats: the table of the languages, any other language
-    Latin; an explicit script subtag alone, or before the other scripts
-    of a language that uses Han, so that 'zh-Hant-TW' reads as 'zh-TW';
-    a subtag not in Script.PKS changes nothing; '*' and q=0 left out,
-    nothing left: Latin.
+    without repeats: the script the language is mostly written in, by its
+    region too, or that of its script subtag, with the scripts read
+    beside it for Japanese, Korean and Chinese; a script not in
+    Script.PKS and a malformed tag: Latin; '*' and q=0 left out, nothing
+    left: Latin. Source: the likely subtags of Unicode (CLDR).
     """
     Script.activate_reader(header)
 
@@ -533,14 +545,37 @@ def test_of_two_latin_names_the_marked_one_is_in_brackets(scripts, client):
     assert LATIN_OTHER not in content
 
 
-def test_of_two_latin_names_none_marked_none_is_in_brackets(scripts, client):
-    """With two Latin names, none marked, there is no bracket."""
+def test_of_two_latin_names_none_marked_the_first_is_in_brackets(
+        scripts, client):
+    """With two Latin names, none marked, the one entered first is the one
+    in brackets."""
     creator = _japanese_creator([(LATIN_OTHER, False), (OFFICIAL, False)])
 
     content = _issue_page(client, creator, JAPANESE, 'en')
 
-    assert '%s</a>' % JAPANESE in content
+    assert '%s [%s]</a>' % (JAPANESE, LATIN_OTHER) in content
     assert OFFICIAL not in content
+
+
+@pytest.mark.parametrize('header', ['en', 'ru'])
+@pytest.mark.parametrize('credited, after', [
+    (True, ' (credited as <a '), (False, ' (<a ')])
+def test_no_bracket_when_the_name_of_the_credit_is_readable(
+        scripts, client, header, credited, after):
+    """
+    A credit set to the second Latin name of a Japanese official creator
+    shows the official name with that Latin name after it, as on beta: a
+    reader of English reads it, and a reader of Russian, for whom the
+    creator has no name, has a Latin name already; no second Latin name
+    in brackets.
+    """
+    creator = _japanese_creator([(LATIN_OTHER, False), (OFFICIAL, False)])
+
+    content = _issue_page(client, creator, OFFICIAL, header,
+                          is_credited=credited)
+
+    assert '%s</a>%s' % (JAPANESE, after) in content
+    assert '%s</a>)' % OFFICIAL in content
     assert LATIN_OTHER not in content
 
 
@@ -559,20 +594,24 @@ def test_a_credit_under_another_name_has_the_bracket(scripts, client):
     assert '%s</a>)' % LATIN_OTHER in content
 
 
-def test_an_unmarked_name_of_several_in_a_script_is_as_on_beta(
-        scripts, client):
-    """A credit set to one of two unmarked Cyrillic names, to a reader of
-    English: "<official> (<Cyrillic name>)" as on beta, with no bracket."""
+def test_the_second_unmarked_name_of_a_script_is_as_on_beta(scripts, client):
+    """A credit set to the second of two unmarked Cyrillic names, to a
+    reader of English: "<official> (<Cyrillic name>)" as on beta, with no
+    bracket; set to the first, it shows that name first."""
     creator = _creator(OFFICIAL, 'Latn', [
         (CYRILLIC, 'Cyrl', False, False),
         (CYRILLIC_OTHER, 'Cyrl', False, False)])
 
-    content = _issue_page(client, creator, CYRILLIC, 'en')
+    content = _issue_page(client, creator, CYRILLIC_OTHER, 'en')
 
     assert '%s</a> (<a ' % OFFICIAL in content
-    assert '%s</a>)' % CYRILLIC in content
+    assert '%s</a>)' % CYRILLIC_OTHER in content
     assert '[' + OFFICIAL not in content
-    assert CYRILLIC + ' [' not in content
+    assert CYRILLIC_OTHER + ' [' not in content
+
+    content = _issue_page(client, creator, CYRILLIC, 'en')
+
+    assert '%s [%s]</a>' % (CYRILLIC, OFFICIAL) in content
 
 
 @pytest.mark.parametrize('credits', [1, 4])
@@ -627,7 +666,7 @@ def _unmarked_cyrillic_credits(story, credits):
     """
     Add to story credits uncredited pencils credits, each of a creator
     with a Latin official name and two unmarked Cyrillic names, set to
-    the first Cyrillic name: a name that is not the official name of its
+    the second Cyrillic name: a name that is not the official name of its
     script. Return, for each credit, the official name and the name.
     """
     names = []
@@ -635,8 +674,8 @@ def _unmarked_cyrillic_credits(story, credits):
         official = '%s %d' % (OFFICIAL, number)
         cyrillic = '%s %d' % (CYRILLIC, number)
         creator = _creator(official, 'Latn', [
-            (cyrillic, 'Cyrl', False, False),
-            ('%s %d' % (CYRILLIC_OTHER, number), 'Cyrl', False, False)])
+            ('%s %d' % (CYRILLIC_OTHER, number), 'Cyrl', False, False),
+            (cyrillic, 'Cyrl', False, False)])
         _credit(_name(creator, cyrillic), story)
         names.append((official, cyrillic))
     return names

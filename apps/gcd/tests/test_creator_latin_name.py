@@ -7,11 +7,12 @@ name (issue #1240, policy consensus of 2026-03-16: "Pencils: <native
 name> [<Latin name>]"). Here no Accept-Language header is sent, so the
 visitor reads Latin script.
 
-The official name in Latin script is the name marked "Official Name for
-Script" in Latin script, else the only active name of the creator
-itself in it, else none (the maintainer on PR #1293: "We add in addition
-to the official name a corresponding official name per script, e.g. for
-Japanese, Cyrillic, Latin"). The type Common Alternative Name no longer
+The official name in Latin script is, of the active names of the creator
+itself in Latin script, the one marked "Official Name for Script", else
+the one entered first (the maintainer on PR #1293: "We add in addition to
+the official name a corresponding official name per script, e.g. for
+Japanese, Cyrillic, Latin"; issue #1240: "I'd recommend the 'earliest'
+one"). The type Common Alternative Name no longer
 chooses among several Latin names. The column Matched Search of the
 search results shows the credits with links, so with the bracket too. The
 search index, API v1, the issue export and the compare stay as stored, with
@@ -209,18 +210,19 @@ def test_of_two_latin_names_the_marked_one_is_shown():
 @pytest.mark.parametrize('types', [(PEN_NAME, None),
                                    (COMMON_ALTERNATIVE, COMMON_ALTERNATIVE),
                                    (PEN_NAME, COMMON_ALTERNATIVE)])
-def test_no_bracket_of_two_latin_names_none_marked(types):
+def test_of_two_latin_names_none_marked_the_first_entered_is_shown(types):
     """
-    Two Latin names, none marked "Official Name for Script", of any types,
-    one Common Alternative too: no choice, no bracket. Source: the
-    maintainer on PR #1293, an official name per script; the S1039
-    design: several names of a script, none marked, give none.
+    Of two Latin names, none marked "Official Name for Script", the one
+    entered first is in brackets, whatever the types, one Common
+    Alternative too. Source: issue #1240, "Existing records that have
+    multiple names for a given script will have one flagged as primary.
+    I'd recommend the 'earliest' one."
     """
     official = _creator(names=[
         ('First Example', _latin(), types[0], False),
         ('Second Example', _latin(), types[1], False)])
 
-    assert _shown(official) == NATIVE
+    assert _shown(official) == '%s [First Example]' % NATIVE
 
 
 def test_a_deleted_latin_name_is_not_counted():
@@ -379,6 +381,22 @@ def test_a_native_name_of_a_latin_official_creator_on_a_page_and_as_text():
         '別名 [Some Writer] (credited)'
 
 
+def test_a_credit_as_text_reads_no_names():
+    """A credited credit set to another name than the official one, as
+    text without links (search index, API v1, export), runs no query for
+    the names of the creator: only the pages show brackets."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    name = _name(official, LATIN)
+    credit = _credit(name, is_credited=True)
+
+    with CaptureQueriesContext(connection) as queries:
+        text = str(name.display_credit(credit, url=False))
+
+    assert text == '%s (credited as %s)' % (NATIVE, LATIN)
+    assert not [query for query in queries.captured_queries
+                if 'gcd_creator_name_detail' in query['sql']]
+
+
 def test_the_printed_name_stays_beside_a_bracket_of_the_same_text():
     """A credit set to the native official name and printed under the Latin
     name keeps both texts: the bracket is the name to read, "credited as"
@@ -392,15 +410,16 @@ def test_the_printed_name_stays_beside_a_bracket_of_the_same_text():
 
 def test_a_latin_ghost_name_does_not_hide_the_latin_name():
     """
-    A ghost credit set to a Latin ghost name, beside another unmarked
-    Latin name, shows the official name of the ghost with that Latin name
-    in brackets, and the creator it was ghosted for as on beta. Source:
-    the wiki page Name_Type, a ghost name is the "name of a creator
-    ghosted for", so it is no Latin name of the ghost itself.
+    A Latin ghost name, entered before another unmarked Latin name, is not
+    in the brackets of a credit set to the official name; a credit set to
+    it shows it and the creator it was ghosted for as on beta, with no
+    bracket, as a Latin name is there to read. Source: the wiki page
+    Name_Type, a ghost name is the "name of a creator ghosted for", so it
+    is no Latin name of the ghost itself.
     """
     official = _creator(names=[
-        (LATIN, _latin(), COMMON_ALTERNATIVE, False),
-        ('Ghost Example', _latin(), GHOST_NAME, False)])
+        ('Ghost Example', _latin(), GHOST_NAME, False),
+        (LATIN, _latin(), COMMON_ALTERNATIVE, False)])
     ghosted_for = _creator(official='Some Writer',
                            official_script=_latin()).creator
     relation = CreatorRelation.objects.create(
@@ -410,10 +429,9 @@ def test_a_latin_ghost_name_does_not_hide_the_latin_name():
     ghost_name = _name(official, 'Ghost Example')
     relation.creator_name.add(ghost_name)
 
-    text = _shown(ghost_name)
-
-    assert text == '%s [%s] (ghosted for Some Writer as Ghost Example)' % (
-        NATIVE, LATIN)
+    assert _shown(official) == '%s [%s]' % (NATIVE, LATIN)
+    assert _shown(ghost_name) == \
+        '%s (ghosted for Some Writer as Ghost Example)' % NATIVE
 
 
 def _issue_page(client, issue):
