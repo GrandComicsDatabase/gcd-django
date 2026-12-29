@@ -2,6 +2,7 @@
 
 from django import forms
 from django.conf import settings
+from django.db.models import Q
 from django.forms.models import inlineformset_factory
 
 from dal import autocomplete, forward
@@ -1202,6 +1203,37 @@ class StoryRevisionForm(KeywordBaseForm):
             raise forms.ValidationError(['Up to 10 genres can be selected.'])
         return genre
 
+    def _linked_text_features(self, cd):
+        """
+        Return an error for each part of the text feature that names a
+        feature already linked, directly or through a feature logo.
+
+        The parts are read as StoryRevision.migrate_feature reads them. Any
+        name of a linked feature counts, and the database compares them, so
+        that case and accents do not matter, as when Migrate looks them up.
+        """
+        names = set()
+        for part in cd['feature'].split(';'):
+            part = part.strip().replace('  ', ' ')
+            names.add(part)
+            if part.find('[') > 1:
+                names.add(part[:part.find('[')].strip())
+        names.discard('')
+        linked = FeatureNameDetail.objects.filter(
+          Q(feature__in=[name.feature_id for name in cd['feature_name']]) |
+          Q(feature__feature_names__featurelogo__in=cd['feature_logo']),
+          name__in=names, deleted=False)
+        errors = []
+        for name, feature in linked.order_by('name', 'feature__name')\
+                                   .values_list('name', 'feature__name')\
+                                   .distinct():
+            shown = '"%s" is already linked' % name
+            if name != feature:
+                shown += ' as "%s"' % feature
+            errors.append('%s, remove it from the text feature field.'
+                          % shown)
+        return errors
+
     def clean(self):
         cd = self.cleaned_data
 
@@ -1265,8 +1297,9 @@ class StoryRevisionForm(KeywordBaseForm):
                 ['The sequence type cannot have a genre.'])
 
         if cd['feature'] and (cd['feature_name'] or cd['feature_logo']):
-            raise forms.ValidationError(
-                ['Either use the text feature field or the database objects.'])
+            linked = self._linked_text_features(cd)
+            if linked:
+                raise forms.ValidationError(linked)
 
         if cd['feature_name']:
             for feature_name in cd['feature_name']:
