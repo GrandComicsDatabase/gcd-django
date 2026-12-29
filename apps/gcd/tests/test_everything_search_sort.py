@@ -410,6 +410,33 @@ def test_a_results_page_asks_the_search_server_once(ask, found, page, rows):
     assert server.requests == 1
 
 
+@pytest.mark.parametrize('sort', ['', 'alpha', 'chrono', '-chrono'])
+@pytest.mark.parametrize('words', ['', ' ', '\\'],
+                         ids=('empty', 'space', 'backslash'))
+def test_a_search_without_words_asks_nothing(ask, words, sort):
+    """
+    With no word to search for there are no rows and no suggestion, so no
+    request is sent: it would read and sort the whole index.
+    """
+    server, response, _names = ask(3, q=words, sort=sort)
+
+    assert response.status_code == 200
+    assert _rows_of_groups(response) == []
+    assert 'of 0 results matching' in response.content.decode()
+    assert server.requests == 0
+
+
+def test_a_page_with_a_deleted_record_is_full(ask):
+    """
+    A record deleted since the index was made has no row: a second request
+    reads the rows after it, so that the page still has 100.
+    """
+    server, response, names = ask(150, gone=1)
+
+    assert _rows_of_groups(response) == names[1:101]
+    assert server.requests == 2
+
+
 @pytest.mark.parametrize(('page', 'status'), [
   ('0', 404), ('two', 404), ('2', 200), ('3', 404)])
 def test_a_page_past_the_last_one(ask, page, status):
