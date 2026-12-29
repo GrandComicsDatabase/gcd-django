@@ -29,11 +29,19 @@ NAME_TYPES = {
 }
 
 
+def _display_date_year(date):
+    """
+    The year of a Date, '1978?' when it is a guess. A year with an unknown
+    digit, '19??', holds its mark already. Used in the birth and death
+    dates of a creator and in the name of the creator.
+    """
+    guess = date.year_uncertain and '?' not in date.year
+    return '%s?' % date.year if guess else date.year
+
+
 def _display_day(date, table=False):
     if date.year:
-        display = '%s%s ' % (date.year,
-                             '?' if date.year_uncertain and
-                             '?' not in date.year else '')
+        display = '%s ' % _display_date_year(date)
     else:
         if table:
             return mark_safe('&mdash;')
@@ -700,7 +708,7 @@ class Creator(GcdData):
 
     def __str__(self, extra=''):
         if self.birth_date.year:
-            extra += ' (b. %s)' % self.birth_date.year
+            extra += ' (b. %s)' % _display_date_year(self.birth_date)
         return '%s%s' % (str(self.gcd_official_name), extra)
 
 

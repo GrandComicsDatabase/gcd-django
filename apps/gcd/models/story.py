@@ -577,8 +577,8 @@ def show_characters(story, url=True, css_style=True, compare=False,
                 if universe.year_first_published and \
                    int(key_date[:4]) < universe.year_first_published:
                     disambiguation += '<br><br>Note: Universe "%s" used ' \
-                      'before its year first published %d.' % (
-                        universe, universe.year_first_published)
+                      'before its year first published %s.' % (
+                        universe, universe.display_year_first_published())
 
     if characters and url:
         if css_style:

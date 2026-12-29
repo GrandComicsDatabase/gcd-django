@@ -153,6 +153,10 @@ def field_value(revision, field):
     if field == 'characters':
         return mark_safe(revision.show_characters(css_style=False,
                                                   compare=True))
+    if not value and ('year' in field or field.endswith('_on_sale')) \
+       and not field.endswith('_uncertain'):
+        # a missing year, month or day, None or 0, leaves its cell empty
+        return ''
     if field in ['is_surrogate', 'no_volume', 'display_volume_with_number',
                  'no_brand', 'page_count_uncertain', 'title_inferred',
                  'no_barcode', 'no_indicia_frequency', 'no_isbn',
@@ -295,8 +299,8 @@ def field_value(revision, field):
                 if universe.year_first_published and \
                   int(key_date[:4]) < universe.year_first_published:
                     universes += '<br><br>Note: Universe "%s" used ' \
-                        'before its year first published %d.' % (
-                         universe, universe.year_first_published)
+                        'before its year first published %s.' % (
+                         universe, universe.display_year_first_published())
         return mark_safe(universes)
     elif field in ['no_editing', 'no_script', 'no_pencils', 'no_inks',
                    'no_colors', 'no_letters']:

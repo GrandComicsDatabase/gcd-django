@@ -185,7 +185,7 @@ class CharacterGroupBase(GcdData):
         else:
             universe = ''
         if year and self.year_first_published:
-            year = ' (p. %s)' % self.year_first_published
+            year = ' (p. %s)' % self.display_year_first_published()
         else:
             year = ''
         if disambiguation and self.disambiguation:

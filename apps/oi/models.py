@@ -9768,7 +9768,9 @@ class ReceivedAwardRevision(Revision):
         else:
             name = '%s' % (self.award_name)
         if self.award_year:
-            return '%s: %s (%d)' % (self.recipient, name, self.award_year)
+            return '%s: %s (%s)' % (
+              self.recipient, name,
+              _display_year(self.award_year, self.award_year_uncertain))
         else:
             return '%s: %s' % (self.recipient, name)
 
