@@ -835,6 +835,31 @@ def test_the_page_counts_story_and_issue_credits(client, creators, editor,
 
 
 @pytest.mark.django_db
+def test_the_count_of_credits_is_found_by_the_name(client, creators, editor,
+                                                   any_added_story):
+    """
+    A deleted credit is not counted, and the database finds the credits by
+    the name alone. With "deleted" in the condition, MySQL reads the index
+    of all the credits that are not deleted: seconds instead of hundredths.
+    """
+    name = _other_name(creators[0])
+    for deleted in (False, True):
+        StoryCredit.objects.create(story=any_added_story, creator=name,
+                                   credit_type=_credit_type(),
+                                   deleted=deleted)
+
+    with CaptureQueriesContext(connection) as queries:
+        html = client.get(_url(name)).content.decode()
+
+    assert '1 credit using this name' in html
+    counts = [query['sql'] for query in queries.captured_queries
+              if 'COUNT(' in query['sql'] and '_credit' in query['sql']]
+    assert len(counts) == 2
+    for sql in counts:
+        assert 'deleted' not in sql.split('WHERE')[1]
+
+
+@pytest.mark.django_db
 def test_the_page_says_how_many_credits_follow(client, creators, editor):
     """The form page states the number of credits that follow the name."""
     name = _other_name(creators[0])
