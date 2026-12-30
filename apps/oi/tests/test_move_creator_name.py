@@ -512,6 +512,166 @@ def test_an_edit_opened_before_the_move_cannot_add_the_name_again(
     assert right.active_names().filter(name=name.name).count() == 1
 
 
+def _retract(client, changeset):
+    """Take the change of the editor back from the queue."""
+    client.post(reverse('process', kwargs={'id': changeset.id}),
+                {'retract': 'Retract', 'comments': ''})
+    changeset.refresh_from_db()
+    assert changeset.state == states.OPEN
+
+
+def _open_edit(client, creator):
+    """Reserve the creator for an edit and return the open changeset."""
+    client.post(reverse('reserve_revision',
+                        kwargs={'model_name': 'creator', 'id': creator.id}))
+    return Changeset.objects.get(state=states.OPEN,
+                                 change_type=CTYPES['creator'],
+                                 creatorrevisions__creator=creator)
+
+
+def _row(data, name):
+    """Return the start of the fields of the row of the edit with name."""
+    return next(field for field, value in data.items()
+                if field.endswith('-name') and value == name)[:-len('name')]
+
+
+def _submit_name(client, edit, present, typed):
+    """Submit the edit with a name typed over the present one of a row.
+
+    The empty row has '' as its present name. Return the answer.
+    """
+    data = rendered_form(client.get(reverse('edit', kwargs={'id': edit.id})))
+    row = _row(data, present)
+    data[row + 'name'] = data[row + 'sort_name'] = typed
+    data['submit'] = 'Submit'
+    return client.post(reverse('process', kwargs={'id': edit.id}), data)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('typed', ['J. Smith', 'J. Sm' + chr(0xef) + 'th'])
+def test_an_edit_opened_before_the_move_cannot_rename_to_the_moved_name(
+        client, creators, editor, any_country, typed):
+    """An alias of the new creator gets the name that a move brought.
+
+    The edit opened before the approval of the move, so it has no row for
+    the moved name. An alias that the creator had is renamed to it, accents
+    and umlauts aside, and the edit is refused.
+    """
+    Indexer.objects.filter(user=editor).update(max_reservations=2)
+    wrong, right = creators
+    alias = _other_name(right, 'J. Harlan')
+    name = _other_name(wrong)
+    edit = _open_edit(client, right)
+    _approve(client, _submit_move(client, name, right), any_country)
+    client.force_login(editor)
+
+    response = _submit_name(client, edit, alias.name, typed)
+
+    assert ('Name %s is entered twice' % typed) in response.content.decode()
+    edit.refresh_from_db()
+    assert edit.state == states.OPEN
+    assert edit.creatornamedetailrevisions.get(
+      creator_name_detail=alias).name == 'J. Harlan'
+
+
+@pytest.mark.django_db
+def test_an_edit_opened_before_the_move_can_rename_to_a_free_name(
+        client, creators, editor, any_country):
+    """An alias gets a name that no name of the creator has: no refusal."""
+    Indexer.objects.filter(user=editor).update(max_reservations=2)
+    wrong, right = creators
+    alias = _other_name(right, 'J. Harlan')
+    name = _other_name(wrong)
+    edit = _open_edit(client, right)
+    _approve(client, _submit_move(client, name, right), any_country)
+    client.force_login(editor)
+
+    response = _submit_name(client, edit, alias.name, 'J. Harlow')
+
+    assert response.status_code == 302
+    edit.refresh_from_db()
+    assert edit.state == states.PENDING
+    assert edit.creatornamedetailrevisions.get(
+      creator_name_detail=alias).name == 'J. Harlow'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('present', ['J. Harlan', ''])
+def test_the_name_that_an_edit_removed_is_free_in_the_same_edit(
+        client, creators, editor, any_country, present):
+    """A retracted edit removed an alias: another row can take its name.
+
+    The row is another alias, or the empty one. The page of the edit no
+    longer has the row of the removed alias, which the creator keeps until
+    the approval. After it the creator has the name once.
+    """
+    right = creators[1]
+    removed = _other_name(right)
+    _other_name(right, 'J. Harlan')
+    edit = _open_edit(client, right)
+    data = rendered_form(client.get(reverse('edit', kwargs={'id': edit.id})))
+    data[_row(data, removed.name) + 'DELETE'] = 'on'
+    data['submit'] = 'Submit'
+    client.post(reverse('process', kwargs={'id': edit.id}), data)
+    _retract(client, edit)
+    assert edit.creatornamedetailrevisions.get(
+      creator_name_detail=removed).deleted
+
+    response = _submit_name(client, edit, present, removed.name)
+
+    assert response.status_code == 302
+    edit.refresh_from_db()
+    assert edit.state == states.PENDING
+    _approve(client, edit, any_country)
+    assert right.active_names().filter(name=removed.name).count() == 1
+
+
+@pytest.mark.django_db
+def test_a_retracted_move_can_take_a_name_that_the_old_creator_received(
+        client, creators, editor, any_indexer, any_country):
+    """The final name of a move is compared with those of the new creator.
+
+    While the move waited, another move brought a name to the old creator.
+    The name that leaves can get that same name: the old creator does not
+    keep both.
+    """
+    Indexer.objects.filter(user=editor).update(max_reservations=2)
+    wrong, right = creators
+    name = _other_name(wrong)
+    received = _other_name(_creator('Third Creator', any_indexer),
+                           'J. Harlan')
+    move = _submit_move(client, name, right)
+    _retract(client, move)
+    _approve(client, _submit_move(client, received, wrong), any_country)
+    client.force_login(editor)
+
+    response = _submit_name(client, move, name.name, received.name)
+
+    assert response.status_code == 302
+    move.refresh_from_db()
+    assert move.state == states.PENDING
+    assert move.creatornamedetailrevisions.get(
+      creator_name_detail=name).name == received.name
+
+
+@pytest.mark.django_db
+def test_an_alias_renamed_while_the_move_waited_stops_the_move(
+        client, creators, editor, any_country):
+    """An edit of the new creator renames an alias to the moved name."""
+    Indexer.objects.filter(user=editor).update(max_reservations=2)
+    wrong, right = creators
+    alias = _other_name(right, 'J. Harlan')
+    name = _other_name(wrong)
+    move = _submit_move(client, name, right)
+    edit = _open_edit(client, right)
+    response = _submit_name(client, edit, alias.name, name.name)
+    assert response.status_code == 302
+
+    response = _try_to_approve(client, move, any_country)
+
+    _assert_move_refused(response, name, wrong, move)
+
+
 @pytest.mark.django_db
 def test_approval_marks_the_new_creator_as_changed(client, creators, editor,
                                                    any_country):
