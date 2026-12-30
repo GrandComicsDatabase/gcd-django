@@ -399,7 +399,7 @@ def test_copy_sequence_starts_at_dedicated_selector(cover):
     request.user = SimpleNamespace(id=1)
     request.session = {}
     issue = SimpleNamespace(id=20, changeset_id=10, variant_of=None,
-                            issue=object())
+                            issue=object(), has_own_data=True)
     changeset = SimpleNamespace(indexer=request.user)
     with patch('apps.oi.views.IssueRevision.objects.select_for_update'), \
             patch('apps.oi.views.get_object_or_404', return_value=issue), \
