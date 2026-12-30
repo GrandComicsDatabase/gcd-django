@@ -222,6 +222,10 @@ def view_collection(request, collection_id):
     vars['share_key'] = share_key
     vars['key_query'] = '?key=' + share_key if share_key else ''
     vars['share_url'] = share_url
+    if share_key:
+        # the item pages show no own/want status to a reader with the
+        # secret link, so the page has no filter for it
+        f.filters.pop('own', None)
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
                                   alpha=True)
