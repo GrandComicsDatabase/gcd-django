@@ -6,26 +6,28 @@ import re
 from unittest.mock import patch
 from urllib.parse import urljoin
 
+import polib
 import pytest
 
 from django.contrib.auth.models import Permission, User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import translation
 
 from apps.gcd.models import (Creator, CreatorRelation, CreatorSignature,
                              CreditType, IssueCredit, NameType, RelationType,
                              StoryCredit)
 from apps.gcd.models.creator import NAME_TYPES
 from apps.indexer.models import Indexer
-from apps.oi import states
+from apps.oi import states, views
 from apps.oi.forms.creator import CreatorNameDetailRevisionForm
 from apps.oi.models import (Changeset, CreatorNameDetailRevision,
                             CreatorRelationRevision,
                             CreatorRevision, CTYPES, StoryCreditRevision,
                             _get_revision_lock)
 from apps.oi.templatetags.editing import is_locked
-from apps.oi.tests.test_add_official_name import name_field, rendered_form
+from apps.oi.tests.test_add_official_name import rendered_form
 from apps.stddata.models import Date, Script
 
 
@@ -348,72 +350,17 @@ def test_a_signature_that_came_while_the_move_waited_stops_it(
     assert changeset.state == states.REVIEWING
 
 
-def _try_to_approve(client, changeset, country):
-    """Assign the changeset to a second editor, who tries to approve it.
-
-    Return the answer to the approval.
-    """
-    client.force_login(_editor('approver', country))
-    url = reverse('process', kwargs={'id': changeset.id})
-    client.post(url, {'assign': 'Assign', 'comments': ''})
-    changeset.refresh_from_db()
-    assert changeset.state == states.REVIEWING
-    return client.post(url, {'approve': 'Approve', 'comments': ''})
-
-
-def _assert_move_refused(response, name, wrong, changeset):
-    """The approval names the reason, the name stays, the change waits."""
-    assert ('can no longer be moved to Right Creator: that creator has '
-            'this name now') in response.content.decode()
-    name.refresh_from_db()
-    assert name.creator == wrong
-    changeset.refresh_from_db()
-    assert changeset.state == states.REVIEWING
-
-
-@pytest.mark.django_db
-def test_a_name_the_new_creator_got_while_the_move_waited_stops_it(
-        client, creators, editor, any_country):
-    """The approval checks the name again: the new creator got it since."""
-    wrong, right = creators
-    name = _other_name(wrong)
-    changeset = _submit_move(client, name, right)
-    _other_name(right, name.name)
-
-    response = _try_to_approve(client, changeset, any_country)
-
-    _assert_move_refused(response, name, wrong, changeset)
-    assert right.active_names().filter(name=name.name).count() == 1
-
-
-@pytest.mark.django_db
-def test_a_name_on_its_way_in_another_change_stops_the_move(
-        client, creators, editor, any_indexer, any_country):
-    """A change of the new creator in the queue adds the same name."""
-    wrong, right = creators
-    name = _other_name(wrong)
-    changeset = _submit_move(client, name, right)
-    other = Changeset.objects.create(indexer=any_indexer,
-                                     state=states.PENDING,
-                                     change_type=CTYPES['creator'])
-    CreatorNameDetailRevision.objects.create(
-      changeset=other, creator=right, name=name.name, sort_name=name.name,
-      in_script=_script())
-
-    response = _try_to_approve(client, changeset, any_country)
-
-    _assert_move_refused(response, name, wrong, changeset)
-
-
 def _pending_edit_that_adds(creator, name, indexer):
     """Put in the queue an edit of the creator that adds the name.
 
     As the edit form saves an added name, its revision has the revision
-    of the creator, and no creator until the approval.
+    of the creator, and no creator until the approval. The change holds
+    the lock of the creator.
     """
     changeset = Changeset.objects.create(indexer=indexer,
                                          state=states.PENDING,
                                          change_type=CTYPES['creator'])
+    assert _get_revision_lock(creator, changeset=changeset)
     creator_revision = CreatorRevision.objects.create(
       changeset=changeset, creator=creator,
       gcd_official_name=creator.gcd_official_name,
@@ -423,40 +370,90 @@ def _pending_edit_that_adds(creator, name, indexer):
       sort_name=name, in_script=_script())
 
 
-@pytest.mark.django_db
-def test_a_name_added_by_an_edit_in_the_queue_stops_the_move(
-        client, creators, editor, any_indexer, any_country):
-    """An edit of the new creator in the queue adds the same name."""
-    wrong, right = creators
-    name = _other_name(wrong)
-    changeset = _submit_move(client, name, right)
-    added = _pending_edit_that_adds(right, 'J. Sm' + chr(0xef) + 'th',
-                                    any_indexer)
-    assert added.creator is None
-
-    response = _try_to_approve(client, changeset, any_country)
-
-    _assert_move_refused(response, name, wrong, changeset)
+def _ask(client, action, creator):
+    """Ask to reserve or to delete the creator, and return the last page."""
+    return client.post(reverse('%s_revision' % action,
+                               kwargs={'model_name': 'creator',
+                                       'id': creator.id}),
+                       {'comments': 'Test'}, follow=True)
 
 
 @pytest.mark.django_db
-def test_a_retracted_move_renamed_to_a_name_of_the_new_creator_stops_it(
-        client, creators, editor, any_country):
-    """The approval compares the final name, accents and umlauts aside."""
+@pytest.mark.parametrize('side', [0, 1])
+def test_both_creators_are_reserved_while_the_move_waits(
+        client, creators, editor, any_country, side):
+    """Nobody can edit either creator before the move is approved."""
+    changeset = _submit_move(client, _other_name(creators[0]), creators[1])
+    client.force_login(_editor('mover2', any_country))
+
+    response = _ask(client, 'reserve', creators[side])
+
+    assert 'as it is reserved' in response.content.decode()
+    assert is_locked(creators[side]).changeset == changeset
+    assert Changeset.objects.exclude(state=states.APPROVED).get() == changeset
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('side, reason', [
+  ('to', 'This creator is reserved by another change.'),
+  ('from', 'Right Creator is reserved by another change.')])
+def test_the_new_creator_has_no_second_move_while_the_first_waits(
+        client, creators, editor, any_indexer, any_country, side, reason):
+    """No other name goes to the new creator, or leaves it, meanwhile."""
     wrong, right = creators
-    _other_name(right, 'J. Smyth')
+    third = _creator('Third Creator', any_indexer)
+    source, target = (third, right) if side == 'to' else (right, third)
+    second = _other_name(source, 'J. Harlan')
+    changeset = _submit_move(client, _other_name(wrong), right)
+    client.force_login(_editor('mover2', any_country))
+
+    response = client.post(_url(second), {'creator': target.id})
+
+    assert reason in response.content.decode()
+    assert Changeset.objects.exclude(state=states.APPROVED).get() == changeset
+    assert not is_locked(third)
+
+
+@pytest.mark.django_db
+def test_the_new_creator_is_free_after_the_approval(client, creators, editor,
+                                                    any_country):
+    """The approval frees the lock of the new creator too."""
+    wrong, right = creators
+    changeset = _submit_move(client, _other_name(wrong), right)
+    assert is_locked(right)
+
+    _approve(client, changeset, any_country)
+
+    assert not is_locked(right)
+    assert not is_locked(wrong)
+    _open_edit(client, right)
+
+
+@pytest.mark.django_db
+def test_a_name_given_to_the_new_creator_before_its_lock_is_refused(
+        client, creators, editor):
+    """The names are compared again once the new creator is reserved.
+
+    An approval gives the new creator the same name after the form was
+    checked, before the move reserves that creator.
+    """
+    wrong, right = creators
     name = _other_name(wrong)
-    changeset = _submit_move(client, name, right)
-    revision = changeset.creatornamedetailrevisions.get(
-      creator_name_detail=name)
-    revision.name = 'J. Sm' + chr(0xfd) + 'th'
-    revision.save()
+    lock_current = views._lock_current
 
-    response = _try_to_approve(client, changeset, any_country)
+    def approval_before_the_lock(creator, *args):
+        """The new creator gets the name, then its lock is asked for."""
+        if creator == right:
+            _other_name(right, name.name)
+        return lock_current(creator, *args)
 
-    _assert_move_refused(response, name, wrong, changeset)
-    name.refresh_from_db()
-    assert name.name == 'J. Smith'
+    with patch.object(views, '_lock_current', approval_before_the_lock):
+        response = client.post(_url(name), {'creator': right.id})
+
+    assert 'already has this name' in response.content.decode()
+    assert not _open_changes()
+    assert not is_locked(right)
+    assert not is_locked(wrong)
 
 
 @pytest.mark.django_db
@@ -477,39 +474,6 @@ def test_an_edit_of_another_creator_that_adds_the_name_stops_no_move(
 
     name.refresh_from_db()
     assert name.creator == right
-
-
-@pytest.mark.django_db
-def test_an_edit_opened_before_the_move_cannot_add_the_name_again(
-        client, creators, editor, any_country):
-    """An edit of the new creator opened before the move was approved.
-
-    The edit page has a form for each name that the creator had when the
-    edit opened. The moved name came later, so no form of the edit holds
-    it. A name typed in the empty row of the edit is still compared with
-    it, and the edit is refused.
-    """
-    Indexer.objects.filter(user=editor).update(max_reservations=2)
-    wrong, right = creators
-    name = _other_name(wrong)
-    client.post(reverse('reserve_revision',
-                        kwargs={'model_name': 'creator', 'id': right.id}))
-    edit = Changeset.objects.get(state=states.OPEN,
-                                 change_type=CTYPES['creator'],
-                                 creatorrevisions__creator=right)
-    _approve(client, _submit_move(client, name, right), any_country)
-    client.force_login(editor)
-    data = rendered_form(client.get(reverse('edit', kwargs={'id': edit.id})))
-    data[name_field(data, 1, 'name')] = name.name
-    data[name_field(data, 1, 'sort_name')] = name.name
-    data['submit'] = 'Submit'
-
-    response = client.post(reverse('process', kwargs={'id': edit.id}), data)
-
-    assert 'Name J. Smith is entered twice' in response.content.decode()
-    edit.refresh_from_db()
-    assert edit.state == states.OPEN
-    assert right.active_names().filter(name=name.name).count() == 1
 
 
 def _retract(client, changeset):
@@ -548,51 +512,116 @@ def _submit_name(client, edit, present, typed):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('typed', ['J. Smith', 'J. Sm' + chr(0xef) + 'th'])
-def test_an_edit_opened_before_the_move_cannot_rename_to_the_moved_name(
-        client, creators, editor, any_country, typed):
-    """An alias of the new creator gets the name that a move brought.
+@pytest.mark.parametrize('typed', ['J. Smyth', 'J. Sm' + chr(0xfd) + 'th'])
+def test_a_retracted_move_renamed_to_a_name_of_the_new_creator_stops_it(
+        client, creators, editor, typed):
+    """The edit page compares the final name with the new creator's names.
 
-    The edit opened before the approval of the move, so it has no row for
-    the moved name. An alias that the creator had is renamed to it, accents
-    and umlauts aside, and the edit is refused.
+    Accents and umlauts do not count, as for a name twice in one edit.
     """
-    Indexer.objects.filter(user=editor).update(max_reservations=2)
     wrong, right = creators
-    alias = _other_name(right, 'J. Harlan')
+    _other_name(right, 'J. Smyth')
     name = _other_name(wrong)
-    edit = _open_edit(client, right)
-    _approve(client, _submit_move(client, name, right), any_country)
-    client.force_login(editor)
+    changeset = _submit_move(client, name, right)
+    _retract(client, changeset)
 
-    response = _submit_name(client, edit, alias.name, typed)
+    response = _submit_name(client, changeset, name.name, typed)
 
     assert ('Name %s is entered twice' % typed) in response.content.decode()
-    edit.refresh_from_db()
-    assert edit.state == states.OPEN
-    assert edit.creatornamedetailrevisions.get(
-      creator_name_detail=alias).name == 'J. Harlan'
+    changeset.refresh_from_db()
+    assert changeset.state == states.OPEN
+    assert changeset.creatornamedetailrevisions.get(
+      creator_name_detail=name).name == 'J. Smith'
 
 
 @pytest.mark.django_db
-def test_an_edit_opened_before_the_move_can_rename_to_a_free_name(
+def test_a_retracted_move_can_be_renamed_to_a_free_name(
         client, creators, editor, any_country):
-    """An alias gets a name that no name of the creator has: no refusal."""
-    Indexer.objects.filter(user=editor).update(max_reservations=2)
+    """A name that the new creator does not have moves under that name."""
     wrong, right = creators
-    alias = _other_name(right, 'J. Harlan')
     name = _other_name(wrong)
-    edit = _open_edit(client, right)
-    _approve(client, _submit_move(client, name, right), any_country)
-    client.force_login(editor)
+    changeset = _submit_move(client, name, right)
+    _retract(client, changeset)
+    assert is_locked(right)
 
-    response = _submit_name(client, edit, alias.name, 'J. Harlow')
+    response = _submit_name(client, changeset, name.name, 'J. Harlow')
 
     assert response.status_code == 302
-    edit.refresh_from_db()
-    assert edit.state == states.PENDING
-    assert edit.creatornamedetailrevisions.get(
-      creator_name_detail=alias).name == 'J. Harlow'
+    _approve(client, changeset, any_country)
+    name.refresh_from_db()
+    assert (name.creator, name.name) == (right, 'J. Harlow')
+
+
+@pytest.mark.django_db
+def test_the_old_creator_can_get_the_name_that_leaves(
+        client, creators, editor, any_country):
+    """A retracted move adds a row with the name that moves.
+
+    The old creator does not keep the name that leaves, so the new row
+    does not give it the name twice.
+    """
+    wrong, right = creators
+    name = _other_name(wrong)
+    changeset = _submit_move(client, name, right)
+    _retract(client, changeset)
+
+    response = _submit_name(client, changeset, '', name.name)
+
+    assert response.status_code == 302
+    _approve(client, changeset, any_country)
+    for creator in creators:
+        assert creator.active_names().filter(name=name.name).count() == 1
+    name.refresh_from_db()
+    assert name.creator == right
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('tied', [False, True])
+def test_a_retracted_move_can_remove_the_name(client, creators, editor,
+                                              any_country, tied):
+    """A removed name moves nowhere, so its approval asks for no move.
+
+    It passes too when a relation got the name while the move waited, and
+    it frees both creators.
+    """
+    wrong, right = creators
+    name = _other_name(wrong)
+    changeset = _submit_move(client, name, right)
+    _retract(client, changeset)
+    data = rendered_form(client.get(reverse('edit',
+                                            kwargs={'id': changeset.id})))
+    data[_row(data, name.name) + 'DELETE'] = 'on'
+    data['submit'] = 'Submit'
+    client.post(reverse('process', kwargs={'id': changeset.id}), data)
+    if tied:
+        _relation(wrong, right, name)
+    assert is_locked(right)
+
+    _approve(client, changeset, any_country)
+
+    name.refresh_from_db()
+    assert name.deleted
+    assert not is_locked(right)
+    assert not is_locked(wrong)
+
+
+@pytest.mark.django_db
+def test_the_preview_of_a_move_leaves_out_the_name(client, creators, editor):
+    """The preview of the old creator is the page after the approval.
+
+    The name that leaves is not on it, a name added in the same change is.
+    """
+    wrong, right = creators
+    changeset = _submit_move(client, _other_name(wrong), right)
+    _retract(client, changeset)
+    _submit_name(client, changeset, '', 'J. Harlan')
+    revision = changeset.creatorrevisions.get()
+
+    html = client.get(reverse('preview_revision', kwargs={
+      'model_name': 'creator', 'id': revision.id})).content.decode()
+
+    assert 'J. Harlan' in html
+    assert 'J. Smith' not in html
 
 
 @pytest.mark.django_db
@@ -678,76 +707,6 @@ def test_a_new_name_is_compared_with_the_other_rows(client, creators, editor):
 
 
 @pytest.mark.django_db
-def test_a_removed_row_is_not_compared_with_the_moved_name(
-        client, creators, editor, any_country):
-    """An alias renamed to the moved name, then ticked for removal."""
-    Indexer.objects.filter(user=editor).update(max_reservations=2)
-    wrong, right = creators
-    alias = _other_name(right, 'J. Harlan')
-    name = _other_name(wrong)
-    edit = _open_edit(client, right)
-    _approve(client, _submit_move(client, name, right), any_country)
-    client.force_login(editor)
-    data = rendered_form(client.get(reverse('edit', kwargs={'id': edit.id})))
-    row = _row(data, alias.name)
-    data[row + 'name'] = name.name
-    data[row + 'DELETE'] = 'on'
-    data['submit'] = 'Submit'
-
-    response = client.post(reverse('process', kwargs={'id': edit.id}), data)
-
-    assert response.status_code == 302
-    assert edit.creatornamedetailrevisions.get(
-      creator_name_detail=alias).deleted
-
-
-@pytest.mark.django_db
-def test_a_retracted_move_can_take_a_name_that_the_old_creator_received(
-        client, creators, editor, any_indexer, any_country):
-    """The final name of a move is compared with those of the new creator.
-
-    While the move waited, another move brought a name to the old creator.
-    The name that leaves can get that same name: the old creator does not
-    keep both.
-    """
-    Indexer.objects.filter(user=editor).update(max_reservations=2)
-    wrong, right = creators
-    name = _other_name(wrong)
-    received = _other_name(_creator('Third Creator', any_indexer),
-                           'J. Harlan')
-    move = _submit_move(client, name, right)
-    _retract(client, move)
-    _approve(client, _submit_move(client, received, wrong), any_country)
-    client.force_login(editor)
-
-    response = _submit_name(client, move, name.name, received.name)
-
-    assert response.status_code == 302
-    move.refresh_from_db()
-    assert move.state == states.PENDING
-    assert move.creatornamedetailrevisions.get(
-      creator_name_detail=name).name == received.name
-
-
-@pytest.mark.django_db
-def test_an_alias_renamed_while_the_move_waited_stops_the_move(
-        client, creators, editor, any_country):
-    """An edit of the new creator renames an alias to the moved name."""
-    Indexer.objects.filter(user=editor).update(max_reservations=2)
-    wrong, right = creators
-    alias = _other_name(right, 'J. Harlan')
-    name = _other_name(wrong)
-    move = _submit_move(client, name, right)
-    edit = _open_edit(client, right)
-    response = _submit_name(client, edit, alias.name, name.name)
-    assert response.status_code == 302
-
-    response = _try_to_approve(client, move, any_country)
-
-    _assert_move_refused(response, name, wrong, move)
-
-
-@pytest.mark.django_db
 def test_approval_marks_the_new_creator_as_changed(client, creators, editor,
                                                    any_country):
     """The search entry of the new creator is rebuilt from its names."""
@@ -761,6 +720,15 @@ def test_approval_marks_the_new_creator_as_changed(client, creators, editor,
     assert right.modified.year > 2000
 
 
+def _history(client, creator):
+    """Return the html of the change history of the creator."""
+    response = client.get(reverse('change_history',
+                                  kwargs={'model_name': 'creator',
+                                          'id': creator.id}))
+    assert response.status_code == 200
+    return response.content.decode()
+
+
 @pytest.mark.django_db
 def test_the_history_of_the_old_creator_lists_the_move(client, creators,
                                                        editor, any_country):
@@ -769,11 +737,55 @@ def test_the_history_of_the_old_creator_lists_the_move(client, creators,
     changeset = _submit_move(client, _other_name(wrong), right)
     _approve(client, changeset, any_country)
 
-    html = client.get(reverse(
-      'change_history',
-      kwargs={'model_name': 'creator', 'id': wrong.id})).content.decode()
+    assert _history(client, wrong).count(
+      reverse('compare', kwargs={'id': changeset.id})) == 1
 
-    assert reverse('compare', kwargs={'id': changeset.id}) in html
+
+@pytest.mark.django_db
+def test_the_history_of_the_new_creator_lists_the_move(client, creators,
+                                                       editor, any_country):
+    """The new creator got a name: its history has the move, once."""
+    wrong, right = creators
+    changeset = _submit_move(client, _other_name(wrong), right)
+    _approve(client, changeset, any_country)
+
+    html = _history(client, right)
+
+    assert html.count(reverse('compare', kwargs={'id': changeset.id})) == 1
+    assert 'Creator Names' in html
+
+
+@pytest.mark.django_db
+def test_the_history_lists_an_edit_of_the_creator_once(client, creators,
+                                                       editor, any_country):
+    """An edit has a revision of the creator and of each of its names."""
+    right = creators[1]
+    alias = _other_name(right)
+    edit = _open_edit(client, right)
+    _submit_name(client, edit, alias.name, 'J. Harlan')
+    _approve(client, edit, any_country)
+
+    html = _history(client, right)
+
+    assert html.count(reverse('compare', kwargs={'id': edit.id})) == 1
+
+
+@pytest.mark.django_db
+def test_the_history_leaves_out_a_move_that_removed_the_name(
+        client, creators, editor, any_country):
+    """The new creator never got a name that the change removed."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    changeset = _submit_move(client, name, right)
+    revision = changeset.creatornamedetailrevisions.get(
+      creator_name_detail=name)
+    revision.deleted = True
+    revision.save()
+    _approve(client, changeset, any_country)
+
+    link = reverse('compare', kwargs={'id': changeset.id})
+    assert link in _history(client, wrong)
+    assert link not in _history(client, right)
 
 
 @pytest.mark.django_db
@@ -1045,7 +1057,7 @@ def test_a_name_the_new_creator_already_has_is_refused(client, creators,
 @pytest.mark.django_db
 def test_a_name_already_on_its_way_to_the_new_creator_is_refused(
         client, creators, editor, any_indexer, any_country):
-    """Two moves in the queue would give the new creator the name twice."""
+    """The first move reserves the new creator until its approval."""
     wrong, right = creators
     _submit_move(client, _other_name(wrong), right)
     name = _other_name(_creator('Third Creator', any_indexer))
@@ -1053,22 +1065,47 @@ def test_a_name_already_on_its_way_to_the_new_creator_is_refused(
     client.force_login(_editor('mover2', any_country))
     response = client.post(_url(name), {'creator': right.id})
 
-    assert 'already has this name' in response.content.decode()
+    assert ('This creator is reserved by another change.'
+            in response.content.decode())
+    assert not is_locked(name.creator)
     assert Changeset.objects.filter(state=states.PENDING).count() == 1
 
 
 @pytest.mark.django_db
 def test_a_name_added_by_an_edit_in_the_queue_is_refused(
         client, creators, editor, any_indexer):
-    """An edit of the new creator in the queue adds the name already."""
+    """An edit in the queue, here one that adds the name, has the lock."""
     wrong, right = creators
     name = _other_name(wrong)
     _pending_edit_that_adds(right, name.name, any_indexer)
 
     response = client.post(_url(name), {'creator': right.id})
 
-    assert 'already has this name' in response.content.decode()
+    assert ('This creator is reserved by another change.'
+            in response.content.decode())
+    assert not is_locked(name.creator)
     assert Changeset.objects.filter(state=states.PENDING).count() == 1
+
+
+@pytest.mark.django_db
+def test_a_new_creator_with_an_open_edit_is_refused(client, creators, editor,
+                                                    any_country):
+    """An edit that is still open has the lock of the new creator."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    client.force_login(_editor('mover2', any_country))
+    edit = _open_edit(client, right)
+    client.force_login(editor)
+
+    response = client.post(_url(name), {'creator': right.id})
+
+    html = response.content.decode()
+    assert 'This creator is reserved by another change.' in html
+    # The creator chosen before stays in the form, to choose again.
+    assert _in_modal(html) and '>Right Creator</option>' in html
+    assert Changeset.objects.exclude(state=states.APPROVED).get() == edit
+    assert is_locked(right).changeset == edit
+    assert not is_locked(wrong)
 
 
 @pytest.mark.django_db
@@ -1085,8 +1122,10 @@ def test_a_name_reserved_on_its_own_stops_the_move(client, creators, editor,
     with patch.object(Changeset, 'delete') as delete:
         response = client.post(_url(name), {'creator': right.id})
 
-    assert 'is reserved' in response.content.decode()
+    assert ('Wrong Creator is reserved by another change.'
+            in response.content.decode())
     assert not is_locked(wrong)
+    assert not is_locked(right)
     delete.assert_called_once()
 
 
@@ -1099,8 +1138,11 @@ def test_an_editor_at_the_reservation_limit_is_refused(client, creators,
 
     response = client.post(_url(name), {'creator': creators[1].id})
 
-    assert 'cannot reserve another change' in response.content.decode()
+    html = response.content.decode()
+    assert 'You have reached your limit of open changes.' in html
+    assert 'is reserved' not in html
     assert not _open_changes()
+    assert not is_locked(creators[1])
 
 
 @pytest.mark.django_db
@@ -1132,52 +1174,70 @@ def test_a_name_cannot_move_to_a_deleted_creator(client, creators, editor):
 @pytest.mark.django_db
 def test_a_name_cannot_move_to_a_creator_being_deleted(client, creators,
                                                        editor):
-    """A creator with a pending deletion is refused."""
+    """A creator with a pending deletion is reserved."""
     wrong, right = creators
     name = _other_name(wrong)
-    changeset = Changeset.objects.create(indexer=editor, state=states.PENDING,
-                                         change_type=CTYPES['creator'])
-    revision = CreatorRevision.clone(right, changeset)
-    revision.deleted = True
-    revision.save()
+    _ask(client, 'delete', right)
+    deletion = Changeset.objects.get(state=states.PENDING)
 
     response = client.post(_url(name), {'creator': right.id})
 
-    assert 'has a pending deletion' in response.content.decode()
-    assert not Changeset.objects.filter(
-      creatornamedetailrevisions__creator_name_detail=name,
-      state__in=states.ACTIVE).exists()
+    assert ('This creator is reserved by another change.'
+            in response.content.decode())
+    assert Changeset.objects.exclude(state=states.APPROVED).get() == deletion
+    assert not is_locked(wrong)
 
 
 @pytest.mark.django_db
 def test_a_creator_with_a_name_on_its_way_cannot_be_deleted(client, creators,
                                                             editor):
-    """While a move waits, the new creator cannot be deleted."""
+    """While a move waits, its lock stops the deletion of the new creator."""
     wrong, right = creators
-    _submit_move(client, _other_name(wrong), right)
+    changeset = _submit_move(client, _other_name(wrong), right)
 
-    response = client.get(reverse('delete_revision',
-                                  kwargs={'model_name': 'creator',
-                                          'id': right.id}))
+    response = _ask(client, 'delete', right)
 
-    assert 'cannot be deleted' in response.content.decode()
+    assert 'as it is reserved' in response.content.decode()
+    assert Changeset.objects.exclude(state=states.APPROVED).get() == changeset
 
 
 @pytest.mark.django_db
-def test_a_reserved_creator_is_refused(client, creators, editor, any_indexer):
-    """A creator reserved by someone else stops the move."""
+@pytest.mark.parametrize('method', ['get', 'post'])
+def test_a_reserved_creator_is_refused(client, creators, editor, any_indexer,
+                                       method):
+    """A creator reserved by someone else stops the move at once.
+
+    The window gives the reason and no form, already when it opens.
+    """
     wrong, right = creators
     name = _other_name(wrong)
     other = Changeset.objects.create(indexer=any_indexer, state=states.OPEN,
                                      change_type=CTYPES['creator'])
     assert _get_revision_lock(wrong, changeset=other)
 
-    response = client.post(_url(name), {'creator': right.id})
+    response = getattr(client, method)(_url(name), {'creator': right.id})
 
-    assert 'is reserved' in response.content.decode()
-    assert _in_modal(response.content.decode())
+    html = response.content.decode()
+    assert 'Wrong Creator is reserved by another change.' in html
+    assert _in_modal(html) and '<form' not in html
+    assert not is_locked(right)
     name.refresh_from_db()
     assert name.creator == wrong
+
+
+@pytest.mark.django_db
+def test_the_page_of_a_reserved_creator_has_no_move_link(client, creators,
+                                                         editor):
+    """No link, and no scripts for it, while a change has the creator."""
+    wrong = creators[0]
+    name = _other_name(wrong)
+    assert _url(name) in client.get(wrong.get_absolute_url()).content.decode()
+    _open_edit(client, wrong)
+
+    html = client.get(wrong.get_absolute_url()).content.decode()
+
+    assert _url(name) not in html
+    assert 'autocomplete_light' not in html
 
 
 def _buttons(html):
@@ -1219,8 +1279,12 @@ def test_the_creator_page_opens_the_move_in_a_modal(client, creators,
     link = re.search(r'<a[^>]*hx-get="%s"[^>]*>' % re.escape(_url(name)),
                      html)
     assert link
-    assert 'hx-target="body"' in link.group(0)
-    assert 'hx-swap="beforeend"' in link.group(0)
+    # Each click fills the same place, so there is one window at most. It
+    # is outside the list of names, whose items have their own style.
+    assert 'hx-target="#move-name-window"' in link.group(0)
+    assert 'hx-swap="innerHTML"' in link.group(0)
+    assert html.count('id="move-name-window"') == 1
+    assert re.search(r'</ol>\s*<div id="move-name-window"></div>', html)
     # A link without an href cannot be reached with the keyboard. htmx
     # does not let the browser follow "#": it opens the modal.
     assert 'href="#"' in link.group(0)
@@ -1279,17 +1343,55 @@ def test_the_form_comes_as_a_modal(client, creators, editor):
     form = re.search(r'<form[^>]*>', html).group(0)
     assert 'hx-post="%s"' % _url(name) in form
     # The answer replaces the inside of the modal, which stays open.
-    assert '<div id="move-creator-name">' in html
+    assert '<div id="move-creator-name" class="relative">' in html
     assert 'hx-target="#move-creator-name"' in form
     assert 'hx-select="#move-creator-name"' in form
     assert 'hx-swap="outerHTML"' in form
-    # The list of the autocomplete opens inside the modal.
-    assert 'data-dropdown-parent="#modal"' in html
+    # On a low screen the modal scrolls, and the list of the autocomplete
+    # opens in the part that scrolls, so it stays at its field.
+    assert re.search(r'<div id="modal" class="overflow-y-auto"', html)
+    assert 'data-dropdown-parent="#move-creator-name"' in html
     # Only Submit and Cancel, of one width.
     buttons = _buttons(html)
     assert len(buttons) == 2
     assert len({re.search(r'class="([^"]*)"', tag).group(1)
                 for tag in buttons}) == 1
+
+
+@pytest.fixture
+def german(settings, tmp_path):
+    """The German message file holds test translations of three texts."""
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
+                        'Plural-Forms': 'nplurals=2; plural=(n != 1);'}
+    for text, translated in (
+          ('Submit Move For Approval', 'Umzug einreichen'),
+          ('The name already belongs to this creator.', 'Schon hier.'),
+          ('Move to another creator', 'Umziehen')):
+        catalog.append(polib.POEntry(msgid=text, msgstr=translated))
+    folder = tmp_path / 'de' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+    with translation.override(translation.get_language()):
+        yield
+
+
+@pytest.mark.django_db
+def test_the_texts_of_the_move_are_translated(client, creators, editor,
+                                              german):
+    """The link, the window and a refusal follow the language."""
+    wrong = creators[0]
+    name = _other_name(wrong)
+    address = _url(name) + '?lang=de'
+
+    page = client.get(wrong.get_absolute_url() + '?lang=de').content.decode()
+    window = client.get(address).content.decode()
+    refusal = client.post(address, {'creator': wrong.id}).content.decode()
+
+    assert 'Umziehen</a>' in page
+    assert 'Umzug einreichen' in window
+    assert 'Schon hier.' in refusal
 
 
 @pytest.mark.django_db
@@ -1336,11 +1438,17 @@ def test_a_refusal_shows_in_the_modal(client, creators, editor):
 @pytest.mark.django_db
 def test_the_target_cannot_be_deleted_while_the_move_is_pending(
         client, creators, editor):
-    """A pending move blocks the deletion of the new creator."""
+    """The page of the new creator has the pending move, and no buttons."""
     wrong, right = creators
-    _submit_move(client, _other_name(wrong), right)
+    changeset = _submit_move(client, _other_name(wrong), right)
 
-    assert right.deletable() is False
+    html = client.get(right.get_absolute_url()).content.decode()
+
+    assert reverse('compare', kwargs={'id': changeset.id}) in html
+    for action in ('delete', 'reserve'):
+        assert reverse('%s_revision' % action,
+                       kwargs={'model_name': 'creator',
+                               'id': right.id}) not in html
 
 
 @pytest.mark.django_db
@@ -1350,6 +1458,7 @@ def test_discarding_the_move_leaves_the_name_where_it_was(client, creators,
     wrong, right = creators
     name = _other_name(wrong)
     changeset = _submit_move(client, name, right)
+    assert is_locked(right)
 
     changeset.discard(editor)
 
@@ -1358,6 +1467,7 @@ def test_discarding_the_move_leaves_the_name_where_it_was(client, creators,
     name.refresh_from_db()
     assert name.creator == wrong
     assert not is_locked(wrong)
+    assert not is_locked(right)
     assert not is_locked(name)
 
 
@@ -1384,35 +1494,39 @@ def test_the_creator_page_links_the_move_for_editors_only(client, creators,
 def test_the_creator_page_has_no_move_link_for_a_name_of_a_relation(
       client, creators, editor):
     """
-    A name used by a relation of the creator cannot move, so the creator
-    page of an editor shows no move link for it; another name of the same
-    creator keeps its link.
+    A house, studio, ghost or joint name stands for a relation: no link.
+    A plain name that a relation uses has the link, and the window gives
+    the reason why it cannot move.
     """
     wrong, right = creators
-    free = _other_name(wrong)
     tied = _other_name(wrong, 'Relation Name')
     _relation(wrong, right, tied)
+    typed = [_other_name(wrong, 'Name %s' % kind, NAME_TYPES[kind])
+             for kind in ('house', 'studio', 'ghost', 'joint')]
 
     html = client.get(wrong.get_absolute_url()).content.decode()
 
-    assert _url(free) in html
-    assert _url(tied) not in html
+    assert not any(_url(name) in html for name in typed)
+    assert _url(tied) in html
+    window = client.get(_url(tied)).content.decode()
+    assert 'cannot be moved' in window and '<form' not in window
 
 
 def _page_queries(client, creator):
-    """Count the queries of the page of the creator, and return the html."""
+    """Return the queries of the page of the creator, and its html."""
     with CaptureQueriesContext(connection) as queries:
         response = client.get(creator.get_absolute_url())
     assert response.status_code == 200
-    return len(queries), response.content.decode()
+    return ([query['sql'] for query in queries],
+            response.content.decode())
 
 
 @pytest.mark.django_db
 def test_the_move_links_ask_the_same_queries_for_any_number_of_names(
       client, creators, editor):
     """
-    The creator page checks for all its names at once whether each can move:
-    the queries that the links add are the same for 2 names and for 6.
+    The links ask nothing about the names, only whether the creator is
+    reserved: the queries that they add are the same for 2 names and for 6.
     The queries of the rest of the page come from the page of an anonymous
     user, who sees no link, and are taken away.
     """
@@ -1426,8 +1540,25 @@ def test_the_move_links_ask_the_same_queries_for_any_number_of_names(
         client.logout()
         anonymous, html = _page_queries(client, creator)
         assert not any(_url(name) in html for name in names)
-        added.append(approver - anonymous)
+        added.append(len(approver) - len(anonymous))
     assert added[0] == added[1]
+
+
+@pytest.mark.django_db
+def test_the_creator_page_checks_no_name_for_its_readers(client, creators):
+    """The page of a reader looks for no signed credit and no relation.
+
+    A signed credit or a relation in the queue would only matter for a
+    move, and only when an editor opens its window.
+    """
+    _other_name(creators[0])
+
+    queries, html = _page_queries(client, creators[0])
+
+    assert 'J. Smith' in html
+    for part in ('oi_story_credit_revision', 'oi_creator_relation_revision',
+                 'signature_id` IS NOT NULL'):
+        assert not [sql for sql in queries if part in sql], part
 
 
 @pytest.mark.django_db
