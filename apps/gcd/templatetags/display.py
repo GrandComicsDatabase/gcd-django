@@ -5,7 +5,9 @@ from stdnum import isbn as stdisbn
 
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext, gettext_noop
 from django.conf import settings
+from django.urls import reverse
 
 from django import template
 from django import urls as urlresolvers
@@ -220,8 +222,88 @@ def show_issue(issue):
     return issue.show_series_and_issue_link()
 
 
+# The Tracking lines of the series page, one whole sentence for each kind
+# of bond, side of the bond, near issue shown or not and far issue or far
+# series: (kind, side, near issue shown, far). show_series_tracking fills
+# %(number)s with the number of the issue of this series, %(issue)s with
+# the linked issue and %(series)s with the linked series at the other end
+# of the bond. The English words are those the page showed before.
+TRACKING_SENTENCES = {
+    ('numbering', 'target', True, 'issue'):
+        gettext_noop('numbering continues with %(number)s from %(issue)s'),
+    ('numbering', 'target', True, 'series'):
+        gettext_noop('numbering continues with %(number)s from %(series)s'),
+    ('numbering', 'target', False, 'issue'):
+        gettext_noop('numbering continues from %(issue)s'),
+    ('numbering', 'target', False, 'series'):
+        gettext_noop('numbering continues from %(series)s'),
+    ('numbering', 'origin', True, 'issue'):
+        gettext_noop('numbering continues after %(number)s with %(issue)s'),
+    ('numbering', 'origin', True, 'series'):
+        gettext_noop('numbering continues after %(number)s in %(series)s'),
+    ('numbering', 'origin', False, 'issue'):
+        gettext_noop('numbering continues with %(issue)s'),
+    ('numbering', 'origin', False, 'series'):
+        gettext_noop('numbering continues in %(series)s'),
+    ('subnumbering', 'target', True, 'issue'):
+        gettext_noop('subnumbering continues with %(number)s from %(issue)s'),
+    ('subnumbering', 'target', True, 'series'):
+        gettext_noop('subnumbering continues with %(number)s from %(series)s'),
+    ('subnumbering', 'target', False, 'issue'):
+        gettext_noop('subnumbering continues from %(issue)s'),
+    ('subnumbering', 'target', False, 'series'):
+        gettext_noop('subnumbering continues from %(series)s'),
+    ('subnumbering', 'origin', True, 'issue'):
+        gettext_noop('subnumbering continues after %(number)s with %(issue)s'),
+    ('subnumbering', 'origin', True, 'series'):
+        gettext_noop('subnumbering continues after %(number)s in %(series)s'),
+    ('subnumbering', 'origin', False, 'issue'):
+        gettext_noop('subnumbering continues with %(issue)s'),
+    ('subnumbering', 'origin', False, 'series'):
+        gettext_noop('subnumbering continues in %(series)s'),
+    ('merges', 'target', True, 'issue'):
+        gettext_noop('merges with %(number)s from %(issue)s'),
+    ('merges', 'target', True, 'series'):
+        gettext_noop('merges with %(number)s from %(series)s'),
+    ('merges', 'target', False, 'issue'):
+        gettext_noop('merges from %(issue)s'),
+    ('merges', 'target', False, 'series'):
+        gettext_noop('merges from %(series)s'),
+    ('merges', 'origin', True, 'issue'):
+        gettext_noop('merges after %(number)s into %(issue)s'),
+    ('merges', 'origin', True, 'series'):
+        gettext_noop('merges after %(number)s into %(series)s'),
+    ('merges', 'origin', False, 'issue'):
+        gettext_noop('merges into %(issue)s'),
+    ('merges', 'origin', False, 'series'):
+        gettext_noop('merges into %(series)s'),
+    ('reboots', 'target', True, 'issue'):
+        gettext_noop('reboots with %(number)s from %(issue)s'),
+    ('reboots', 'target', True, 'series'):
+        gettext_noop('reboots with %(number)s from %(series)s'),
+    ('reboots', 'target', False, 'issue'):
+        gettext_noop('reboots from %(issue)s'),
+    ('reboots', 'target', False, 'series'):
+        gettext_noop('reboots from %(series)s'),
+    ('reboots', 'origin', True, 'issue'):
+        gettext_noop('reboots after %(number)s with %(issue)s'),
+    ('reboots', 'origin', True, 'series'):
+        gettext_noop('reboots after %(number)s in %(series)s'),
+    ('reboots', 'origin', False, 'issue'):
+        gettext_noop('reboots with %(issue)s'),
+    ('reboots', 'origin', False, 'series'):
+        gettext_noop('reboots in %(series)s'),
+}
+
+
 @register.filter
 def show_series_tracking(series):
+    """
+    The Tracking lines of the series page (tw_series.html): one <li> for
+    each tracking bond of the series, with the sentence of
+    TRACKING_SENTENCES in the language of the page and the issue number
+    escaped, and the note of the bond under "Note:".
+    """
     tracking_line = ""
     if not series.has_series_bonds():
         return mark_safe(tracking_line)
@@ -240,42 +322,39 @@ def show_series_tracking(series):
 
     for srbond in srbonds:
         if series == srbond.bond.target:
-            near_issue_preposition = "with"
-            far_issue_preposition = "from"
-            far_preposition = "from"
+            side = 'target'
         elif series == srbond.bond.origin:
-            near_issue_preposition = "after"
-            far_issue_preposition = "with"
-            far_preposition = "in"
-            if srbond.bond.bond_type.id in MERGE_TRACKING:
-                far_issue_preposition = "into"
-                far_preposition = "into"
+            side = 'origin'
         else:
             # Wait, why are we here?  Should we assert on this?
             continue
 
-        if srbond.bond.bond_type.id == SUBNUMBER_TRACKING:
-            tracking_line += '<li> subnumbering continues '
-        elif srbond.bond.bond_type.id in MERGE_TRACKING:
-            tracking_line += '<li> merges '
-        elif srbond.bond.bond_type.id in REBOOT_TRACKING:
-            tracking_line += '<li> reboots '
+        bond_type_id = srbond.bond.bond_type.id
+        if bond_type_id == SUBNUMBER_TRACKING:
+            kind = 'subnumbering'
+        elif bond_type_id in MERGE_TRACKING:
+            kind = 'merges'
+        elif bond_type_id in REBOOT_TRACKING:
+            kind = 'reboots'
         else:
-            tracking_line += '<li> numbering continues '
-        if (srbond.near_issue != srbond.near_issue_default):
-            tracking_line += '%s %s ' % (
-                near_issue_preposition, srbond.near_issue.display_number)
+            kind = 'numbering'
+        near_shown = srbond.near_issue != srbond.near_issue_default
         if srbond.has_explicit_far_issue:
-            tracking_line += '%s %s' % (
-                far_issue_preposition, srbond.far_issue.full_name_with_link())
+            far = 'issue'
+            values = {'issue': srbond.far_issue.full_name_with_link()}
         else:
-            tracking_line += '%s %s' % (
-                far_preposition, srbond.far_series.full_name_with_link())
+            far = 'series'
+            values = {'series': srbond.far_series.full_name_with_link()}
+        if near_shown:
+            values['number'] = esc(srbond.near_issue.display_number)
+        sentence = esc(gettext(TRACKING_SENTENCES[kind, side, near_shown,
+                                                  far]))
+        tracking_line += '<li> ' + sentence % values
 
         if srbond.bond.notes:
             tracking_line += (
-                '<dl class="bond_notes"><dt>Note:</dt><dd>%s</dd></dl>' %
-                esc(srbond.bond.notes))
+                '<dl class="bond_notes"><dt>%s</dt><dd>%s</dd></dl>' %
+                (esc(gettext('Note:')), esc(srbond.bond.notes)))
         elif has_interior_notes:
             # Put in a blank dl to make the spacing uniform.
             tracking_line += '<dl></dl>'
@@ -285,16 +364,22 @@ def show_series_tracking(series):
 
 @register.filter
 def show_indicia_pub(issue):
+    """
+    Return the Indicia Publisher cell of the issue, in the page language.
+
+    Used on the issue page, the details table and the timeline of a series,
+    and the issue lists of a publisher, a brand and a brand group.
+    """
     if issue.indicia_publisher is None:
         if issue.indicia_pub_not_printed:
-            ip_url = '[none printed]'
+            ip_url = esc(gettext('[none printed]'))
         else:
             ip_url = '?'
     else:
         ip_url = '<a href=\"%s\">%s</a>' % \
           (issue.indicia_publisher.get_absolute_url(), issue.indicia_publisher)
         if issue.indicia_pub_not_printed:
-            ip_url += ' [not printed on item]'
+            ip_url += ' ' + esc(gettext('[not printed on item]'))
     return mark_safe(ip_url)
 
 
@@ -616,3 +701,110 @@ def group_for_universe(group, universe):
                                         disambiguation=False)))
     else:
         return ''
+
+
+# An issue id that no URL has elsewhere, so the reversed URL splits in two
+# around it.
+_ISSUE_ID_MARK = 987654321
+
+
+def _issue_url_parts(name):
+    """
+    Return the escaped URL of the route `name` before and after the issue.
+
+    The grid tags below build the link of each cell as head, issue id,
+    tail, instead of one reverse() per issue.
+    """
+    head, tail = reverse(name, kwargs={'issue_id': _ISSUE_ID_MARK}).split(
+      str(_ISSUE_ID_MARK))
+    return esc(head), esc(tail)
+
+
+_STATUS_CELL = (
+  '\n    <div class="border %s %s text-center ms-[1px] mt-[1px] '
+  'hover:bg-blue-400">\n      <a class="block hover:no-underline '
+  'link-with-text-color font-bold" href="%s">%s</a> </td>\n    </div>\n')
+
+
+@register.simple_tag
+def index_status_cells(issues, width):
+    """
+    Return the cells of the Index Status grid, one for each issue.
+
+    Used by gcd/bits/status_tables.html on the series page and on the
+    compare page of added issues; the cell links to the issue and its
+    color is the indexing state of the issue.
+    """
+    head, tail = _issue_url_parts('show_issue')
+    width = esc(width)
+    return mark_safe(''.join(
+      _STATUS_CELL % (index_status_color(issue), width,
+                      '%s%d%s' % (head, issue.id, tail),
+                      esc(issue.issue_descriptor_series_status or issue))
+      for issue in issues))
+
+
+_IMAGE_CELL = (
+  '\n  <div class="border %s %s text-center ms-[1px] mt-[1px] '
+  'hover:bg-blue-400">\n    <a class="block hover:no-underline '
+  'link-with-text-color font-bold" href="%simage/">%s</a> </td>\n'
+  '  </div>\n')
+
+
+@register.simple_tag
+def image_resources_cells(issues, width):
+    """
+    Return the cells of the Image Resources Status grid, one per issue.
+
+    Used by gcd/bits/image_resources_tables.html on the series page; the
+    cell links to the image page of the issue and its color says which
+    scans of the indicia and the statement of ownership it has.
+    """
+    head, tail = _issue_url_parts('show_issue')
+    width = esc(width)
+    return mark_safe(''.join(
+      _IMAGE_CELL % (issue_image_status_color(issue), width,
+                     '%s%d%s' % (head, issue.id, tail),
+                     esc(issue.issue_descriptor_series_status or issue))
+      for issue in issues))
+
+
+_SCAN_CELL = (
+  '\n  \n    <div class="border %s%s text-center ms-[1px] mt-[1px] '
+  'hover:bg-blue-400">\n      <a class="block hover:no-underline '
+  'link-with-text-color font-bold" href="%s">%s</a>\n  \n    </div>\n')
+
+
+@register.simple_tag
+def scan_cells(scans, width, mycomics):
+    """
+    Return the cells of the Cover Status grid, one for each entry.
+
+    Used by gcd/bits/scan_tables.html on the series page. An entry is an
+    active cover, which links to its status page, or an issue with no
+    active cover. A variant that shares the cover of its base takes the
+    color of the first active cover of the base and an empty link; any
+    other issue links to the upload page, on www.comics.org when the
+    page is on my.comics.org (`mycomics`).
+    """
+    width = esc(width)
+    upload_head, upload_tail = _issue_url_parts('upload_cover')
+    if mycomics:
+        upload_head = 'https://www.comics.org/' + upload_head
+    cells = []
+    for entry in scans:
+        if isinstance(entry, Cover):
+            color = entry.get_cover_color() + ' '
+            url = esc(entry.get_status_url())
+            label = entry.issue.full_descriptor or entry
+        elif entry.variant_of and entry.variant_cover_status == 1:
+            cover = next(iter(entry.variant_of.active_covers()), None)
+            color = (cover.get_cover_color() if cover else '') + ' '
+            url = ''
+            label = entry.full_descriptor or entry
+        else:
+            color = ''
+            url = '%s%d%s' % (upload_head, entry.id, upload_tail)
+            label = entry.full_descriptor or entry
+        cells.append(_SCAN_CELL % (color, width, url, esc(label)))
+    return mark_safe(''.join(cells))

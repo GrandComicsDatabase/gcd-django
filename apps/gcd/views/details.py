@@ -29,6 +29,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -768,7 +769,7 @@ def creator_series(request, creator_id, country=None, language=None):
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
         'item_name': 'series',
         'plural_suffix': '',
-        'heading': 'for creator %s' % (creator),
+        'heading': _('for creator %(creator)s') % {'creator': creator},
         'filter_form': filter.form
     }
     template = 'gcd/search/tw_list_sortable.html'
@@ -1009,7 +1010,8 @@ def _resolve_group_universe(group, universe_id):
 def _build_universe_filter_and_heading(universe_id, link_universe_id, query,
                                        universe_key_prefix,
                                        heading_with_fmt, heading_without_fmt,
-                                       fmt_args):
+                                       fmt_args,
+                                       heading_no_universe_fmt=None):
     """
     Helper to add universe filtering to query dict and build heading string.
 
@@ -1021,6 +1023,12 @@ def _build_universe_filter_and_heading(universe_id, link_universe_id, query,
         heading_with_fmt: Format string for heading when universe is specified
         heading_without_fmt: Format string for heading when no origin universe
         fmt_args: Tuple of arguments for format string (character, etc.)
+        heading_no_universe_fmt: Format string for the heading of the
+            appearances without a universe, one whole sentence. The series
+            lists of a character and of a group give it, with texts marked
+            for translation: their heading_with_fmt then has the slots
+            %(name)s and %(universe)s, so that a translation can put them
+            in its own order.
 
     Returns:
         heading: The formatted heading string
@@ -1036,7 +1044,13 @@ def _build_universe_filter_and_heading(universe_id, link_universe_id, query,
             universe_name = universe_obj.universe_name()
             query[universe_key_prefix + 'universe_id'] = universe_id
 
-    if link_universe_id:
+    if link_universe_id and heading_no_universe_fmt:
+        if universe_id == '-1':
+            heading = heading_no_universe_fmt % fmt_args
+        else:
+            heading = heading_with_fmt % {'name': fmt_args[0],
+                                          'universe': universe_name}
+    elif link_universe_id:
         # Add universe_name to the format args tuple
         heading = heading_with_fmt % (fmt_args + (universe_name,))
     else:
@@ -1503,7 +1517,8 @@ def show_publisher_current_series(request, publisher_id):
     context = {'object': publisher,
                'description': 'showing current series',
                'plural_suffix': '',
-               'heading': 'of current series for %s' % publisher
+               'heading': _('of current series for %(publisher)s') % {
+                 'publisher': publisher}
                }
     table = SeriesTable(current_series,
                         template_name=TW_SORT_TABLE_TEMPLATE,
@@ -2293,36 +2308,129 @@ def _load_series_index_reservations(issues):
             issue._series_detail_active_revision_state = state
 
 
+def _load_series_collection_items(series, issues, user):
+    """
+    Read the collection items of a user for the issues of a series.
+
+    Collection Status, on the series page of my.comics.org, colors each
+    issue by the items in the collections of the logged-in user. One
+    query reads the items of the series, oldest first, and each issue
+    gets its own in `_series_detail_collection_items`: there the
+    collection_status filter reads them with no query for the issue.
+    """
+    items = {}
+    # An item in two collections of the user comes twice: the color of
+    # its issue is the same, so the query has no DISTINCT.
+    for item in CollectionItem.objects.filter(
+            issue__series=series, collections__collector__user=user,
+    ).order_by('id').only('issue_id', 'own'):
+        items.setdefault(item.issue_id, []).append(item)
+    for issue in issues:
+        issue._series_detail_collection_items = items.get(issue.id, [])
+
+
+# The fields of an issue that the grids of the series page read: label,
+# link, color and order of each cell, and the date of the issue of the
+# random gallery cover.
+_SERIES_GRID_ISSUE_FIELDS = (
+  'number', 'title', 'volume', 'volume_not_printed',
+  'display_volume_with_number', 'variant_name', 'variant_of',
+  'variant_cover_status', 'is_indexed', 'sort_code', 'series',
+  'publication_date')
+
+
+def _series_grid_issues(series):
+    """
+    Read the issues of a series once for the grids of its page.
+
+    show_series() shows the same issues in Index Status, Cover Status and
+    Image Resources Status. One query reads them in sort order, with the
+    image resources sum that Image Resources Status colors and the series
+    of the base of each variant; the three grids share these objects.
+
+    Returns the issues, the Cover Status entries (each issue with no
+    active cover, and each active cover, in issue order), the image tag
+    of a random cover of the series and the issue of that cover.
+    """
+    issues = list(
+      series.active_issues()
+      .annotate(sum_scans_code=Sum('image_resources__type__id',
+                                   filter=Q(image_resources__deleted=False)),
+                variant_of_series_id=F('variant_of__series_id'))
+      .only(*_SERIES_GRID_ISSUE_FIELDS)
+      .order_by('sort_code'))
+    if not series.is_comics_publication:
+        image_tag = get_image_tag(cover=None, zoom_level=ZOOM_MEDIUM,
+                                  alt_text='First Issue Cover',
+                                  can_have_cover=False)
+        return issues, Cover.objects.none(), image_tag, None
+
+    by_id = {issue.id: issue for issue in issues}
+    covers = list(Cover.objects.filter(issue__series=series, deleted=False))
+    covered = {cover.issue_id for cover in covers}
+    # A deleted issue whose cover is still active: one query for all.
+    # Its series is the page's, so its Cover Status label reads no row.
+    for deleted_issue in Issue.objects.filter(id__in=covered - by_id.keys()):
+        deleted_issue.series = series
+        by_id[deleted_issue.id] = deleted_issue
+    for cover in covers:
+        cover.issue = by_id[cover.issue_id]
+    scans = [issue for issue in issues if issue.id not in covered]
+    scans.extend(covers)
+    scans.sort(key=attrgetter('sort_code'))
+    if not covers:
+        return issues, scans, None, None
+    selected_cover = covers[randint(0, len(covers) - 1)]
+    image_tag = get_image_tag(cover=selected_cover, zoom_level=ZOOM_MEDIUM,
+                              alt_text=_('Random Cover from Series'))
+    return issues, scans, image_tag, selected_cover.issue
+
+
 def show_series(request, series, preview=False):
     """
     Helper function to handle the main work of displaying a series.
     Also used by OI previews.
     """
-    scans, image_tag, issue = _get_scan_table(series)
-
     if series.has_issue_title:
         issue_status_width = "basis-96"
     else:
         issue_status_width = "basis-24"
 
-    if series.has_issue_title:
-        cover_status_width = "basis-96"
-    elif series.active_issues().exclude(variant_name='').count():
-        cover_status_width = "basis-48"
+    if preview:
+        scans, image_tag, issue = _get_scan_table(series)
+        if series.has_issue_title:
+            cover_status_width = "basis-96"
+        elif series.active_issues().exclude(variant_name='').count():
+            cover_status_width = "basis-48"
+        else:
+            cover_status_width = "basis-24"
+        images = series.active_issues().filter(variant_of=None)\
+                       .annotate(sum_scans_code=Sum(
+                                 'image_resources__type__id',
+                                 filter=Q(image_resources__deleted=False)))\
+                       .order_by('sort_code')
+        index_status_issues = series.active_base_issues()
+        collection_status_issues = series.active_issues()
+        active_issue_count = series.active_issues().count()
     else:
-        cover_status_width = "basis-24"
+        issues, scans, image_tag, issue = _series_grid_issues(series)
+        # The issues of Series.active_base_issues() and of the old query
+        # of Image Resources Status, taken from the one read.
+        index_status_issues = [row for row in issues
+                               if row.variant_of_series_id != series.id]
+        images = [row for row in issues if row.variant_of_id is None]
+        active_issue_count = len(issues)
+        if series.has_issue_title:
+            cover_status_width = "basis-96"
+        elif any(row.variant_name for row in issues):
+            cover_status_width = "basis-48"
+        else:
+            cover_status_width = "basis-24"
 
-    images = series.active_issues().filter(variant_of=None)\
-                   .annotate(sum_scans_code=Sum('image_resources__type__id',
-                             filter=Q(image_resources__deleted=False)))\
-                   .order_by('sort_code')
-
-    index_status_issues = series.active_base_issues()
-    if not preview:
-        index_status_issues = list(index_status_issues)
         _load_series_index_reservations(index_status_issues)
         scan_issues = []
         variants = []
+        shared_cover_variants = []
         for entry in scans:
             is_cover = isinstance(entry, Cover)
             scan_issue = entry.issue if is_cover else entry
@@ -2332,11 +2440,27 @@ def show_series(request, series, preview=False):
             if (scan_issue.variant_of_id is not None
                     and (not is_cover or not scan_issue.variant_name)):
                 variants.append(scan_issue)
+                if not is_cover and scan_issue.variant_cover_status == 1:
+                    shared_cover_variants.append(scan_issue)
+        # A base in the series is one of the issues already read; one
+        # query reads the bases in other series.
+        by_id = {row.id: row for row in issues}
+        for row in variants:
+            if row.variant_of_id in by_id:
+                row.variant_of = by_id[row.variant_of_id]
         prefetch_related_objects(variants, 'variant_of')
+        # A coverless variant with the cover of its base takes the color
+        # of the first active cover of the base (Issue.active_covers()).
+        prefetch_related_objects(
+            [row.variant_of for row in shared_cover_variants], 'series',
+            Prefetch('cover_set', queryset=Cover.objects.filter(
+                deleted=False).order_by('position', 'id'),
+                to_attr='active_covers_list'))
 
-        # Keep every model instance: the same Issue can appear as a
-        # separate instance in each of the three status tables.
-        issue_rows = index_status_issues + list(images) + scan_issues
+        # The shared issues, and the deleted issues whose active covers
+        # Cover Status shows.
+        issue_rows = issues + [row for row in scan_issues
+                               if row.id not in by_id]
         publisher_codes = PublisherCodeNumber.objects.filter(
             number_type_id=1, deleted=False,
         ).only('issue_id', 'number')
@@ -2345,6 +2469,11 @@ def show_series(request, series, preview=False):
             Prefetch('code_number', queryset=publisher_codes,
                      to_attr='_series_detail_publisher_codes'),
         )
+        # Collection Status shows every active issue: the same objects,
+        # with the label parts read above.
+        collection_status_issues = issues
+        if settings.MYCOMICS and request.user.is_authenticated:
+            _load_series_collection_items(series, issues, request.user)
 
     return render(
       request, 'gcd/details/tw_series.html',
@@ -2352,6 +2481,7 @@ def show_series(request, series, preview=False):
         'series': series,
         'scans': scans,
         'index_status_issues': index_status_issues,
+        'collection_status_issues': collection_status_issues,
         'image_resources': images,
         'image_tag': image_tag,
         'image_issue': issue,
@@ -2361,6 +2491,7 @@ def show_series(request, series, preview=False):
         'cover_status_width': cover_status_width,
         'error_subject': '%s' % series,
         'preview': preview,
+        'active_issue_count': active_issue_count,
         'is_empty': IS_EMPTY,
         'is_none': IS_NONE,
         'RANDOM_IMAGE': _publisher_image_content(series.publisher_id)
@@ -3153,7 +3284,7 @@ def _get_scan_table(series, show_cover=True):
         selected_cover = covers[randint(0, covers.count()-1)]
         image_tag = get_image_tag(cover=selected_cover,
                                   zoom_level=ZOOM_MEDIUM,
-                                  alt_text='Random Cover from Series')
+                                  alt_text=_('Random Cover from Series'))
         issue = selected_cover.issue
     else:
         image_tag = None
@@ -5310,9 +5441,10 @@ def character_series(request, character_id, universe_id=None):
     heading = _build_universe_filter_and_heading(
       universe_id, link_universe_id, query,
       'issue__story__appearing_characters__',
-      'with character %s with origin %s',
-      'with character %s',
-      (character,))
+      _('with character %(name)s with origin %(universe)s'),
+      _('with character %s'),
+      (character,),
+      _('with character %s with origin without a universe'))
 
     series = Series.objects.filter(**query).distinct()\
         .select_related('publisher')
@@ -5995,9 +6127,10 @@ def group_series(request, group_id, universe_id=None):
     heading = _build_universe_filter_and_heading(
       universe_id, link_universe_id, query,
       'issue__story__appearing_groups__',
-      'with group %s with origin %s',
-      'with group %s',
-      (group,))
+      _('with group %(name)s with origin %(universe)s'),
+      _('with group %s'),
+      (group,),
+      _('with group %s with origin without a universe'))
 
     series = Series.objects.filter(**query).distinct()\
         .select_related('publisher')
