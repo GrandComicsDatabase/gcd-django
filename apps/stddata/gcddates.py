@@ -81,7 +81,7 @@ def month_names_read(language_code):
                  {icu.Locale.createCanonical(language_code).getLanguage()})
     months = [set() for _ in range(12)]
     for locale in icu.Locale.getAvailableLocales().values():
-        if locale.getLanguage() in languages - {''}:
+        if locale.getLanguage() in languages:
             symbols = icu.DateFormatSymbols(locale)
             for form in (symbols.STANDALONE, symbols.FORMAT):
                 for names, name in zip(
