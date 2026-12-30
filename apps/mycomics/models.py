@@ -7,6 +7,7 @@ from django.db.models import Exists, OuterRef, Prefetch, \
 from django.db.models.functions import Coalesce
 from django.forms import DateInput
 import django.urls as urlresolvers
+from django.utils.translation import gettext_lazy
 
 import django_filters
 
@@ -394,7 +395,7 @@ class CollectionItemFilter(django_filters.FilterSet):
       label="Publication Date")
     variants_since = django_filters.DateFilter(
       method='filter_variants_since',
-      label="Variants Added Since",
+      label=gettext_lazy("Variants Added Since"),
       widget=DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
     own = django_filters.ChoiceFilter(choices=OWN_CHOICES)
     signed = django_filters.ChoiceFilter(choices=YES_NO_CHOICES)

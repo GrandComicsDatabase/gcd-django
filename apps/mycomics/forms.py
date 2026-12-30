@@ -4,6 +4,7 @@ from django.forms import BooleanField
 from django.forms import ModelForm, Form, ChoiceField, Select, RadioSelect, \
                          ValidationError, ModelChoiceField
 from django.db.models import Q
+from django.utils.translation import gettext_lazy
 
 from apps.gcd.models import Issue
 from apps.mycomics.models import Collector, Collection, CollectionItem, \
@@ -40,9 +41,11 @@ class CollectionForm(ModelForm):
 
     shared = BooleanField(
       required=False,
-      label="Collection can be viewed by anyone with its secret link",
-      help_text="The link is at the bottom of the collection page. Unchecking "
-                "it withdraws the link, checking it again makes a new link.")
+      label=gettext_lazy(
+        "Collection can be viewed by anyone with its secret link"),
+      help_text=gettext_lazy(
+        "The link is at the bottom of the collection page. Unchecking "
+        "it withdraws the link, checking it again makes a new link."))
     field_order = ['name', 'description', 'keywords', 'public', 'shared']
 
     def __init__(self, *args, **kwargs):
