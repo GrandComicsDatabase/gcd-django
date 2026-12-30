@@ -244,6 +244,7 @@ def view_collection(request, collection_id):
                                      csrf_token=csrf_token,
                                      key_query=vars['key_query'])
     configure_table(request, table, page)
+    f.load_added_variants([row.record for row in table.paginated_rows])
     vars['table'] = table
 
     return render(request, COLLECTION_TEMPLATE, vars)

@@ -2,7 +2,8 @@
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
-from django.db.models import Exists, OuterRef, Prefetch
+from django.db.models import Exists, OuterRef, Prefetch, \
+                             prefetch_related_objects
 from django.db.models.functions import Coalesce
 from django.forms import DateInput
 import django.urls as urlresolvers
@@ -449,18 +450,33 @@ class CollectionItemFilter(django_filters.FilterSet):
             qs = PurchaseLocation.objects.filter(id__in=purchase_locations)
             self.filters['purchase_location'].queryset = qs
 
+    @staticmethod
+    def variants_added_since(day):
+        """The live variants added to the GCD on or after the day."""
+        return Issue.objects.filter(deleted=False, created__date__gte=day)
+
     def filter_variants_since(self, queryset, name, value):
         """The items whose issue has another variant added to the GCD on or
-        after the day, with these variants for CollectionItem.added_variants;
-        the variants of an issue are those of its base issue."""
-        variants = Issue.objects.filter(deleted=False,
-                                        created__date__gte=value)
+        after the day; the variants of an issue are those of its base issue.
+        load_added_variants reads the variants for the cards."""
+        variants = self.variants_added_since(value)
         base_id = Coalesce(OuterRef('issue__variant_of_id'),
                            OuterRef('issue_id'))
-        shown = variants.select_related('series').order_by('sort_code', 'id')
         return queryset.filter(
           Exists(variants.filter(variant_of_id=base_id)
-                 .exclude(id=OuterRef('issue_id')))).prefetch_related(
+                 .exclude(id=OuterRef('issue_id'))))
+
+    def load_added_variants(self, items):
+        """Loads the variants that the date of the filter finds for these
+        items, the rows of one page, for CollectionItem.added_variants;
+        nothing without a date."""
+        day = self.form.cleaned_data.get('variants_since')
+        if not day:
+            return
+        shown = self.variants_added_since(day).select_related(
+          'series').order_by('sort_code', 'id')
+        prefetch_related_objects(
+          items,
           Prefetch('issue__variant_set', queryset=shown,
                    to_attr='added_variants'),
           Prefetch('issue__variant_of__variant_set', queryset=shown,
