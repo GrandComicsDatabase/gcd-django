@@ -269,7 +269,7 @@
 {% for award in awards %}
     <li class="break-inside-avoid-column">
 {% if award.award_year %}
-{{ award.award_year }}:
+{{ award.display_year }}:
 {% endif %}
 {% if award.award %}
       <a href="{{ award.award.get_absolute_url }}">{{ award.award.name }}</a> -
@@ -289,7 +289,7 @@
 {% for award in awards %}
     <li class="break-inside-avoid-column">
 {% if award.award_year %}
-{{ award.award_year }}:
+{{ award.display_year }}:
 {% endif %}
 {% if award.award %}
       <a href="{{ award.award.get_absolute_url }}">{{ award.award.name }}</a> -
@@ -309,7 +309,7 @@
 {% for award in awards %}
     <li class="break-inside-avoid-column">
 {% if award.award_year %}
-{{ award.award_year }}:
+{{ award.display_year }}:
 {% endif %}
 {% if award.award %}
       <a href="{{ award.award.get_absolute_url }}">{{ award.award.name }}</a> -
@@ -389,8 +389,8 @@
 {% for degree in degrees %}
     <li>
       <p><a href="{{ degree.get_absolute_url }}">{{ degree.degree }}, {{ degree.school.school_name }}</a>
-{% if degree.degree_year or degree.degree_year_uncertain %}
-in {{ degree.degree_year }}{% if degree.degree_year_uncertain %}?{% endif %}
+{% if degree.degree_year %}
+in {{ degree|uncertain_year:"degree_year" }}
 {% endif %}
       </p>
 {% if degree.notes %}
