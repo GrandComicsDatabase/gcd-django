@@ -4218,18 +4218,18 @@ def _split_disambiguation(credit):
     it names, for the migrate_credits of an issue and of a sequence.
 
     'Name [text] (signed)' gives 'Name (signed)' and the creator when the
-    text is, ignoring case, the disambiguation of the creator of exactly
-    one of the names 'Name'. In all other cases, as for 'Name [as X]', the
-    credit comes back whole, with None.
+    text is the disambiguation of the creator of exactly one of the names
+    'Name'; the database ignores case when it compares them. In all other
+    cases, as for 'Name [as X]', the credit comes back whole, with None.
     """
     name, _, rest = credit.partition('[')
     disambiguation, closed, rest = rest.partition(']')
     name = name.strip()
     disambiguation = disambiguation.strip()
-    if name and disambiguation and closed:
+    if disambiguation and closed:
         names = CreatorNameDetail.objects.filter(
           name=name, deleted=False,
-          creator__disambiguation__iexact=disambiguation)
+          creator__disambiguation=disambiguation)
         # exclude ghost names
         names = names.exclude(type=12)
         if names.count() == 1:
