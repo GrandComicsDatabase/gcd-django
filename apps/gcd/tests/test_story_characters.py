@@ -1105,6 +1105,25 @@ def test_preview_reads_the_appearances_of_a_sequence_once(client,
 
 
 @pytest.mark.django_db
+def test_preview_shows_the_characters_text_without_linked_ones(
+        client, unsorted_change):
+    """
+    The preview of a sequence that has a characters text, but no linked
+    character or group, shows the label and the text.
+    """
+    revision = unsorted_change.storyrevisions.get()
+    revision.characters = 'Character of the text'
+    revision.save()
+    revision.story_character_revisions.update(deleted=True)
+    revision.story_group_revisions.update(deleted=True)
+
+    html = _preview_html(client, unsorted_change)
+
+    assert 'Characters:' in html
+    assert 'Character of the text' in html
+
+
+@pytest.mark.django_db
 def test_preview_lists_the_characters_by_the_order_of_the_change(
         client, cast, unsorted_change):
     """

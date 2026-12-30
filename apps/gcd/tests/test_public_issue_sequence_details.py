@@ -636,8 +636,8 @@ def test_variant_with_its_own_cover_reads_the_features_together(
     """
     The page of a variant shows its own cover sequence and the other
     sequences of its base issue. It reads the features of all of them
-    together: five more sequences, each with its own feature, need no
-    more queries.
+    together: five more sequences, each with its own feature, and two
+    more features of the cover need no more queries.
     """
     base = catalog['issue']
     cover_type, _ = StoryType.objects.get_or_create(
@@ -667,11 +667,14 @@ def test_variant_with_its_own_cover_reads_the_features_together(
     for number in range(5):
         featured(catalog['story'](f'More {number}', full=False),
                  f'More feature {number}')
+    for number in range(2):
+        featured(cover, f'Cover feature {number}')
 
     html, many = _published(client, variant)
 
     assert html == _legacy(client, variant)[0]
     assert b'Feature of the cover' in html
+    assert b'Cover feature 1' in html
     assert b'More feature 4' in html
     reads = [sum('FROM `gcd_feature`' in query['sql'] for query in queries)
              for queries in (few, many)]
