@@ -5,6 +5,7 @@ from django.db import models
 from django.db.models import Exists, OuterRef, Prefetch, \
                              prefetch_related_objects
 from django.db.models.functions import Coalesce
+from django.forms import DateInput
 import django.urls as urlresolvers
 from django.utils.translation import gettext_lazy
 
@@ -395,7 +396,10 @@ class CollectionItemFilter(django_filters.FilterSet):
     variants_since = django_filters.DateFilter(
       method='filter_variants_since',
       label=gettext_lazy("Variants Added Since"),
-      help_text=gettext_lazy("YYYY-MM-DD"))
+      help_text=gettext_lazy("YYYY-MM-DD"),
+      input_formats=['%Y-%m-%d'],
+      # the browser's list of earlier dates would cover the Submit button
+      widget=DateInput(attrs={'autocomplete': 'off'}))
     own = django_filters.ChoiceFilter(choices=OWN_CHOICES)
     signed = django_filters.ChoiceFilter(choices=YES_NO_CHOICES)
     is_digital = django_filters.ChoiceFilter(choices=YES_NO_CHOICES)

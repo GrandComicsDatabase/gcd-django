@@ -165,7 +165,8 @@ def test_without_a_date_the_page_names_no_variant(client, site):
     Source: the maintainer, "showing all added variants for all item by
     default is too much", and "the date selector doesn't work for me. ...
     On firefox" (comment 8230358040): the page asks for no calendar of
-    the browser."""
+    the browser. It asks for no list of the dates typed before either: in
+    Firefox that list covers Submit, and the first click only closes it."""
     base = _issue(site)
     items = [_item(site, base), _item(site, _issue(site, number='2'))]
     _variant(site, base, 'Newsstand',
@@ -180,6 +181,7 @@ def test_without_a_date_the_page_names_no_variant(client, site):
           'Variants Added Since')
         field = re.search(r'<input[^>]*name="variants_since"[^>]*>', page)
         assert 'type="text"' in field.group()
+        assert 'autocomplete="off"' in field.group()
         hint = re.search(r'aria-describedby="([^"]*)"', field.group())
         assert re.search(r'id="%s"[^>]*>YYYY-MM-DD<' % hint.group(1), page)
         assert not re.search(r'value="[^"]', field.group())
@@ -430,11 +432,14 @@ def test_blanks_around_the_date_do_not_count(client, site, blanks):
       (variant, '#1 [Newsstand]'))
 
 
-@pytest.mark.parametrize('date', ['abc', '2026-06-31', '2026-10'])
+@pytest.mark.parametrize('date', [
+  'abc', '2026-06-31', '2026-10', '10/01/2026', '10/01/26', 'Oct 1 2026'])
 def test_a_wrong_date_gives_an_error_and_the_whole_list(client, site, date):
     """A value that is no date (a word, 31 June, a month without a day) is
     reported at the field, which keeps what was typed, and the page shows
-    the whole collection, as with the other filters."""
+    the whole collection, as with the other filters. So is a date in a form
+    other than YYYY-MM-DD: 10/01/2026 is 1 October for one reader and 10
+    January for another."""
     base = _issue(site)
     _variant(site, base, 'Newsstand')
     items = [_item(site, base), _item(site, _issue(site, number='2'))]
@@ -445,6 +450,19 @@ def test_a_wrong_date_gives_an_error_and_the_whole_list(client, site, date):
     assert 'value="%s"' % date in field.group()
     assert _shown(page, site, items) == items
     assert VARIANTS not in page
+
+
+def test_a_translated_page_reads_the_same_form_of_date(client, site):
+    """The page in German takes the date as YYYY-MM-DD too, and no German
+    form of it, which the field does not show."""
+    base = _issue(site)
+    _variant(site, base, 'Newsstand')
+    items = [_item(site, base), _item(site, _issue(site, number='2'))]
+
+    page = _since(client, site, lang='de')
+    assert _shown(page, site, items) == items[:1]
+    page = _since(client, site, date='10.10.2026', lang='de')
+    assert _shown(page, site, items) == items
 
 
 def test_edit_shown_items_changes_only_the_items_shown(client, site):
