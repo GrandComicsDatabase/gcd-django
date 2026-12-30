@@ -9,7 +9,7 @@
           hx-target="body" hx-swap="beforeend">
 <img class="inline pb-1 pe-1"
   src="{% static 'img/gcd/icons/'|add:ICON_SET_SYMBOLIC|add:'/preview-search.svg' %}"
-  title="preview" alt="preview"></img></button>
+  title="{% trans 'preview' %}" alt="{% trans 'preview' %}"></img></button>
 {% if publisher %}
   {{ record.full_name_with_link }}
 {% else %}

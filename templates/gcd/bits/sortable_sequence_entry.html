@@ -1,5 +1,5 @@
 {% load static %}
-{% load credits %}
+{% load credits i18n %}
 <div style="display: flex; align-items: center;">
     <div>
         <button type="button"
@@ -7,7 +7,7 @@
                 hx-target="body" hx-swap="beforeend">
             <img class="pe-1 max-w-none icon inline"
               src="{% static "img/gcd/icons/"|add:ICON_SET_SYMBOLIC|add:"/preview-search.svg" %}"
-              title="preview" alt="preview"></img>
+              title="{% trans 'preview' %}" alt="{% trans 'preview' %}"></img>
         </button>
     </div>
     <div style="flex-grow: 1;">

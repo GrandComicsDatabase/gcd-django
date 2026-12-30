@@ -1,26 +1,26 @@
-  {% if story.has_credits %}
+  {% load i18n %}{% if story.has_credits %}
 <table class="[&_:is(th,td):where(:nth-child(1),)]:text-right [&_tr]:border-none">
-  <tbody>
+  <tbody>{% translate "Script" context "credit" as label %}
     {% with story=story credit_type="script" %}
     {% include "gcd/bits/tw_single_credit.html" %}
     {% endwith %}
-
+{% translate "Pencils" context "credit" as label %}
     {% with story=story credit_type="pencils" %}
     {% include "gcd/bits/tw_single_credit.html" %}
     {% endwith %}
-
+{% translate "Inks" context "credit" as label %}
     {% with story=story credit_type="inks" %}
     {% include "gcd/bits/tw_single_credit.html" %}
     {% endwith %}
-
+{% translate "Colors" context "credit" as label %}
     {% with story=story credit_type="colors" %}
     {% include "gcd/bits/tw_single_credit.html" %}
     {% endwith %}
-
+{% translate "Letters" context "credit" as label %}
     {% with story=story credit_type="letters" %}
     {% include "gcd/bits/tw_single_credit.html" %}
     {% endwith %}
-
+{% translate "Editing" context "credit" as label %}
     {% with story=story credit_type="editing" %}
     {% include "gcd/bits/tw_single_credit.html" %}
     {% endwith %}
