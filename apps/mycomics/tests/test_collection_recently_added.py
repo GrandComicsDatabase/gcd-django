@@ -357,7 +357,7 @@ def _shown(response):
 
 def _letter_links(response):
     """The addresses of the letter bar of the page. The links of the head
-    of the grid keep the page of the address and are not letters."""
+    of the grid are not letters."""
     page = _Page(response)
     return [link[1] for link in page.links if link not in page.head_links
             and parse_qs(link[1].split('?')[-1]).get(
@@ -688,6 +688,41 @@ def test_sorted_page_has_no_letter_bar(client, site, column, clicks,
     assert _shown(response) == expected[:2]
 
 
+@pytest.mark.parametrize('page', ['2', 'a_2'])
+def test_new_order_starts_at_its_first_page(client, site, page):
+    """A click on Added or Issue on a later page, reached by its number or
+    by its letter, opens the first page of the new order."""
+    _per_page(site.owner, 2)
+    response = _get(client, _address(_view(client, site.have)) +
+                    '?page=' + page)
+    assert _shown(response) == BY_NAME[2:4]
+    response = _click(client, response, 'Added')
+    assert _query(response) == {'sort': ['-added']}
+    assert _shown(response) == NEWEST_FIRST[:2]
+    response = _next(client, response)
+    assert _shown(response) == NEWEST_FIRST[2:4]
+    response = _click(client, response, 'Issue')
+    assert _query(response) == {'sort': ['issue']}
+    assert _shown(response) == BY_NAME[:2]
+
+
+def test_new_order_on_a_later_page_keeps_the_filter(client, site):
+    """A click on Added on a later page of a filter opens the first page of
+    the new order of the same filter."""
+    _per_page(site.owner, 1)
+    response = _next(client, _filter(client, site.have, 'publisher',
+                                     site.other_publisher.id))
+    assert _shown(response) == ['Bravo']
+    response = _click(client, response, 'Added')
+    assert _values(response) == {
+      'sort': ['-added'], 'publisher': [str(site.other_publisher.id)]}
+    assert _shown(response) == ['Bravo']
+    response = _click(client, _next(client, response), 'Added')
+    assert _values(response) == {
+      'sort': ['added'], 'publisher': [str(site.other_publisher.id)]}
+    assert _shown(response) == ['Echo']
+
+
 def test_remove_keeps_the_sort_the_filter_and_the_page(client, site):
     """Remove on the second page of filtered and sorted items comes back to
     that page, where the next item has moved up."""
@@ -863,10 +898,11 @@ def test_filter_for_what_was_never_there_finds_nothing(client, site, kind):
 
 
 @pytest.mark.parametrize('kind', ['series', 'publisher'])
-@pytest.mark.parametrize('value', ['no record', 'abc'])
+@pytest.mark.parametrize('value', [
+  'no record', 'abc', pytest.param('9' * 5000, id='5000 digits')])
 def test_filter_for_no_record_is_an_error(client, site, value, kind):
-    """A filter for an id that does not exist, or for a text, shows an
-    error and the whole collection."""
+    """A filter for an id that does not exist, for a text or for a number
+    too long to read shows an error and the whole collection."""
     if value == 'no record':
         model = {'series': Series, 'publisher': Publisher}[kind]
         value = model.objects.order_by('-id')[0].id + 1
@@ -990,9 +1026,11 @@ def test_heading_has_the_color_of_my_comics(client, site, reader):
 
 def _selected_box(response):
     """The boxes of the page with the button Move Selected, each read as a
-    page of its own."""
-    boxes = re.findall(r'<div class="[^"]*\bborder\b[^"]*">((?:(?!</?div).)*)'
-                       r'</div>', response.content.decode(), re.S)
+    page of its own. The buttons can have a part of the box to themselves."""
+    text = r'(?:(?!</?div).)*'
+    boxes = re.findall(r'<div class="[^"]*\bborder\b[^"]*">(%s'
+                       r'(?:<div[^>]*>%s</div>\s*)?)</div>' % (text, text),
+                       response.content.decode(), re.S)
     return [_Page(SimpleNamespace(content=box.encode())) for box in boxes
             if 'Move Selected' in box]
 
