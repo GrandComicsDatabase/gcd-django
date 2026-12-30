@@ -68,6 +68,28 @@ def test_search_by_date(client, catalog, view, fields, expected):  # noqa: F811
     assert set(_names(catalog, found)) == expected
 
 
+def test_sequences_by_date(client, catalog):  # noqa: F811
+    """A search for sequences by date reads the date of their own issue."""
+    query = dict(ISSUES, target='sequence')
+    found = _found(_search(client, start_date='1966-01-01',
+                           end_date='1966-01-31', **query))
+    assert found == set(catalog.base.story_set.values_list('id', flat=True))
+    assert len(found) == 2
+    assert not _found(_search(client, end_date='1965-12-31', **query))
+
+
+def test_search_by_date_names_the_empty_date(client, catalog):  # noqa: F811
+    """The ids of the records stand beside their empty date. On the whole
+    catalog MySQL then reads the index of the date: 0.2 s for 1990-1995,
+    4.7 s with the ids alone."""
+    with CaptureQueriesContext(connection) as captured:
+        _search(client, start_date='1966-01-01', **ISSUES)
+    [ids] = {found for query in captured for found in re.findall(
+        r"`id` IN \((\d+)\) AND `gcd_issue`.`key_date` = ''",
+        query['sql'])}
+    assert ids == str(catalog.record.id)
+
+
 @pytest.mark.parametrize('extra', ({}, {'use_on_sale_date': 'on'}))
 def test_search_order_by_date(client, catalog, extra):  # noqa: F811
     """Ordered by date the record stands beside its issue; an ordinary
@@ -210,6 +232,41 @@ def test_bonds_sort_by_the_dates_of_the_issue(catalog):  # noqa: F811
     with CaptureQueriesContext(connection) as captured:
         order = [bond.far_series.name for bond in sorted(bonds)]
     assert order == ['Later Series', 'Record Series', 'Third Series']
+    assert len(captured) == 0
+
+
+@pytest.mark.parametrize('named', (False, True))
+@pytest.mark.parametrize('far, near', (('origin', 'target'),
+                                       ('target', 'origin')))
+def test_bond_compares_from_both_sides(catalog, far, near,  # noqa: F811
+                                       named):
+    """The record of 1966 stands before the issue of 1970 on either side
+    of the comparison: as the first or the last issue of its series, or
+    named by the bond. The comparison reads nothing more."""
+    kind = SeriesBondType.objects.first()
+    for name, fields in (
+            ('Record Series', {'variant_of': catalog.base,
+                               'relation_type': ALSO_KNOWN_AS}),
+            ('Third Series', {'key_date': '1970-01-00'})):
+        series = _series(catalog.publisher, name, 1980, 1980, 1)
+        issue = Issue.objects.create(series=series, number='1', sort_code=1,
+                                     **fields)
+        if named:
+            # the default issue of the series is then another one
+            Issue.objects.create(series=series, number='0', sort_code=0,
+                                 key_date='1975-01-00')
+            Issue.objects.create(series=series, number='2', sort_code=2,
+                                 key_date='1975-01-00')
+        series.set_first_last_issues()
+        SeriesBond.objects.create(
+            bond_type=kind, **{far: series, near: catalog.base_series,
+                               far + '_issue': issue if named else None})
+    bonds = {bond.far_series.name: bond
+             for bond in catalog.base_series.series_relative_bonds()}
+    record, third = bonds['Record Series'], bonds['Third Series']
+    with CaptureQueriesContext(connection) as captured:
+        assert record < third
+        assert not third < record
     assert len(captured) == 0
 
 
