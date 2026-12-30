@@ -2548,6 +2548,32 @@ def test_wrong_row_filled_by_the_page_has_its_error(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('button', ['add', 'preview'])
+def test_text_that_the_page_does_not_understand_asks_for_its_key_date(
+      adding_client, any_added_series, add_values, button):
+    """The page empties the key date beside a text that it does not read
+    whole. The row says it, nothing is saved, and the box is not one that
+    the editor typed: a new list writes its key date again."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    before = _counts()
+
+    page = _post(adding_client, page, action, _by_page(
+      page, action, 1, 'filled', publication_date='Winter 1990',
+      key_date=''), button=button)
+
+    assert page.context['dates_formset'][1].errors == {
+      '__all__': [KEY_DATE_EMPTY]}
+    assert ROW_ERROR % '1990-02' in _words(page)
+    assert _texts(_rows(page, action))[1] == ('Winter 1990', '')
+    assert _rendered(page, action)['dates-1-by_rule'][0].endswith('|filled')
+    assert _counts() == before
+    page = _post(adding_client, page, action,
+                 {'date_pattern': '{day} {month} {year}'})
+    assert _texts(_rows(page, action))[1] == ('Winter 1990', '1990-02-15')
+
+
+@pytest.mark.django_db
 def test_boxes_are_saved_as_typed_without_the_script(
       adding_client, any_added_series, add_values):
     """Without JavaScript the key date stays that of the rule beside a

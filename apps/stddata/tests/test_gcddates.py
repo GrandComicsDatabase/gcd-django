@@ -188,29 +188,37 @@ def test_no_month_names_for_an_unknown_language(code, default):
   ('in', 12, {'Desember'})])
 def test_month_names_to_read(code, month, names):
     """The names read in a date are all those that ICU has for the
-    language: names in the twelve months, divided by '|' and ','."""
+    language: twelve months divided by '|', the names of one by ','. They
+    stand after the twelve months read in every series."""
     months = gcddates.month_names_read(code).split('|')
 
-    assert len(months) == 12
-    assert names <= set(months[month - 1].split(','))
+    assert len(months) == 24
+    assert names <= set(months[11 + month].split(','))
 
 
-def test_month_names_to_read_are_those_of_the_language_only():
+def test_month_names_to_read_have_no_other_language():
     """Croatian does not have the Serbian names: listopad is October in
     it, and November in Polish."""
     croatian = gcddates.month_names_read('hr')
 
     assert 'oktobar' not in croatian
-    assert 'listopad' in gcddates.month_names_read('pl').split('|')[10]
+    assert 'listopad' in gcddates.month_names_read('pl').split('|')[22]
 
 
 @pytest.mark.parametrize('default', ['en_US', 'fr_FR'])
 @pytest.mark.parametrize('code', ['zxx', 'la', 'und', 'mul', 'XZZ', ''])
-def test_no_month_names_to_read_for_an_unknown_language(code, default):
-    """An unknown language has no names, never those of the server."""
+def test_unknown_language_reads_only_the_names_of_every_series(
+      code, default):
+    """An unknown language has the twelve months read in every series:
+    the names of ten languages, short ones, seasons and Christmas."""
+    everywhere = gcddates.month_names_read('pl').split('|')[:12]
     before = icu.Locale.getDefault()
     icu.Locale.setDefault(icu.Locale(default))
     try:
-        assert gcddates.month_names_read(code) == ''
+        assert gcddates.month_names_read(code).split('|') == everywhere
     finally:
         icu.Locale.setDefault(before)
+    assert {'March', 'mar', 'mars', 'März', 'marzo'} <= set(
+      everywhere[2].split(','))
+    assert {'July', 'summer', 'juillet'} <= set(everywhere[6].split(','))
+    assert {'December', 'dec', 'julen'} <= set(everywhere[11].split(','))
