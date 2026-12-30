@@ -174,3 +174,43 @@ def test_no_month_names_for_an_unknown_language(code, default):
         assert len(gcddates.month_names('fr', with_day=False)) == 12
     finally:
         icu.Locale.setDefault(before)
+
+
+@pytest.mark.parametrize('code, month, names', [
+  # The name alone and the name after a day.
+  ('pl', 9, {'wrzesień', 'września'}), ('en', 5, {'May'}),
+  # Every country and both alphabets.
+  ('de', 1, {'Januar', 'Jänner'}), ('sr', 8, {'август', 'avgust'}),
+  # Serbo-Croatian has the Serbian and the Croatian names.
+  ('sh', 10, {'октобар', 'oktobar', 'listopad', 'listopada'}),
+  ('hr', 10, {'listopad', 'listopada'}),
+  # A code that ICU has under another one.
+  ('in', 12, {'Desember'})])
+def test_month_names_to_read(code, month, names):
+    """The names read in a date are all those that ICU has for the
+    language: names in the twelve months, divided by '|' and ','."""
+    months = gcddates.month_names_read(code).split('|')
+
+    assert len(months) == 12
+    assert names <= set(months[month - 1].split(','))
+
+
+def test_month_names_to_read_are_those_of_the_language_only():
+    """Croatian does not have the Serbian names: listopad is October in
+    it, and November in Polish."""
+    croatian = gcddates.month_names_read('hr')
+
+    assert 'oktobar' not in croatian
+    assert 'listopad' in gcddates.month_names_read('pl').split('|')[10]
+
+
+@pytest.mark.parametrize('default', ['en_US', 'fr_FR'])
+@pytest.mark.parametrize('code', ['zxx', 'la', 'und', 'mul', 'XZZ', ''])
+def test_no_month_names_to_read_for_an_unknown_language(code, default):
+    """An unknown language has no names, never those of the server."""
+    before = icu.Locale.getDefault()
+    icu.Locale.setDefault(icu.Locale(default))
+    try:
+        assert gcddates.month_names_read(code) == ''
+    finally:
+        icu.Locale.setDefault(before)

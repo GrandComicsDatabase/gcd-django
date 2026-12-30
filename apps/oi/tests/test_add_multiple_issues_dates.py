@@ -17,6 +17,7 @@ from apps.oi import states
 from apps.oi.forms import get_bulk_issue_revision_form, IssueDateRowForm
 from apps.oi.forms import issue as issue_forms
 from apps.oi.models import CTYPES, Changeset, IssueRevision
+from apps.stddata import gcddates
 from apps.stddata.models import Date, Language, Script
 
 METHODS = ['number', 'volume', 'year', 'year_volume']
@@ -1054,6 +1055,37 @@ def test_month_names_without_a_known_language_are_left_to_the_editor(
     English ones."""
     assert _proposed_month_names(
       adding_client, any_added_series, code) == ''
+
+
+def _names_to_read(page, field):
+    """Return the month names that a page gives its script on a field."""
+    tag = re.search(r'<input[^>]* id="id_%s"[^>]*>' % field,
+                    page.content.decode()).group()
+    return re.search(r'data-month-names="([^"]*)"', tag).group(1)
+
+
+@pytest.mark.django_db
+def test_forms_give_the_script_the_month_names_to_read(
+      adding_client, any_added_series, add_values):
+    """The add form, the form of a new issue and that of an edited one
+    have the month names of the language of the series, alone and after a
+    day, for the key date that the script writes."""
+    _croatian(any_added_series)
+    names = gcddates.month_names_read('hr')
+    assert 'listopad,listopada' in names
+    pages = [(adding_client.get(_url(any_added_series, method)),
+              'date_month_names')
+             for method in ('number', 'volume', 'year', 'year_volume')]
+    pages.append((adding_client.get(reverse('add_issue', kwargs={
+      'series_id': any_added_series.id})), 'publication_date'))
+    page = _list(adding_client, any_added_series, add_values)
+    _post(adding_client, page, _url(any_added_series), {})
+    revision = _new_revisions(any_added_series)[0]
+    pages.append((adding_client.get(reverse('edit_revision', kwargs={
+      'model_name': 'issue', 'id': revision.id})), 'publication_date'))
+
+    for page, field in pages:
+        assert _names_to_read(page, field) == names, page.request['PATH_INFO']
 
 
 def _croatian(series):
