@@ -207,7 +207,14 @@ class Series(GcdData):
     _update_stats = True
 
     def active_awards(self):
-        return self.awards.exclude(deleted=True)
+        """
+        Return the awards of the series, by year and in one year in the
+        order in which they were added. The series page shows them, and
+        for a singleton series the pages of its issues, each award with
+        its name.
+        """
+        return self.awards.exclude(deleted=True).select_related('award')\
+                   .order_by('award_year', 'id')
 
     def stat_counts(self):
         """
