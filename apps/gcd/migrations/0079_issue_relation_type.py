@@ -16,4 +16,10 @@ class Migration(migrations.Migration):
             field=models.IntegerField(
                 choices=[(1, 'variant'), (2, 'also known as')], default=1),
         ),
+        migrations.AddIndex(
+            model_name='issue',
+            index=models.Index(
+                fields=['relation_type', 'variant_of', 'deleted'],
+                name='gcd_issue_relation_idx'),
+        ),
     ]

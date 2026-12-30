@@ -194,6 +194,10 @@ class Issue(GcdData):
                 fields=['deleted', 'variant_of', 'sort_code', 'id'],
                 name='gcd_issue_v2_variant_idx',
             ),
+            models.Index(
+                fields=['relation_type', 'variant_of', 'deleted'],
+                name='gcd_issue_relation_idx',
+            ),
         ]
         ordering = ['series', 'sort_code']
         unique_together = ('series', 'sort_code')
@@ -999,15 +1003,25 @@ class IndexedIssueTable(IssueTable):
         return self._order_by_dates(query_set, ['on_sale_date', 'key_date'],
                                     is_descending)
 
-    def before_render(self, request):
-        """Read the issues named by the records of the page at once."""
-        super().before_render(request)
+    @staticmethod
+    def _read_indexed_issues(rows):
+        """Read the issues named by the records in `rows` at once."""
         # the rows of some tables are covers or items of a list
         prefetch_related_objects(
-          [row.record for row in self.paginated_rows
+          [row.record for row in rows
            if getattr(row.record, 'is_also_known_as', False)],
           Prefetch('variant_of',
                    Issue.objects.select_related('series__publisher')))
+
+    def before_render(self, request):
+        """Read the issues named by the records of the page at once."""
+        super().before_render(request)
+        self._read_indexed_issues(self.paginated_rows)
+
+    def as_values(self, exclude_columns=None):
+        """Read those of all the rows for a download, which has no page."""
+        self._read_indexed_issues(self.rows)
+        return super().as_values(exclude_columns=exclude_columns)
 
 
 class IssueCoverTable(IndexedIssueTable):

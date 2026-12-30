@@ -8,7 +8,8 @@ from apps.api.serializers import SeriesSerializer, PublisherSerializer, \
                                  SeriesOverviewItemSerializer
 
 from apps.gcd.models import Series, Publisher, Issue, Cover
-from apps.gcd.models.issue import issues_for_iso_week, non_variants
+from apps.gcd.models.issue import issues_for_iso_week, non_variants, \
+                                  place_key_date
 from apps.gcd.models.story import Story
 
 
@@ -82,10 +83,10 @@ class IssuesList(generics.ListAPIView):
         if 'year' in self.kwargs:
             year = self.kwargs['year']
 
-            return Issue.objects.filter(series__name__icontains=name,
-                                        number=number,
-                                        key_date__startswith=year,
-                                        deleted=False)
+            # an also known as record has the key date of the issue it names
+            return Issue.objects.annotate(shown_key_date=place_key_date()) \
+                .filter(series__name__icontains=name, number=number,
+                        shown_key_date__startswith=year, deleted=False)
         return Issue.objects.filter(series__name__icontains=name,
                                     number=number,
                                     deleted=False)

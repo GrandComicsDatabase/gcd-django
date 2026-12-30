@@ -1,7 +1,7 @@
 {% load credits %}
 {{ object.series.name|safe }} {{ object.full_descriptor|safe }}
 {{ object.volume }}
-{{ object.publication_date|safe }}
+{{ object.indexed_issue.publication_date|safe }}
 {{ object.series.publisher.name|safe }}
 {{ object.isbn }}
 {{ object.barcode }}

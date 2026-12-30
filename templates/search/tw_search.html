@@ -185,7 +185,7 @@
                   src="{% static "img/gcd/icons/"|add:ICON_SET_SYMBOLIC|add:"/preview-search.svg" %}"
                   title="preview" alt="preview"></img> [ISSUE]</a></td>
                 <td><img {{ result.object.series.country|show_country_info }}  class="inline"> <a href="{{ result.object.get_absolute_url }}"> {{ result.object.full_name }}</a>
-                {{ result.object.publication_date|str_encl:'(' }}</td>
+          {{ result.object.indexed_issue.publication_date|str_encl:'(' }}</td>
     {% endif %}
     {% if result.model_name == 'story' %}
                 <td class="pe-2"><a

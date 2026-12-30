@@ -4734,6 +4734,15 @@ class IssueRevision(Revision):
             self.source.is_indexed = self.source.variant_of.is_indexed
             self.source.save()
 
+        # the search index keeps an "also known as" record with the dates
+        # of its issue: saved with them, the record is indexed again
+        previous = self.previous_revision
+        if previous and (previous.key_date, previous.publication_date) != (
+                self.key_date, self.publication_date):
+            record = self.issue.also_known_as()
+            if record:
+                record.save(update_fields=['modified'])
+
     def _do_create_dependent_revisions(self, delete=False):
         for credit in self.issue.active_credits:
             credit_lock = _get_revision_lock(credit,

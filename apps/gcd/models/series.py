@@ -143,7 +143,10 @@ class Series(GcdData):
                    'origin_issue__series__publisher',
                    'target_issue__series__publisher',
                    'origin__last_issue__series__publisher',
-                   'target__first_issue__series__publisher')
+                   'target__first_issue__series__publisher',
+                   'origin_issue__variant_of', 'target_issue__variant_of',
+                   'origin__last_issue__variant_of',
+                   'target__first_issue__variant_of')
         to_bonds = self.to_series_bond.filter(**filter_args)
         from_bonds = self.from_series_bond.filter(**filter_args)
         bonds = [SeriesRelativeBond(self, b)
@@ -274,10 +277,9 @@ class Series(GcdData):
             # "also known as" records are the same issues, not variants
             counts['variant issues'] = self.active_non_base_variants() \
                 .filter(relation_type=IssueRelationType.VARIANT).count()
-            # the index of an issue counts once, at the issue: a variant
-            # or an "also known as" record copies its index status
+            # an "also known as" record copies the index status of its issue
             counts['issue indexes'] = self.active_indexed_issues() \
-                .filter(variant_of=None).count()
+                .filter(relation_type=IssueRelationType.VARIANT).count()
         else:
             # Non comics publications do not count for global stats, but
             # for publisher series counts. But not for issue counts.
