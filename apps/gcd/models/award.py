@@ -10,6 +10,7 @@ from django.utils.html import conditional_escape as esc
 
 from .datasource import SourceType, DataSource
 from .gcddata import GcdData
+from .support_tables import _display_year
 from apps.oi import states
 
 
@@ -70,10 +71,8 @@ class ReceivedAward(GcdData):
             return '[no name]'
 
     def display_year(self):
-        if not self.award_year:
-            return '?'
-        else:
-            return '%d%s' % (self.award_year, '?' if self.award_year_uncertain else '')
+        """The year for the pages and names of the award."""
+        return _display_year(self.award_year, self.award_year_uncertain)
 
     def full_name(self):
         return '%s - %s (%s)' % (self.award, self.display_name(),

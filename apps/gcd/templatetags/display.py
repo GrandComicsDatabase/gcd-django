@@ -29,6 +29,7 @@ from apps.gcd.models import Publisher, IndiciaPublisher, Brand, BrandGroup, \
                             GroupRelation, GroupMembership, Universe, \
                             INDEXED, SeriesBond, BOND_TRACKING, \
                             SUBNUMBER_TRACKING, MERGE_TRACKING, REBOOT_TRACKING
+from apps.gcd.models.support_tables import uncertain_text
 from apps.gcd.views.covers import get_image_tag
 
 register = template.Library()
@@ -552,10 +553,8 @@ def uncertain_year(object, field_name):
     """
     display year with uncertain information
     """
-    year = object.__dict__[field_name] if object.__dict__[field_name] else ''
-    if object.__dict__[field_name + '_uncertain']:
-        year = '%s ?' % (year)
-    return year
+    return uncertain_text(getattr(object, field_name),
+                          getattr(object, field_name + '_uncertain'))
 
 
 @register.filter
