@@ -146,9 +146,9 @@ def _item_url(name, item, collection):
 class _Page(HTMLParser):
     """
     Reads what a reader can use of a page: the links with their text, those
-    of the head of the grid and of the cards apart; the buttons that ask
-    something with htmx; the forms with the values that they send; the
-    values that each list offers; the text of the cards.
+    of the head of the grid, of the cards and those with htmx apart; the
+    buttons that ask something with htmx; the forms with the values that
+    they send; the values that each list offers; the text of the cards.
     """
     def __init__(self, response):
         """Reads the page of the response."""
@@ -156,6 +156,7 @@ class _Page(HTMLParser):
         self.links = []
         self.head_links = []
         self.card_links = []
+        self.htmx_links = []
         self.buttons = []
         self.forms = []
         self.choices = {}
@@ -222,6 +223,8 @@ class _Page(HTMLParser):
                 self.buttons.append((text, attrs))
             else:
                 self.links.append((text, attrs.get('href', '')))
+                if 'hx-get' in attrs:
+                    self.htmx_links.append((text, attrs))
                 if self.in_head:
                     self.head_links.append(self.links[-1])
                 if self.card_depth:
@@ -782,6 +785,15 @@ def test_remove_never_leads_to_another_site(client, site):
     assert _shown(response) == ['Bravo', 'Delta', 'Echo', 'Charlie']
 
 
+def test_remove_leaves_out_the_fragment_of_the_address(client, site):
+    """The address that comes back has no "#...": with it the browser only
+    moves inside the shown page, where the removed item still stands."""
+    response = _sorted(client, site.have)
+    address = _address(response)
+    assert _remove(client, response, site.items['Alpha'], site.have,
+                   'http://testserver%s#top' % address) == address
+
+
 @pytest.mark.parametrize('query, name, expected', [
   ('', 'Alpha', ['Bravo', 'Charlie']),
   ('?page=2', 'Charlie', ['Delta', 'Echo']),
@@ -946,18 +958,224 @@ def test_remove_without_a_sort_stays_on_the_collection(client, site):
 
 @pytest.mark.parametrize('place', ['item', 'want'])
 def test_remove_elsewhere_leads_to_the_page_by_name(client, site, place):
-    """With the address of another page than that of the collection, Remove
-    leads to the page of the default order where the item was."""
+    """With the address of the page of the item, opened from the default
+    page, or of another collection, Remove leads to the page of the default
+    order where the item was."""
     _per_page(site.owner, 2)
     collection = _address(_view(client, site.have))
     item = site.items['Delta']
     current = {
       'item': _item_url('view_item', item, site.have),
-      'want': _address(_view(client, site.want))}[place] + '?sort=-added'
+      'want': _address(_view(client, site.want)) + '?sort=-added'}[place]
     response = _get(client, collection + '?page=2')
     assert _shown(response) == ['Charlie', 'Delta']
     assert _remove(client, response, item, site.have,
                    'http://testserver' + current) == collection + '?page=2'
+
+
+def _to_item(client, response, item, link=0):
+    """The page of the item that a link of its card leads to: the cover is
+    the first link, the name of the issue the second one."""
+    found = [href for _, href in _Page(response).card_links
+             if '/item/%d/' % item.id in href]
+    assert len(found) == 2
+    return _get(client, urljoin(_address(response), found[link]))
+
+
+def _link_to(client, response, path):
+    """The page that the one link of the page to the path leads to."""
+    found = [href for _, href in _Page(response).links
+             if urlsplit(href).path == path]
+    assert len(found) == 1, 'links to %s: %s' % (path, found)
+    return _get(client, urljoin(_address(response), found[0]))
+
+
+def _back(client, response, collection):
+    """The page that the name of the collection on an item page opens."""
+    return _link_to(client, response, reverse(
+      'view_collection', kwargs={'collection_id': collection.id}))
+
+
+def _second_sorted_page(client, site):
+    """The second page, of one item, of the items of the other publisher,
+    the newest first."""
+    _per_page(site.owner, 1)
+    _per_page(site.reader, 1)
+    response = _next(client, _submit(
+      client, _sorted(client, site.have), 'publisher',
+      publisher=site.other_publisher.id))
+    assert _shown(response) == ['Alpha']
+    assert _values(response) == {
+      'sort': ['-added'], 'page': ['2'],
+      'publisher': [str(site.other_publisher.id)]}
+    return response
+
+
+def _delete_on_item_page(client, response):
+    """The page after Delete from collection on the page of the item."""
+    dialog = _press(client, response, 'Delete from collection')
+    return _submit(client, dialog, 'csrfmiddlewaretoken')
+
+
+def _edit_dialog(client, response):
+    """The dialog that the Edit link of the item page asks with htmx."""
+    found = [attrs for text, attrs in _Page(response).htmx_links
+             if text == 'Edit']
+    assert len(found) == 1
+    return _get(client, urljoin(_address(response), found[0]['hx-get']),
+                HTTP_HX_REQUEST='true')
+
+
+@pytest.mark.parametrize('link', [0, 1])
+@pytest.mark.parametrize('reader', ['owner', 'reader'])
+def test_item_page_leads_back_to_the_sorted_page(client, site, reader, link):
+    """From the cover and from the name of a card, the name of the
+    collection on the item page opens the page that the reader left, with
+    its sort, filter and page; for every reader of the collection."""
+    site.have.public = True
+    site.have.save()
+    client.force_login(getattr(site, reader))
+    response = _second_sorted_page(client, site)
+    item = _to_item(client, response, site.items['Alpha'], link)
+    assert _address(_back(client, item, site.have)) == _address(response)
+
+
+@pytest.mark.parametrize('kind', ['sort', 'publisher'])
+def test_item_page_leads_back_to_a_page_with_one_of_them(client, site, kind):
+    """A sort without a filter comes back, and a filter without a sort."""
+    if kind == 'sort':
+        response = _sorted(client, site.have)
+    else:
+        response = _filter(client, site.have, kind, site.other_publisher.id)
+    assert list(_values(response)) == [kind]
+    item = _to_item(client, response, site.items['Alpha'])
+    assert _address(_back(client, item, site.have)) == _address(response)
+
+
+def test_item_page_of_the_default_page_leads_to_the_item(client, site):
+    """Without a sort and a filter the links to an item have no query, and
+    the name of the collection opens the page where the shown item is, also
+    after a step to the next item."""
+    _per_page(site.owner, 2)
+    response = _next(client, _view(client, site.have))
+    assert _shown(response) == ['Charlie', 'Delta']
+    delta = _to_item(client, response, site.items['Delta'])
+    echo = _item_url('view_item', site.items['Echo'], site.have)
+    assert _address(delta) == _item_url('view_item', site.items['Delta'],
+                                        site.have)
+    assert _values(_back(client, delta, site.have)) == {'page': ['2']}
+    echo = _link_to(client, delta, echo)
+    assert _values(_back(client, echo, site.have)) == {'page': ['3']}
+
+
+def test_steps_between_items_lead_back_to_the_sorted_page(client, site):
+    """The arrows of the item page follow the names; after steps on and back
+    the collection still opens as the reader left it."""
+    response = _second_sorted_page(client, site)
+    page = _to_item(client, response, site.items['Alpha'])
+    for name in ('Bravo', 'Charlie', 'Bravo', 'Alpha'):
+        page = _link_to(client, page, _item_url(
+          'view_item', site.items[name], site.have))
+        assert _address(_back(client, page, site.have)) == \
+            _address(response)
+
+
+@pytest.mark.parametrize('way', ['dialog', 'page', 'cancel', 'name'])
+def test_edit_of_an_item_leads_back_to_the_sorted_page(client, site, way):
+    """The item page that comes after its edit, in the dialog or on the edit
+    page, still opens the collection as the reader left it."""
+    response = _second_sorted_page(client, site)
+    item = site.items['Alpha']
+    page = _to_item(client, response, item)
+    if way == 'dialog':
+        page = _submit(client, _edit_dialog(client, page),
+                       'csrfmiddlewaretoken')
+    else:
+        page = _link_to(client, page, _item_url('edit_item', item,
+                                                site.have))
+        if way == 'name':
+            page = _link_to(client, page, _item_url('view_item', item,
+                                                    site.have))
+        else:
+            page = _submit(client, page, 'csrfmiddlewaretoken',
+                           way if way == 'cancel' else None)
+    assert ('Item saved.' in page.content.decode()) == (
+      way in ('dialog', 'page'))
+    assert page.request['PATH_INFO'] == _item_url('view_item', item,
+                                                  site.have)
+    assert _address(_back(client, page, site.have)) == _address(response)
+
+
+@pytest.mark.parametrize('button, message', [
+  ('copy', 'Item copied between collections'), (None, 'Item unchanged')])
+def test_copy_of_an_item_leads_back_to_the_sorted_page(client, site, button,
+                                                       message):
+    """An item copied to another collection, or left as it is, stays on its
+    page, which still opens the collection as the reader left it."""
+    response = _second_sorted_page(client, site)
+    page = _to_item(client, response, site.items['Alpha'])
+    page = _submit(client, _press(client, page, 'To other collection'),
+                   'collection', button, collection=site.want.id)
+    assert message in page.content.decode()
+    assert _address(_back(client, page, site.have)) == _address(response)
+
+
+def test_move_of_an_item_leaves_the_sorted_page(client, site):
+    """A moved item is shown in its new collection, which opens in the
+    default order: the sort and the filter were those of the first one."""
+    response = _second_sorted_page(client, site)
+    item = site.items['Alpha']
+    page = _submit(client, _press(client, _to_item(client, response, item),
+                                  'To other collection'),
+                   'collection', 'move', collection=site.want.id)
+    assert _address(page) == _item_url('view_item', item, site.want)
+    assert _values(_back(client, page, site.want)) == {'page': ['1']}
+
+
+@pytest.mark.parametrize('copied', [False, True])
+def test_delete_on_the_item_page_leads_back_to_the_sorted_page(client, site,
+                                                               copied):
+    """Delete from collection comes back to the page that the reader left,
+    where the next item has moved up; also when the item stays in another
+    collection."""
+    if copied:
+        _send_to(client, site.items['Alpha'], site.have, site.want, 'copy')
+    response = _second_sorted_page(client, site)
+    page = _delete_on_item_page(
+      client, _to_item(client, response, site.items['Alpha']))
+    assert _address(page) == _address(response)
+    assert _shown(page) == ['Echo']
+    assert site.items['Alpha'] not in site.have.items.all()
+    assert site.want.items.filter(id=site.items['Alpha'].id).exists() == \
+        copied
+
+
+def test_delete_on_the_item_page_of_the_default_page(client, site):
+    """Without a sort Delete from collection opens the page of the default
+    order where the item was, and the page of the item in the collection
+    where it stays."""
+    _per_page(site.owner, 2)
+    _send_to(client, site.items['Alpha'], site.have, site.want, 'copy')
+    collection = _view(client, site.have)
+    page = _delete_on_item_page(client, _to_item(
+      client, _next(client, collection), site.items['Delta']))
+    assert _address(page) == _address(collection) + '?page=2'
+    page = _delete_on_item_page(client, _to_item(
+      client, collection, site.items['Alpha']))
+    assert _address(page) == _item_url('view_item', site.items['Alpha'],
+                                       site.want)
+
+
+def test_deleted_issue_leads_back_to_the_sorted_page(client, site):
+    """So do the links above the covers to the items of deleted issues."""
+    item = site.items['Bravo']
+    Issue.objects.filter(id=item.issue_id).update(deleted=True)
+    response = _second_sorted_page(client, site)
+    found = [href for _, href in _Page(response).links
+             if '/item/%d/' % item.id in href]
+    assert len(found) == 1
+    page = _get(client, urljoin(_address(response), found[0]))
+    assert _address(_back(client, page, site.have)) == _address(response)
 
 
 @pytest.mark.parametrize('kind', ['series', 'publisher'])
