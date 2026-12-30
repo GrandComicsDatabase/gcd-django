@@ -799,6 +799,72 @@ def test_remove_without_a_sort_keeps_the_page(client, site, query, name,
     assert _shown(_get(client, target)) == expected
 
 
+def _digits(client, site, *names):
+    """Adds issues of series whose names start with a digit, which no
+    letter leads to, to the want collection, on pages of two items."""
+    _per_page(site.owner, 2)
+    for name in names:
+        _add(client, _issue(site, name), site.want)
+
+
+@pytest.mark.parametrize('button', ['Remove', 'Remove Selected',
+                                    'Move Selected'])
+def test_page_after_the_last_item_with_a_letter_goes(client, site, button):
+    """When the last item with a letter leaves the collection from the page
+    of its letter, the last page of the other items comes."""
+    _digits(client, site, '1 Test', '2 Test')
+    item = site.items['Foxtrot']
+    response = _view(client, site.want)
+    link, = dict.fromkeys(_letter_links(response))
+    response = _get(client, urljoin(_address(response), link))
+    assert _shown(response) == ['Foxtrot']
+    before = _values(response)
+    if button == 'Remove':
+        response = _remove_and_load(client, response, item, site.want)
+    else:
+        dialog = _press(client, response, button, items=[item.id],
+                        action=button.split()[0].lower().replace(
+                          'remove', 'delete'))
+        response = _submit(client, dialog, 'items', collection=site.have.id)
+        assert item not in site.want.items.all()
+    assert _values(response) == before == {'page': ['a_1']}
+    assert _shown(response) == ['1 Test', '2 Test']
+
+
+@pytest.mark.parametrize('page', ['a_1', 'a_99', 'a_0', '99'])
+@pytest.mark.parametrize('query', ['', '&sort=issue', '&publisher=%d'])
+def test_page_out_of_range_shows_the_last_page(client, site, query, page):
+    """A page that the collection no longer has, by letter or by number,
+    shows its last page; so does a filtered or sorted one."""
+    _digits(client, site, '1 Test', '2 Test', '3 Test', '4 Test')
+    site.want.items.remove(site.items['Foxtrot'])
+    if '%d' in query:
+        query = query % site.publisher.id
+    response = _get(client, '%s?page=%s%s' % (
+      _address(_view(client, site.want)), page, query))
+    assert _shown(response) == ['3 Test', '4 Test']
+
+
+@pytest.mark.parametrize('page', ['a_1', '99'])
+def test_page_of_the_emptied_collection_is_empty(client, site, page):
+    """A page of a collection that has lost its last item shows no card."""
+    site.want.items.remove(site.items['Foxtrot'])
+    response = _get(client, '%s?page=%s' % (
+      _address(_view(client, site.want)), page))
+    assert _shown(response) == []
+
+
+@pytest.mark.parametrize('page', ['a_1', '99'])
+def test_series_page_out_of_range_shows_the_last_page(client, site, page):
+    """The list of the series of a collection has the same letters."""
+    _digits(client, site, '1 Test', '2 Test', '3 Test', '4 Test')
+    site.want.items.remove(site.items['Foxtrot'])
+    response = _get(client, reverse('view_collection_series', kwargs={
+      'collection_id': site.want.id}) + '?page=' + page)
+    assert [series.name for series in response.context['items']] == [
+      '3 Test', '4 Test']
+
+
 def test_remove_without_a_sort_keeps_the_filter(client, site):
     """Remove on the second page of filtered items in the default order
     comes back to that page, where the next item has moved up."""
