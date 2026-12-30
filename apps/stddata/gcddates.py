@@ -29,6 +29,12 @@ WORDS_READ_AS_MONTH = (
   'jul,suoidnemánu,summer,sommar,sommaren', 'aug,borgemánu',
   'sep,sept,čakčamánu', 'oct,golggotmánu,fall,høst,høsten,höst,hösten',
   'nov,skábmamánu', 'dec,juovlamánu,jula,julen')
+# Genitives in the dates of these languages that ICU does not have, as in
+# "20 jula 1935".
+GENITIVE_LANGUAGES = {'bs', 'hr', 'sr'}
+GENITIVES = ('januara', 'februara', 'marta', 'aprila', 'maja', 'juna', 'jula',
+             'augusta,avgusta', 'septembra', 'oktobra', 'novembra,studenog',
+             'decembra')
 
 
 def pattern_error(pattern):
@@ -112,7 +118,8 @@ def month_names_read(language_code):
            if locale.getLanguage() in languages]
     names = _month_names(map(icu.Locale, MONTHS_READ_EVERYWHERE),
                          WORDS_READ_AS_MONTH)
-    return names + '|' + _month_names(own, [''] * 12) if own else names
+    words = GENITIVES if languages & GENITIVE_LANGUAGES else [''] * 12
+    return names + '|' + _month_names(own, words) if own else names
 
 
 def publication_date(day, pattern, month_names):

@@ -17,8 +17,8 @@ SCRIPT = Path(settings.STATICFILES_DIRS[0], 'js', 'oi',
 NODE = shutil.which('node')
 pytestmark = pytest.mark.skipif(NODE is None,
                                 reason='the script runs in Node.js')
-# Loads the script with a jQuery that does nothing, and prints the key date
-# of a row of the list of new issues, read from stdin.
+# Loads the script with a jQuery that does nothing, reads a row of the list
+# of new issues from stdin and prints what ROW or BESIDE gives for it.
 RUN_SCRIPT = (
     "const fs = require('fs');"
     "const nothing = new Proxy(function () {}, {get: () => nothing,"
@@ -27,21 +27,26 @@ RUN_SCRIPT = (
     "require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));"
     "const row = JSON.parse(fs.readFileSync(0, 'utf8'));"
     "const months = monthTable(row.names, row.typed);"
-    "console.log(JSON.stringify(rowKeyDate(row.text, row.on_sale,"
-    "  row.rule_text, row.rule_key, months)));")
+    "console.log(JSON.stringify(")
+ROW = ("rowKeyDate(row.text, row.on_sale, row.rule_text, row.rule_key,"
+       "  months)))")
+# What the form of one issue shows beside the box of the key date.
+BESIDE = ("keyDate(parsePubDate(row.text, months),"
+          "  {year: '', month: '', day: ''}).indicator || ''))")
 TWELVE = 'm1, m2, %s, m4, m5, m6, m7, m8, m9, m10, m11, m12'
 SEASONS = ', '.join(['Winter'] * 3 + ['Spring'] * 3 + ['Summer'] * 3 +
                     ['Fall'] * 3)
 
 
-def _key_date(language, text, on_sale='', rule=('', '1980-04-00'), typed=''):
+def _key_date(language, text, on_sale='', rule=('', '1980-04-00'), typed='',
+              result=ROW):
     """Return the key date that the page writes, '' when it asks for it."""
     row = {'names': month_names_read(language), 'typed': typed, 'text': text,
            'on_sale': on_sale, 'rule_text': rule[0], 'rule_key': rule[1]}
-    result = subprocess.run([NODE, '-e', RUN_SCRIPT, str(SCRIPT)],
-                            input=json.dumps(row), capture_output=True,
-                            encoding='utf-8', check=True)
-    return json.loads(result.stdout)
+    run = subprocess.run([NODE, '-e', RUN_SCRIPT + result, str(SCRIPT)],
+                         input=json.dumps(row), capture_output=True,
+                         encoding='utf-8', check=True)
+    return json.loads(run.stdout)
 
 
 @pytest.mark.parametrize('language, text, key_date', [
@@ -115,6 +120,50 @@ def _key_date(language, text, on_sale='', rule=('', '1980-04-00'), typed=''):
   ('no', 'uke 31 august 2011', '2011-08-00'),
   ('no', 'uke 32/2023', '2023-00-00'),
   ('no', 'uke 50/51 desember 2011', '2011-12-00'),
+  # genitives in the Croatian and Serbian series
+  ('hr', '25. studenog 2025', '2025-11-25'),
+  ('hr', '20 jula 1935', '1935-07-20'),
+  ('hr', '21 decembra 1935', '1935-12-21'),
+  ('sh', 'Januara 1973', '1973-01-00'),
+  ('sr', '5. jula 1990', '1990-07-05'),
+  # each part of what the script reads
+  ('ln', '5 sanza ya zomi na mɔkɔ 1990', '1990-11-05'),
+  ('en', 'Early May 1990', '1990-05-00'),
+  ('en', 'Late May 1990', '1990-05-00'),
+  ('en', 'ca. 1990', '1990-00-00'),
+  ('en', '5 of May 1990', '1990-05-05'),
+  ('es', '5 de mayo del 1990', '1990-05-05'),
+  ('en', '2nd May 1990', '1990-05-02'),
+  ('en', '3rd May 1990', '1990-05-03'),
+  ('pt', '1o de maio de 1990', '1990-05-01'),
+  ('pt', '1º de maio de 1990', '1990-05-01'),
+  ('ko', '1990년 1월 5일', '1990-01-05'),
+  ('en', '1990 April/May', '1990-04-00'),
+  ('en', '1989-1990', '1989-00-00'),
+  ('en', '5-12 May 1990', '1990-05-05'),
+  ('en', 'April 28 - May 4 1990', '1990-04-28'),
+  ('da', 'uge 27 1980', '1980-00-00'),
+  ('sv', 'vecka 27 1980', '1980-00-00'),
+  ('en', 'Week 27 1980', '1980-00-00'),
+  ('no', 'uke 27 - uke 28 1980', '1980-00-00'),
+  ('en', 'May 1899', '1899-05-00'),
+  ('en', '05 May 1990', '1990-05-05'),
+  ('en', '0 May 1990', ''),
+  ('ja', '1990年1月5・6', ''),
+  ('ja', '1990年春', ''),
+  ('ja', '1979 [1980年4月]', '1980-04-00'),
+  ('en', 'December 1989-January [1990]', '1989-12-00'),
+  ('en', '1945 [March]', '1945-03-00'),
+  ('en', 'o\u0308 May 1990', ''),
+  ('ja', '1979年 [1980年4月]', '1980-04-00'),
+  ('en', 'May5 1990', '1990-05-05'),
+  ('hi', 'जनवरी 1990', '1990-01-00'),
+  ('en', 'constructor 1990', ''),
+  ('vi', 'tháng 11 1990', '1990-11-00'),
+  ('vi', 'tháng 1 1990', '1990-01-00'),
+  ('sr', 'ЈУН 1990', '1990-06-00'),
+  ('sr', 'jун 1990', '1990-06-00'),
+  ('fr', 'Aout 1990', '1990-08-00'),
   # a word that is not known: the editor writes the key date
   ('en', 'Winter 1990', ''),
   ('en', 'no date', ''),
@@ -178,7 +227,11 @@ def test_key_date_of_a_typed_text(language, text, key_date):
   ('', '1990.02.18', ''),
   ('', '1990-13', ''),
   ('', '1990-02-18 ', '1990-02-18'),
-  ('January 1990', 'abc', '1990-01-00')])
+  ('January 1990', 'abc', '1990-01-00'),
+  ('', '1990', '1990-00-00'),
+  ('', '1990-02-99', ''),
+  ('', '1990-2-5', '1990-02-05'),
+  ('', '1990-01-31', '1990-01-31')])
 def test_key_date_with_an_on_sale_date(text, on_sale, key_date):
     """A sure on-sale date of the same year or month adds what is missing."""
     assert _key_date('en', text, on_sale) == key_date
@@ -196,6 +249,25 @@ def test_key_date_with_an_on_sale_date(text, on_sale, key_date):
 def test_key_date_of_an_untouched_text(rule, on_sale, key_date):
     """The text that the form wrote keeps the date the form knows."""
     assert _key_date('en', rule[0], on_sale, rule) == key_date
+
+
+@pytest.mark.parametrize('rule, text, key_date', [
+  (('12 May 1990', '1990-05-12'), '1-2 May 1990', '1990-05-01'),
+  (('No. 3, January 1990', '1990-01-00'), 'no 3 january 1990', '1990-01-00'),
+  (('1 June 1990', '1990-06-00'), '1 June 1990', '1990-06-00')])
+def test_key_date_of_a_text_like_the_one_of_the_rule(rule, text, key_date):
+    """Capitals and marks do not count, a space between numbers does."""
+    assert _key_date('en', text, rule=rule) == key_date
+
+
+@pytest.mark.parametrize('text, beside', [
+  ('Winter 1990', ' Possible keydate: 1990-00-00 - please verify and copy '
+                  'in field manually'),
+  ('Winter', ''), ('May', ''),
+  ('May 1990', ' Auto-set from publication date')])
+def test_text_beside_the_key_date_of_one_issue(text, beside):
+    """An unsure date with a year is only proposed, beside the box."""
+    assert _key_date('en', text, result=BESIDE) == beside
 
 
 @pytest.mark.parametrize('typed, text, key_date', [

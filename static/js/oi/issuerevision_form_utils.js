@@ -42,7 +42,7 @@ function plainName(str) {
 // number is no name: it may be the day. A name typed for more than one
 // month, as a season, tells no month.
 function monthTable(names, typed) {
-    var months = Object.create(null);
+    var months = {};
     function add(name, i) {
         if (/\p{L}/u.test(name)) months[plainName(name)] = i % 12 + 1;
     }
@@ -58,8 +58,8 @@ function monthTable(names, typed) {
     return months;
 }
 
-// Write '#1' to '#12' in place of the whole names of the table. A name has
-// at most five words.
+// Write '#1' to '#12' in place of the whole names of the table. The names of
+// the languages in the catalog have at most five words.
 function markMonths(str, months) {
     var parts = spaceDigits(str.replace(/#/g, ' number '))
         .split(/([^\p{L}\p{M}\p{N}]+)/u);
@@ -67,7 +67,7 @@ function markMonths(str, months) {
         for (var length = 9; length > 0; length -= 2) {
             var name = plainName(parts.slice(i, i + length).join(''));
             if (months[name]) {
-                parts.splice(i, length, ' #' + months[name] + ' ');
+                parts.splice(i, length, '#' + months[name]);
                 break;
             }
         }
@@ -126,7 +126,8 @@ function formatKeyDate(year, month, day) {
 
 // Build a keydate from the publication and on-sale dates
 function keyDate(pubDate, onSaleDate) {
-    var year = 0, month = 0, day = 0, usedPubDate = false, usedOnSaleDate = false, unsure = pubDate.unsure;
+    var year = 0, month = 0, day = 0, unsure = pubDate.unsure,
+        usedPubDate = false, usedOnSaleDate = false;
 
     if (onSaleDate.year.length == 3) {
         onSaleDate.year += '0';
@@ -206,7 +207,7 @@ var dateWords = /^(early|mid|late|circa|ca|s|of|de|del|st|nd|rd|th|er|o|º|년|�
 
 // The order of days, months and years in one date, and in a text of one or
 // more dates: "5 May 1990", "May 5-12 1990", "December 1989-January 1990".
-var oneDate = '(?:Y+(?:M+|MD+|D+M)?(?!Y)|(?:M+|(?:D+M+)+D*|(?:MD+)+)Y+)';
+var oneDate = '(?:Y+(?:M+|MD+|D+M)?(?!Y)|(?:M+|(?:D+M+)+D*|(?:MD+)+)Y)';
 var datesOnly = new RegExp('^(' + oneDate + ')' + oneDate + '*$');
 
 // Try to parse a publication date string and return the year, month and day
@@ -226,7 +227,7 @@ function parsePubDate(pubDate, months) {
 
     // The number of a week, as in "uke 47 1970", is no month and no day.
     text = text.replace(
-        /\b(uke|uge|vecka|week)\s*\d{1,2}(\/\d{1,2})?(?!\d)/gi, ' ');
+        /(uke|uge|vecka|week)\s*\d{1,2}(\/\d{1,2})?(?!\d)/gi, ' ');
 
     // Check whether each word is a year, a day or a month
     markMonths(text, months).toLowerCase().split(/[^\p{L}\p{M}\p{N}#]+/u)

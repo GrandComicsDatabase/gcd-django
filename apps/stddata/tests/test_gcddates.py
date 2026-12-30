@@ -196,6 +196,20 @@ def test_month_names_to_read(code, month, names):
     assert names <= set(months[11 + month].split(','))
 
 
+@pytest.mark.parametrize('code', ['bs', 'hr', 'sh', 'sr'])
+def test_month_names_to_read_have_the_genitives(code):
+    """The dates of these languages are also written with genitives that
+    ICU does not have: "20 jula 1935" is July, not Christmas ("jula")."""
+    months = gcddates.month_names_read(code).split('|')[12:]
+
+    for month, name in zip(months, (
+      'januara', 'februara', 'marta', 'aprila', 'maja', 'juna', 'jula',
+      'avgusta', 'septembra', 'oktobra', 'novembra', 'decembra')):
+        assert name in month.split(',')
+    assert 'augusta' in months[7].split(',')
+    assert 'studenog' in months[10].split(',')
+
+
 def test_month_names_to_read_have_no_other_language():
     """Croatian does not have the Serbian names: listopad is October in
     it, and November in Polish."""
