@@ -24,8 +24,6 @@ import csv
 
 from apps.indexer.views import render_error, ErrorWithMessage
 from apps.gcd.models import Issue, Series, StoryArc
-from apps.gcd.models.issue import CollectionItemCoverTable, \
-                                  ReadingOrderItemCoverTable
 from apps.gcd.views import ResponsePaginator, paginate_response
 from apps.gcd.views.details import TW_SORT_GRID_TEMPLATE
 from apps.gcd.views.details import configure_table
@@ -45,7 +43,9 @@ from apps.stddata.forms import DateForm
 from apps.mycomics.models import Collection, CollectionItem, Subscription, \
                                  Location, PurchaseLocation, \
                                  ReadingOrder, ReadingOrderItem, \
-                                 CollectionItemFilter
+                                 CollectionItemFilter, \
+                                 CollectionItemCoverTable, \
+                                 ReadingOrderItemCoverTable
 from django.utils.translation import gettext as _
 
 INDEX_TEMPLATE = 'mycomics/index.html'
