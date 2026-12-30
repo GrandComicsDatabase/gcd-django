@@ -534,10 +534,15 @@ def test_disambiguation_with_a_parenthesis_is_read(
 
 
 @pytest.mark.django_db
-def test_disambiguation_of_a_deleted_or_ghost_name_does_not_count(
+def test_only_the_whole_name_and_disambiguation_count(
   any_edit_story_rev, issue_revision, any_indexer, same_name_creators,
   credit_types):
-    """A disambiguation is looked up as a name: no deleted or ghost names."""
+    """
+    A deleted or ghost name, a longer name and a longer disambiguation do
+    not count.
+    """
+    _creator('Some Editor Jr.', any_indexer, 'colorist')
+    _creator('Some Editor', any_indexer, 'lead colorist')
     deleted = _creator('Some Editor', any_indexer, 'colorist')
     CreatorNameDetail.objects.filter(creator=deleted).update(deleted=True)
     ghost = _creator('Some Editor', any_indexer, 'colorist')
