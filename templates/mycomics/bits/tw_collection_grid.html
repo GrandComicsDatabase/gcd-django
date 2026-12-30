@@ -17,29 +17,31 @@ starts at its first page.
   {% else %}
     <div>
   {% endif %}
-      <table class="border me-2">
+      <table class="border me-1">
   {% block table.thead %}
     {% with mycomics_red=True %}{{ block.super }}{% endwith %}
   {% endblock table.thead %}
       </table>
   {% if table.csrf_token %}
     {% url "move_or_delete_items" table.collection.id as selected_url %}
-      <label class="me-2">
+      <label class="me-1">
         <input type="checkbox" class="h-4 w-4 border-gray-300 rounded"
                onchange="for (const box of
                             document.getElementsByName('items'))
                           box.checked = this.checked;">
         {% trans "Select all on this page" %}</label>
-      <button class="btn-blue-editing w-48" type="button"
-              hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
-              hx-vals='{"action": "move"}' hx-include="[name='items']"
-              hx-target="body" hx-swap="beforeend"
-        >{% trans "Move Selected" %}</button>
-      <button class="btn-blue-editing w-48" type="button"
-              hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
-              hx-vals='{"action": "delete"}' hx-include="[name='items']"
-              hx-target="body" hx-swap="beforeend"
-        >{% trans "Remove Selected" %}</button>
+      <div class="grid grid-cols-2">
+        <button class="btn-blue-editing" type="button"
+                hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
+                hx-vals='{"action": "move"}' hx-include="[name='items']"
+                hx-target="body" hx-swap="beforeend"
+          >{% trans "Move Selected" %}</button>
+        <button class="btn-blue-editing" type="button"
+                hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
+                hx-vals='{"action": "delete"}' hx-include="[name='items']"
+                hx-target="body" hx-swap="beforeend"
+          >{% trans "Remove Selected" %}</button>
+      </div>
   {% endif %}
     </div>
   {% block table.tbody %}{{ block.super }}{% endblock table.tbody %}
