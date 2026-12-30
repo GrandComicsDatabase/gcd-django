@@ -329,11 +329,12 @@ class CreatorNameDetail(GcdData):
                 credit_text += ' (sourced: %s)' % esc(credit.sourced_by)
             else:
                 if url:
-                    credit_text += ' <a hx-get="/credit/%d/source/"' % \
-                      credit.id
-                    credit_text += ' hx-target="body" hx-swap="beforeend"' +\
-                                   ' style="cursor: pointer; color: #00e;">' +\
-                                   '(sourced)</a>'
+                    credit_text += (
+                        ' <button type="button"'
+                        ' class="link-no-visited hover:underline"'
+                        ' hx-get="/credit/%d/source/"'
+                        ' hx-target="body" hx-swap="beforeend">'
+                        '(sourced)</button>') % credit.id
                 else:
                     credit_text += ' (sourced)'
 
