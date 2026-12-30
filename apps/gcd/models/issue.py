@@ -29,8 +29,7 @@ from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
                             TW_COLUMN_ALIGN_RIGHT, UncertainColumn, \
-                            first_match, volume_number, \
-                            without_thousands_marks
+                            price_amount, volume_number
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -1298,8 +1297,9 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def order_volume(self, query_set, is_descending):
         """
         Sort by the first number in the volume, "Anno 11" as 11, or else
-        by its Roman numeral, "XVII" as 17. A volume with neither is last
-        in both directions.
+        by its Roman numeral, "XVII" as 17. The number in brackets after a
+        misprint counts, "24 [34]" as 34. A volume with neither is last in
+        both directions.
         """
         volume = volume_number('volume')
         if is_descending:
@@ -1310,40 +1310,19 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
 
     def order_price(self, query_set, is_descending):
         """
-        Sort by the currency and the amount of the first price, a free
-        issue before every price. The prices without an amount, such as
-        "[none]", are last in both directions.
+        Sort by the amount of the first price, whatever its currency, a
+        free issue as 0. The prices without an amount, such as "[none]",
+        are last in both directions.
         """
-        # the first price with its currency: "13.99 USD", "0-2-6 GBP",
-        # "12 000 ITL", or "0.00 FREE"
-        price = first_match(
-          'price', r'[.]?[0-9][^ ;]*( [0-9]{3})* +([A-Z]{3}|FREE)\b')
-        # FREE is no currency: a free issue comes before those of every one
-        currency = models.functions.Replace(
-          models.functions.Upper(models.functions.Right(price, 3)),
-          Value('REE'), Value(''))
-        # "0-2-6 GBP" is 0 pounds, 2 shillings and 6 pence, "13.99 USD"
-        # gets two more parts of 0
-        parts = models.functions.Concat(
-          models.functions.Replace(without_thousands_marks(price),
-                                   Value(','), Value('.')),
-          Value('-0-0'))
-        amount = 0
-        for position, in_a_pound in ((1, 1), (2, 20), (3, 240)):
-            part = parts
-            # cut after the part, then keep what follows the last dash
-            for count in (position, -1):
-                part = models.Func(part, Value('-'), Value(count),
-                                   function='SUBSTRING_INDEX',
-                                   output_field=models.CharField())
-            amount += models.functions.Cast(
-              part, models.DecimalField(max_digits=12, decimal_places=3)
-              ) / in_a_pound
-        order = [currency, amount, models.F('price'), models.F('sort_code')]
+        # one key for the amount and for "last": with nulls_last the
+        # database would read each amount twice
+        last = -1 if is_descending else 10 ** 9
+        order = [models.functions.Coalesce(
+                   price_amount('price'), Value(last),
+                   output_field=models.DecimalField()),
+                 models.F('price'), models.F('sort_code')]
         if is_descending:
-            order = [key.desc(nulls_last=True) for key in order]
-        else:
-            order = [key.asc(nulls_last=True) for key in order]
+            order = [key.desc() for key in order]
         return (query_set.order_by(*order), True)
 
     def render_isbn(self, value):
