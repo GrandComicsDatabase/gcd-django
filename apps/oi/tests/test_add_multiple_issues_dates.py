@@ -637,7 +637,8 @@ def test_equal_days_typed_by_hand_have_no_note(
                  first_on_sale_date='1990-01-20')
 
     page = _post(adding_client, page, action,
-                 {'dates-1-on_sale_date': '1990-01-20'}, button='preview')
+                 {'dates-1-on_sale_date': '1990-01-20',
+                  'dates-1-key_date': '1990-01-20'}, button='preview')
 
     assert [row['key_date'] for row in _rows(page, action)] == [
       '1990-01-20', '1990-01-20']
