@@ -818,6 +818,25 @@ def test_remove_counts_the_items_only_for_the_item_page(client, site, place,
     assert target == _address(response)
 
 
+def test_remove_on_the_item_page_leads_to_its_place_in_the_series(client,
+                                                                  site):
+    """Only the issues before the removed one count for the page that comes:
+    not the later issues of its series, nor a later series of its name."""
+    first = _issue(site, 'Golf')
+    later = _issue(site, 'Golf')
+    Series.objects.filter(id=later.series_id).update(year_began=1995)
+    issues = [first] + [_issue(site, 'Golf', number, first.series)
+                        for number in (2, 3)] + [later]
+    item = [_add(client, issue, site.want) for issue in issues][0]
+    _per_page(site.owner, 1)
+    collection = _address(_view(client, site.want))
+    response = _get(client, collection + '?page=2')
+    assert _shown_ids(response) == [item.id]
+    assert _remove(client, response, item, site.want,
+                   'http://testserver' + _item_url(
+                     'view_item', item, site.want)) == collection + '?page=2'
+
+
 def _digits(client, site, *names):
     """Adds issues of series whose names start with a digit, which no
     letter leads to, to the want collection, on pages of two items."""
