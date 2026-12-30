@@ -7,7 +7,7 @@
 {% load django_tables2 %}
 
 {% block title %}
-    GCD :: Feature Logo :: {{ feature_logo }}
+    GCD :: {% trans "Feature Logo" %} :: {{ feature_logo }}
 {% endblock %}
 
 {% block header %}
@@ -19,32 +19,40 @@
 {% block content_left %}
 <div>
   <ul>
-    <li><span class="font-bold">Feature:</span>
+    <li><span class="font-bold">{% trans "Feature:" %}</span>
   {% for feature_name in feature_logo.feature_name.all %}
       <a href="{{ feature_name.get_absolute_url }}">{{ feature_name }}</a>
     {% if not forloop.last %}; {% endif %}
   {%  endfor %}
     </li>
-    <li><span class="font-bold">Years:</span>
+    <li><span class="font-bold">{% trans "Years:" %}</span>
   {{ feature_logo.display_years }}
     </li>
-    <li><span class="font-bold">Feature Logo:</span>
+    <li><span class="font-bold">{% trans "Feature Logo:" %}</span>
   {% if feature_logo.logo %}
     <img src="{{ feature_logo.logo.scaled_image_url }}">
   {% endif %}
   {% if feature_logo.generic %}
-    generic
+    {% trans "generic" %}
   {% endif %}
     </li>
   {% if feature_logo.notes %}
-    <li><span class="font-bold">Notes:</span>
+    <li><span class="font-bold">{% trans "Notes:" %}</span>
     {{ feature_logo.notes|urlizetrunc:75|linebreaksbr }}
     </li>
   {% endif %}
   </ul>
   <ul class="object-page-link-list">
-    <li><a href='{% url "feature_logo_issues" feature_logo_id=feature_logo.id %}'>Issue Checklist (via linked story records)</a></li>
-    <li><a href='{% url "feature_logo_sequences" feature_logo_id=feature_logo.id %}'>Sequences List (via linked story records)</a></li>
+  {% with logo_id=feature_logo.id %}
+    {% url "feature_logo_issues" feature_logo_id=logo_id as link %}
+    <li><a href='{{ link }}'>{% blocktrans trimmed %}
+      Issue Checklist (via linked story records)
+    {% endblocktrans %}</a></li>
+    {% url "feature_logo_sequences" feature_logo_id=logo_id as link %}
+    <li><a href='{{ link }}'>{% blocktrans trimmed %}
+      Sequences List (via linked story records)
+    {% endblocktrans %}</a></li>
+  {% endwith %}
   </ul>    
 </div>
 {% endblock %}
@@ -59,7 +67,7 @@
   {% if feature_logo.logo %}
     {% if feature_logo.logo|is_locked %}
   <div class="changed">
-  Logo Changes Pending
+  {% trans "Logo Changes Pending" %}
   </div>
     {% else %}
       {% if user.is_authenticated %}

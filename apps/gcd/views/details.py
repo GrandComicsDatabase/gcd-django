@@ -29,6 +29,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -4148,7 +4149,7 @@ def show_story_arc(request, story_arc, preview=False):
         selected_issue = cover_issues[randint(0, cover_issues.count()-1)]
         image_tag = get_image_tag(cover=selected_issue.cover_set.first(),
                                   zoom_level=ZOOM_MEDIUM,
-                                  alt_text='Random Cover from Story Arc')
+                                  alt_text=_('Random Cover from Story Arc'))
     else:
         image_tag = ''
         selected_issue = None
@@ -4239,7 +4240,7 @@ def show_feature(request, feature, preview=False):
         selected_issue = issues[randint(0, issues.count()-1)]
         image_tag = get_image_tag(cover=selected_issue.cover_set.first(),
                                   zoom_level=ZOOM_MEDIUM,
-                                  alt_text='Random Cover from Feature')
+                                  alt_text=_('Random Cover from Feature'))
     else:
         image_tag = ''
         selected_issue = None

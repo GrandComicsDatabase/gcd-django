@@ -6,6 +6,7 @@ from django.contrib.contenttypes.fields import GenericRelation
 import django.urls as urlresolvers
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext, gettext_lazy as _
 
 from taggit.managers import TaggableManager
 
@@ -225,8 +226,9 @@ class FeatureLogo(GcdData):
             years = '%d%s - ' % (self.year_began,
                                  '?' if self.year_began_uncertain else '')
         if not self.year_ended:
-            years = '%s %s' % (years,
-                               '?' if self.year_ended_uncertain else 'present')
+            years = '%s %s' % (
+              years,
+              '?' if self.year_ended_uncertain else gettext('present'))
         else:
             years = '%s%d%s' % (years, self.year_ended,
                                 '?' if self.year_ended_uncertain else '')
@@ -280,8 +282,8 @@ class FeatureRelation(GcdLink):
 
 class FeatureTable(tables.Table):
     name = tables.Column(accessor='name',
-                         verbose_name='Feature')
-    year_first_published = tables.Column(verbose_name='First Published')
+                         verbose_name=_('Feature'))
+    year_first_published = tables.Column(verbose_name=_('First Published'))
 
     def order_name(self, query_set, is_descending):
         from django.db.models import F
@@ -322,7 +324,7 @@ class DailyChangesFeatureTable(FeatureTable, DailyChangesTable):
 
 
 class FeatureSearchTable(FeatureTable):
-    issue_count = tables.Column(verbose_name='Issues',
+    issue_count = tables.Column(verbose_name=_('Issues'),
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
                                               TW_COLUMN_ALIGN_RIGHT}})
@@ -375,11 +377,11 @@ class FeatureSearchTable(FeatureTable):
 
 
 class FeatureLogoTable(tables.Table):
-    logo = tables.Column(orderable=False)
-    name = tables.Column(accessor='name')
-    year_began = tables.Column()
-    year_ended = tables.Column()
-    issue_count = tables.Column(verbose_name='Issues',
+    logo = tables.Column(orderable=False, verbose_name=_('Logo'))
+    name = tables.Column(accessor='name', verbose_name=_('Name'))
+    year_began = tables.Column(verbose_name=_('Year began'))
+    year_ended = tables.Column(verbose_name=_('Year ended'))
+    issue_count = tables.Column(verbose_name=_('Issues'),
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
                                               TW_COLUMN_ALIGN_RIGHT}})
@@ -424,7 +426,7 @@ class FeatureLogoTable(tables.Table):
 
 
 class CharacterFeatureTable(FeatureSearchTable):
-    first_appearance = tables.Column(verbose_name='First Appearance')
+    first_appearance = tables.Column(verbose_name=_('First Appearance'))
 
     class Meta:
         models = Feature
@@ -483,8 +485,9 @@ class GroupFeatureTable(CharacterFeatureTable):
 
 
 class CreatorFeatureTable(FeatureSearchTable):
-    first_credit = tables.Column(verbose_name='First Credit')
-    role = tables.Column(accessor='script', orderable=False)
+    first_credit = tables.Column(verbose_name=_('First Credit'))
+    role = tables.Column(accessor='script', orderable=False,
+                         verbose_name=_('Role'))
 
     class Meta:
         models = Feature
