@@ -34,13 +34,14 @@ ROW = ("rowKeyDate(row.text, row.on_sale, row.rule_text, row.rule_key,"
 BESIDE = ("keyDate(parsePubDate(row.text, months),"
           "  {year: '', month: '', day: ''}).indicator || ''))")
 # Runs the page itself on boxes made here: reads from stdin the boxes, as
-# [id or name, value, attributes], and what the editor types, as [id or
+# [id or name, value, attributes, value at the load if another one], and
+# what the editor types, as [id or
 # name, value]; prints the boxes after the load and after each of these.
 RUN_PAGE = '''
 const fs = require('fs');
 const page = JSON.parse(fs.readFileSync(0, 'utf8'));
-const boxes = page.boxes.map(([name, value, attributes]) => (
-  {name, value, defaultValue: value, attributes: attributes || {},
+const boxes = page.boxes.map(([name, value, attributes, loaded]) => (
+  {name, value, defaultValue: loaded || value, attributes: attributes || {},
    listeners: []}));
 const added = [];  // the texts that the script puts beside the boxes
 function find(what) {
@@ -226,6 +227,12 @@ def _key_date(language, text, on_sale='', rule=('', '1980-04-00'), typed='',
   ('ko', '1990년 11월', '1990-11-00'),
   ('ja', '1990年1月5日', '1990-01-05'),
   ('ja', '昭和55年4月', '1980-04-00'),
+  ('ja', '平成2年5月', '1990-05-00'),
+  ('ja', '大正9年5月', '1920-05-00'),
+  ('ja', '明治40年5月', '1907-05-00'),
+  ('ja', '1990年10月', '1990-10-00'),
+  ('ja', '1990年11月', '1990-11-00'),
+  ('ja', '1990年12月5日', '1990-12-05'),
   ('zxx', 'March 1990', '1990-03-00'),
   # seasons that have one month, and Christmas
   ('en', 'Summer 1990', '1990-07-00'),
@@ -246,6 +253,8 @@ def _key_date(language, text, on_sale='', rule=('', '1980-04-00'), typed='',
   ('no', 'uke 26 22. juni 2009', '2009-06-22'),
   ('no', 'uke 31 august 2011', '2011-08-00'),
   ('no', 'uke 32/2023', '2023-00-00'),
+  ('no', 'uke 5 1970', '1970-00-00'),
+  ('no', 'uke 5/6 1970', '1970-00-00'),
   ('no', 'uke 50/51 desember 2011', '2011-12-00'),
   # genitives in the Croatian and Serbian series
   ('hr', '25. studenog 2025', '2025-11-25'),
@@ -368,6 +377,13 @@ def test_key_date_of_a_typed_text(language, text, key_date):
   ('Winter 1990', '1990-08-20', ''),
   ('Winter 1990', '1990-09-20', '1990-12-00'),
   ('[Vinter] 1990', '1990-12-07', '1990-12-07'),
+  ('Vinteren 1990', '1990-12-07', '1990-12-07'),
+  ('Vintern 1990', '1990-12-07', '1990-12-07'),
+  ('Hiver 1990', '1990-12-07', '1990-12-07'),
+  ('Invierno 1990', '1990-12-07', '1990-12-07'),
+  ('Inverno 1990', '1990-12-07', '1990-12-07'),
+  ('Talvi 1990', '1990-12-07', '1990-12-07'),
+  ('Зима 1990', '1990-12-07', '1990-12-07'),
   ('Winter 1990', '1990', ''),
   ('Winter 1990', '1989-12-07', ''),
   ('1989 [Winter 1990]', '1990-12-07', '1990-12-07'),
@@ -385,6 +401,7 @@ def test_key_date_of_a_typed_text(language, text, key_date):
   ('January 1990', 'abc', '1990-01-00'),
   ('', '1990', '1990-00-00'),
   ('', '1990-02-99', ''),
+  ('', '1990-01-35', ''),
   ('', '1990-2-5', '1990-02-05'),
   ('', '1990-01-31', '1990-01-31')])
 def test_key_date_with_an_on_sale_date(text, on_sale, key_date):
@@ -449,11 +466,14 @@ def _run_page(boxes, typed):
 
 
 def _one_issue(typed, key='', text='', on_sale='', saved='',
-               three=('', '', '')):
-    """Return the key date of the form of one issue after each typing."""
+               three=('', '', ''), saved_text=None):
+    """Return the key date of the form of one issue after each typing.
+
+    The text is the saved one, except on a page with errors."""
     boxes = [['key_date', key, {'data-saved': saved}],
              ['publication_date', text,
-              {'data-month-names': month_names_read('en')}],
+              {'data-month-names': month_names_read('en'),
+               'data-saved': text if saved_text is None else saved_text}],
              ['on_sale_date', on_sale], ['year_on_sale', three[0]],
              ['month_on_sale', three[1]], ['day_on_sale', three[2]]]
     return [state['key_date'] for state in _run_page(boxes, typed)]
@@ -473,10 +493,24 @@ def _one_issue(typed, key='', text='', on_sale='', saved='',
     'three': ('1990', '5', '20')},
    [('day_on_sale', ''), ('publication_date', 'June 1990')],
    ['1990-05-20', '1990-05-00', '1990-06-00']),
-  # without a sure date, back to the one that is saved
+  # without a sure date, back to the one that is saved only with its text
   ({'text': 'May 1990', 'key': '1990-05-00', 'saved': '1990-05-00'},
-   [('publication_date', 'June 1990'), ('publication_date', 'Juni? of')],
-   ['1990-05-00', '1990-06-00', '1990-05-00']),
+   [('publication_date', 'June 1990'), ('publication_date', 'Juni? of'),
+    ('publication_date', 'Winter 1995'), ('publication_date', 'May 1990')],
+   ['1990-05-00', '1990-06-00', '', '', '1990-05-00']),
+  ({'text': 'Winter 1990', 'key': '1990-12-00', 'saved': '1990-12-00'},
+   [('publication_date', 'Winter 1995'), ('publication_date', 'Winter 1990'),
+    ('on_sale_date', '1990-02-05'), ('on_sale_date', '')],
+   ['1990-12-00', '', '1990-12-00', '1990-01-00',
+    '1990-12-00']),
+  ({'text': 'Winter 1995', 'saved': '1990-02-00',
+    'saved_text': 'February 1990'},
+   [('on_sale_date', '1995-05-02'), ('publication_date', 'February 1990')],
+   ['', '', '1990-02-00']),
+  ({'text': 'May 1990', 'key': '1990-05-00', 'saved': '1990-05-00'},
+   [('publication_date', 'June 95'), ('publication_date', 'Jnue 1995'),
+    ('publication_date', '2e trimestre 1995')],
+   ['1990-05-00', '', '', '']),
   # a key date typed by hand stays, until its box is emptied
   ({}, [('key_date', '1960-13-00'), ('publication_date', 'May 1990'),
         ('key_date', ''), ('publication_date', 'June 1990')],
@@ -541,6 +575,13 @@ MAY = 'May 1990|1990-05-00||'
   (('June 1990', '1990-05-00', '', MAY + 'key_date'),
    [('publication_date', 'July 1990')],
    [('1990-05-00', 'key_date'), ('1990-05-00', 'key_date')]),
+  # the words that the rule wrote keep the date of the rule
+  (('Winter 1990', '1990-00-00', '', 'Winter 1990|1990-00-00||'),
+   [('on_sale_date', '1990-02')],
+   [('1990-00-00', 'filled'), ('1990-01-00', 'filled')]),
+  (('A | May 1990', '1990-05-00', '', 'A | May 1990|1990-05-00||'),
+   [('on_sale_date', '1990-05-07')],
+   [('1990-05-00', 'filled'), ('1990-05-07', 'filled')]),
   # the other marks of the row stay
   (('May 1990', '1990-05-00', '', MAY + 'on_sale filled'),
    [('key_date', '1990-05-02')],
@@ -559,4 +600,20 @@ def test_boxes_of_a_row_in_the_list(row, typed, key_dates):
              state['dates-0-by_rule'].split('|')[-1])
             for state in states] == key_dates
     assert {state['dates-0-by_rule'].rpartition('|')[0]
-            for state in states} == {MAY[:-1]}
+            for state in states} == {row[3].rpartition('|')[0]}
+
+
+@pytest.mark.parametrize('key, key_dates', [
+  ('1990-06-00', ['1990-06-00', '1990-07-00']),
+  ('1990-13-00', ['1990-13-00', '1990-13-00'])])
+def test_row_of_the_list_after_a_step_back(key, key_dates):
+    """The browser gives the boxes as they were left, not by_rule: only a
+    key date that the script does not write was typed by hand."""
+    states = _run_page(
+      [['dates-0-publication_date', 'June 1990'],
+       ['dates-0-key_date', key, {}, '1990-05-00'],
+       ['dates-0-on_sale_date', ''], ['dates-0-by_rule', MAY],
+       ['date_month_names', '', {'data-month-names': month_names_read('en')}]],
+      [('dates-0-publication_date', 'July 1990')])
+
+    assert [state['dates-0-key_date'] for state in states] == key_dates

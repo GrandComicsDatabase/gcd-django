@@ -451,6 +451,7 @@ $(function() {
     // page with errors, if the box has another date than the script writes.
     // The month 13 is always the editor's.
     var keyDateBefore = keyDateField.attr('data-saved') || '';
+    var pubDateField = $('#id_publication_date');
     var keyDateEdited = /-13-/.test(keyDateField.val()) ||
         ['', keyDateBefore, keyDateOfBoxes().string]
             .indexOf(keyDateField.val()) < 0;
@@ -460,9 +461,13 @@ $(function() {
       '#id_month_on_sale, #id_day_on_sale').bind('input', function () {
         if (!keyDateEdited) {
             var keyDateInfo = keyDateOfBoxes();
-            // without a sure key date, the one that is saved
+            // without a sure key date, the one that is saved with this
+            // publication date; another text needs another key date
+            var savedText = (pubDateField.val() || '') ==
+                (pubDateField.attr('data-saved') || '');
             keyDateIndicator.text(keyDateInfo.indicator || '').show();
-            keyDateField.val(keyDateInfo.string || keyDateBefore);
+            keyDateField.val(keyDateInfo.string ||
+                (savedText ? keyDateBefore : ''));
         }
     });
 

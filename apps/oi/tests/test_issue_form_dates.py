@@ -180,6 +180,74 @@ def test_on_sale_boxes_that_can_be_a_date_show_no_error(form_with_dates,
     assert form.is_valid(), form.errors
 
 
+@pytest.fixture
+def edit_wrong_dates(any_added_issue, any_editing_changeset, any_indexer):
+    """Return a function that changes boxes of an issue whose saved dates
+    are 1997-02-29, a day that does not exist, and posts its form."""
+    revision = IssueRevision.clone(data_object=any_added_issue,
+                                   changeset=any_editing_changeset)
+    revision.publication_date = '29 febbraio 1997'
+    revision.key_date = '1997-02-29'
+    (revision.year_on_sale, revision.month_on_sale,
+     revision.day_on_sale) = 1997, 2, 29
+    revision.save()
+    form_class = get_issue_revision_form(
+      publisher=any_added_issue.series.publisher, revision=revision,
+      user=any_indexer)
+
+    def post(**changed):
+        """Post the page as rendered, with these boxes changed."""
+        data = _post_data(form_class(instance=revision))
+        data.update(changed)
+        return form_class(data, instance=revision)
+
+    return post
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('changed, dates', [
+    ({}, ('1997-02-29', 1997, 2, 29)),
+    ({'key_date': '1997-02-28'}, ('1997-02-28', 1997, 2, 29)),
+    ({'day_on_sale': '28'}, ('1997-02-29', 1997, 2, 28)),
+    ({'day_on_sale': ''}, ('1997-02-29', 1997, 2, None)),
+    ({'month_on_sale': '3'}, ('1997-02-29', 1997, 3, 29)),
+    ({'year_on_sale': '1996'}, ('1997-02-29', 1996, 2, 29))])
+def test_saved_day_that_does_not_exist_does_not_stop_an_edit(
+        edit_wrong_dates, changed, dates):
+    """Another edit, or the correction of one date, is saved."""
+    form = edit_wrong_dates(page_count='48', **changed)
+
+    assert form.is_valid(), form.errors
+    saved = form.save(commit=False)
+    assert saved.page_count == 48
+    assert (saved.key_date, saved.year_on_sale, saved.month_on_sale,
+            saved.day_on_sale) == dates
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('changed, field, error', [
+    ({'key_date': '1997-02-30'}, 'key_date', KEY_DATE_WRONG % '1997-02-30'),
+    ({'day_on_sale': '30'}, 'day_on_sale', ON_SALE_WRONG % '1997-02-30'),
+    ({'month_on_sale': '4', 'day_on_sale': '31'}, 'day_on_sale',
+     ON_SALE_WRONG % '1997-04-31'),
+    ({'year_on_sale': '1998'}, 'day_on_sale', ON_SALE_WRONG % '1998-02-29')])
+def test_another_day_that_does_not_exist_is_refused(edit_wrong_dates, changed,
+                                                    field, error):
+    """A wrong date typed now is refused; the saved one has no error."""
+    form = edit_wrong_dates(page_count='48', **changed)
+
+    assert form.errors == {field: [error],
+                           '__all__': [GENERIC_ERROR_MESSAGE]}
+
+
+@pytest.mark.django_db
+def test_saved_wrong_days_have_no_error_beside_another_one(edit_wrong_dates):
+    """A page that comes back for another error does not ask for them."""
+    form = edit_wrong_dates(page_count='abc')
+
+    assert set(form.errors) == {'page_count', '__all__'}
+
+
 @pytest.mark.django_db
 def test_issue_without_any_date_is_accepted(form_with_dates):
     """The key date may be empty when there is no other date."""
@@ -198,6 +266,9 @@ def test_page_with_errors_has_the_saved_key_date(form_with_dates,
 
     assert not form.is_valid()
     box = str(form['key_date'])
+    assert any_added_issue.publication_date
+    assert 'data-saved="%s"' % any_added_issue.publication_date in str(
+      form['publication_date'])
     assert any_added_issue.key_date not in ('', '1991-02-00')
     assert 'data-saved="%s"' % any_added_issue.key_date in box
     assert 'value="1991-02-00"' in box
@@ -211,3 +282,4 @@ def test_new_issue_has_no_saved_key_date(any_added_issue, any_indexer):
       publisher=series.publisher, series=series, user=any_indexer)()
 
     assert 'data-saved=""' in str(form['key_date'])
+    assert 'data-saved=""' in str(form['publication_date'])

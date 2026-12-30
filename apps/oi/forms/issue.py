@@ -57,11 +57,12 @@ ON_SALE_WRONG = (
   f'year from {FIRST_ON_SALE_YEAR} to {gcddates.LAST_YEAR}.')
 
 
-def _clean_key_date(cd):
+def _clean_key_date(cd, typed_now=True):
     """
     Return the key date with dashes, also when it was typed with dots.
 
-    One in another form, or of a day that does not exist, is refused.
+    One in another form, or of a day that does not exist, is refused. A
+    saved day that does not exist stays, if nobody typed it now.
     """
     typed = cd['key_date']
     if not typed:
@@ -69,9 +70,10 @@ def _clean_key_date(cd):
     key_date = typed.replace('.', '-')
     try:
         IssueRevision._meta.get_field('key_date').run_validators(typed)
-        year, month, day = map(int, key_date.split('-'))
-        # The months 00 and 13 stand for one that is not known.
-        date(year, month if 1 <= month <= 12 else 1, day or 1)
+        if typed_now:
+            year, month, day = map(int, key_date.split('-'))
+            # The months 00 and 13 stand for one that is not known.
+            date(year, month if 1 <= month <= 12 else 1, day or 1)
     except (forms.ValidationError, ValueError):
         raise forms.ValidationError(KEY_DATE_WRONG, params={'value': typed})
     return key_date
@@ -198,9 +200,11 @@ def get_issue_revision_form(publisher, series=None, revision=None,
             self.fields['publication_date'].widget.attrs[
               'data-month-names'] = gcddates.month_names_read(
                 series.language.code)
-            # The key date that the page goes back to, also after errors.
-            self.fields['key_date'].widget.attrs['data-saved'] = \
-                self.initial.get('key_date') or ''
+            # The saved dates, also after errors: the page goes back to
+            # this key date when it has this publication date.
+            for name in ('publication_date', 'key_date'):
+                self.fields[name].widget.attrs['data-saved'] = \
+                    self.initial.get(name) or ''
             self.fields['indicia_publisher'].queryset = \
                 series.publisher.active_indicia_publishers_no_pending()
             position = self.helper['editing'].slice[0].positions[0]
@@ -373,18 +377,20 @@ def get_issue_revision_form(publisher, series=None, revision=None,
             return day_on_sale
 
         def clean_key_date(self):
-            return _clean_key_date(self.cleaned_data)
+            return _clean_key_date(self.cleaned_data,
+                                   'key_date' in self.changed_data)
 
         def clean_keywords(self):
             return _clean_keywords(self.cleaned_data)
 
         def _check_dates(self):
-            """Refuse dates without a key date and a day that is none."""
+            """Refuse dates without a key date and a new day that is none."""
             cd = self.cleaned_data
-            year, month, day = (cd.get(name) for name in (
-              'year_on_sale', 'month_on_sale', 'day_on_sale'))
-            # A year of three digits is a decade.
-            if month and day and (year or 0) > 999 and \
+            boxes = ('year_on_sale', 'month_on_sale', 'day_on_sale')
+            year, month, day = (cd.get(name) for name in boxes)
+            # A year of three digits is a decade. A saved day stays.
+            if not set(boxes).isdisjoint(self.changed_data) and \
+               month and day and (year or 0) > 999 and \
                day > monthrange(year, month)[1]:
                 self.add_error('day_on_sale', forms.ValidationError(
                   ON_SALE_WRONG,
