@@ -205,6 +205,23 @@ class PurchaseLocation(models.Model):
         return str(self.name)
 
 
+def variant_label(issue):
+    """
+    Return what tells the issue apart from the others of the list: its
+    number and variant name, as its own page writes them after the
+    series; the series name for an issue that shows neither. A variant
+    kept in another series than its base issue also starts with its
+    series, so variants with the same number and variant name in two
+    series stay apart.
+    """
+    descriptor = issue.issue_page_descriptor
+    if not descriptor:
+        return issue.series.name
+    if issue.variant_of_id and issue.variant_of.series_id != issue.series_id:
+        return '%s %s' % (issue.series.name, descriptor)
+    return descriptor
+
+
 class CollectionItem(models.Model):
     """Class for keeping record of particular item in user's collection."""
 
@@ -285,13 +302,13 @@ class CollectionItem(models.Model):
 
     def added_variants(self):
         """The variants that the "Variants Added Since" filter of the
-        collection page found for the issue of the item, without the issue
-        itself; none on a page without that filter, and never a query."""
+        collection page found for the issue of the item, each with its
+        label; none on a page without that filter, and never a query."""
         if not hasattr(self.issue, 'added_variants'):
             return []
         base_issue = self.issue.variant_of or self.issue
-        return [variant for variant in base_issue.added_variants
-                if variant.id != self.issue_id]
+        return [(variant, variant_label(variant))
+                for variant in base_issue.added_variants]
 
 
 class ReadingOrder(models.Model):
@@ -394,7 +411,7 @@ class CollectionItemFilter(django_filters.FilterSet):
       queryset=Series.objects.all())
 
     def __init__(self, *args, **kwargs):
-        collection = kwargs.pop('collection')
+        collection = self.collection = kwargs.pop('collection')
         if 'publishers' in kwargs:
             publishers = kwargs.pop('publishers')
         else:
@@ -450,21 +467,22 @@ class CollectionItemFilter(django_filters.FilterSet):
             qs = PurchaseLocation.objects.filter(id__in=purchase_locations)
             self.filters['purchase_location'].queryset = qs
 
-    @staticmethod
-    def variants_added_since(day):
-        """The live variants added to the GCD on or after the day."""
-        return Issue.objects.filter(deleted=False, created__date__gte=day)
+    def variants_added_since(self, day):
+        """The live variants added to the GCD on or after the day, without
+        those that the collection holds."""
+        return Issue.objects.filter(
+          deleted=False, created__date__gte=day).exclude(
+          id__in=self.collection.items.values('issue_id'))
 
     def filter_variants_since(self, queryset, name, value):
-        """The items whose issue has another variant added to the GCD on or
-        after the day; the variants of an issue are those of its base issue.
+        """The items whose issue has a variant that variants_added_since
+        gives; the variants of an issue are those of its base issue.
         load_added_variants reads the variants for the cards."""
         variants = self.variants_added_since(value)
         base_id = Coalesce(OuterRef('issue__variant_of_id'),
                            OuterRef('issue_id'))
         return queryset.filter(
-          Exists(variants.filter(variant_of_id=base_id)
-                 .exclude(id=OuterRef('issue_id'))))
+          Exists(variants.filter(variant_of_id=base_id)))
 
     def load_added_variants(self, items):
         """Loads the variants that the date of the filter finds for these

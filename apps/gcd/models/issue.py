@@ -1023,8 +1023,8 @@ class CollectionItemCoverTable(IssueCoverTable):
             return name
         links = format_html_join(
           '', '<br><a href="{}">{}</a>',
-          ((variant.get_absolute_url(), variant.issue_page_descriptor)
-           for variant in variants))
+          ((variant.get_absolute_url(), label)
+           for variant, label in variants))
         return format_html('<div>{}<br>{}{}</div>', name,
                            _('New variants:'), links)
 
