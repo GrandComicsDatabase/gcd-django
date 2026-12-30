@@ -18,6 +18,7 @@ from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _, gettext_noop
 from urllib.parse import quote, unquote_plus
 
 from djqscsv import render_to_csv_response
@@ -115,7 +116,8 @@ def generic_by_name(request, name, q_obj, sort,
     plural_suffix = 's'
     query_val = {'method': 'icontains', 'logic': True}
     if name:
-        heading = "matching your query for '%s'" % (name,)
+        heading = _("matching your query for '%(query)s'") % {
+            'query': name}
     else:
         heading = ""
     display_name = class_.__name__
@@ -400,7 +402,8 @@ def generic_by_name(request, name, q_obj, sort,
         base_name = display_name.lower()
         item_name = display_name.lower()
 
-        heading = '%s Search Results' % display_name
+        # the name of the model class, as the page showed it before
+        heading = _('%(name)s Search Results') % {'name': display_name}
         # query_string for the link to the advanced search
         query_val['target'] = base_name
         query_val[base_name] = name
@@ -410,7 +413,8 @@ def generic_by_name(request, name, q_obj, sort,
         if things is None:
             things = Issue.objects.exclude(deleted=True).filter(q_obj) \
                           .select_related('series__publisher')
-        heading = "matching your query for '%s' in %s" % (name, credit)
+        heading = _("matching your query for '%(query)s' in %(field)s") % {
+            'query': name, 'field': credit}
         # query_string for the link to the advanced search
         query_val['target'] = 'issue'
         if credit == 'isbn':
@@ -451,7 +455,8 @@ def generic_by_name(request, name, q_obj, sort,
         template = 'gcd/search/tw_list_sortable.html'
         item_name = 'stor'
         plural_suffix = 'y,ies'
-        heading = "matching your query for '%s' in %s" % (name, credit)
+        heading = _("matching your query for '%(query)s' in %(field)s") % {
+            'query': name, 'field': credit}
         query_val['target'] = 'sequence'
         # build the query_string for the link to the advanced search
         if credit in ['script', 'pencils', 'inks', 'colors', 'letters',
@@ -461,15 +466,21 @@ def generic_by_name(request, name, q_obj, sort,
             query_val['story_editing'] = name
             query_val['issue_editing'] = name
             query_val['logic'] = True
-            heading = "matching your query for '%s' in editing" % (name)
+            heading = _(
+              "matching your query for '%(query)s' in editing"
+            ) % {'query': name}
         elif credit.startswith('any'):
-            heading = "matching your query for '%s' in any credit" % (name)
+            heading = _(
+              "matching your query for '%(query)s' in any credit"
+            ) % {'query': name}
             query_val['logic'] = True
             for credit_type in ['script', 'pencils', 'inks', 'colors',
                                 'letters', 'story_editing', 'issue_editing']:
                 query_val[credit_type] = name
         elif credit.startswith('characters'):
-            heading = "matching your query for '%s' in characters" % (name)
+            heading = _(
+              "matching your query for '%(query)s' in characters"
+            ) % {'query': name}
 
         if sqs is None:
             if credit in ['script', 'pencils', 'inks', 'colors', 'letters']:
@@ -822,7 +833,7 @@ def story_by_character(request, character, sort=ORDER_ALPHA):
     if len(character) < 4:
         return render_error(
           request,
-          'A search for characters must use more than 3 letters.',
+          _('A search for characters must use more than 3 letters.'),
           redirect=False)
 
     if settings.USE_ELASTICSEARCH:
@@ -1596,6 +1607,15 @@ def _build_advanced_search(request, *, form_renderer=None,
     return items, data['target'], known_count
 
 
+# The targets that used_search() makes from the name of a target. The
+# summary of a search shows them in the language of the page, so they
+# are named here for the message files; Brand_groups and Brand_emblems
+# keep the underscore that the summary shows in English.
+SEARCH_TARGETS = (gettext_noop('Publishers'), gettext_noop('Series'),
+                  gettext_noop('Issues'), gettext_noop('Brand_groups'),
+                  gettext_noop('Brand_emblems'))
+
+
 def used_search(search_values):
     try:
         del search_values['order1']
@@ -1604,13 +1624,13 @@ def used_search(search_values):
     except KeyError:
         pass
     if search_values['target'] == 'sequence':
-        target = 'Stories'
+        target = gettext_noop('Stories')
     elif search_values['target'] == 'indicia_publisher':
-        target = 'Indicia Publishers'
+        target = gettext_noop('Indicia Publishers')
     elif search_values['target'] == 'brand':
-        target = "Publisher's Brands"
+        target = gettext_noop("Publisher's Brands")
     elif search_values['target'] == 'issue_cover':
-        target = "Covers"
+        target = gettext_noop("Covers")
     else:
         target = search_values['target'].capitalize()
         if target[-1] != 's':
@@ -1619,23 +1639,23 @@ def used_search(search_values):
     del search_values['target']
 
     if search_values['method'] == 'iexact':
-        method = 'Matches Exactly'
+        method = gettext_noop('Matches Exactly')
     elif search_values['method'] == 'exact':
-        method = 'Matches Exactly (case sensitive)'
+        method = gettext_noop('Matches Exactly (case sensitive)')
     elif search_values['method'] == 'istartswith':
-        method = 'Starts With'
+        method = gettext_noop('Starts With')
     elif search_values['method'] == 'startswith':
-        method = 'Starts With (case sensitive)'
+        method = gettext_noop('Starts With (case sensitive)')
     elif search_values['method'] == 'contains':
-        method = 'Contains (case sensitive)'
+        method = gettext_noop('Contains (case sensitive)')
     else:
-        method = 'Contains'
+        method = gettext_noop('Contains')
     del search_values['method']
 
     if 'logic' in search_values and search_values['logic'] == 'True':
-        logic = 'OR credits, AND other fields'
+        logic = gettext_noop('OR credits, AND other fields')
     else:
-        logic = 'AND all fields'
+        logic = gettext_noop('AND all fields')
     if 'logic' in search_values:
         del search_values['logic']
 
@@ -1824,7 +1844,8 @@ def process_advanced(request, export_csv=False, *, preview=False):
         return render_to_csv_response(items.values(*fields),
                                       append_datestamp=True)
 
-    heading = mark_safe('matching your <a href="#search_terms">query</a>')
+    heading = mark_safe(
+      _('matching your <a href="#search_terms">query</a>'))
 
     context = {'object': target,
                'target': display_target,

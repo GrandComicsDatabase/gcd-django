@@ -2,16 +2,17 @@
 
 {% load display %}
 {% load credits %}
+{% load i18n %}
 
 {% block list_contents %}
 <table class="listing">
   <tr>
-    <th>Creator</th>
-    <th>Publication Title</th>
-    <th>Work Type</th>
-    <th>Employer Name</th>
-    <th>Work Title</th>
-    <th>Work Role</th>
+    <th>{% trans "Creator" %}</th>
+    <th>{% trans "Publication Title" %}</th>
+    <th>{% trans "Work Type" %}</th>
+    <th>{% trans "Employer Name" %}</th>
+    <th>{% trans "Work Title" %}</th>
+    <th>{% trans "Work Role" %}</th>
   </tr>
 
   {% for creator_noncomicwork in items %}

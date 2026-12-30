@@ -2,15 +2,16 @@
 
 {% load display %}
 {% load credits %}
+{% load i18n %}
 
 {% block list_contents %}
 <table class="listing">
   <tr>
-    <th>Creator</th>
-    <th>Organization Name</th>
-    <th>Membership Type</th>
-    <th>Membership Begin Year</th>
-    <th>Membership End Year</th>
+    <th>{% trans "Creator" %}</th>
+    <th>{% trans "Organization Name" %}</th>
+    <th>{% trans "Membership Type" %}</th>
+    <th>{% trans "Membership Begin Year" %}</th>
+    <th>{% trans "Membership End Year" %}</th>
   </tr>
 
   {% for creator_membership in items %}

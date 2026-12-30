@@ -1,6 +1,13 @@
+{% load i18n %}
 <div class='search_terms'>
   <a name="search_terms"></a>
-  <span class="font-bold">Advanced search for {{ target }} with search method '{{ method }}', behavior '{{ logic }}' and the search terms:</span>
+  {% trans target as shown_target %}
+  {% trans method as shown_method %}
+  {% trans logic as shown_logic %}
+  <span class="font-bold">{% blocktrans trimmed %}
+    Advanced search for {{ shown_target }} with search method
+    '{{ shown_method }}', behavior '{{ shown_logic }}' and the search terms:
+  {% endblocktrans %}</span>
   <div class="columns-2">
   {% for search, b in used_search_terms %}
     <div><span class="font-bold">{{ search }}:</span> {{ b }} </div>

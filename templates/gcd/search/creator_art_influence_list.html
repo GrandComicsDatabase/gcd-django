@@ -2,12 +2,13 @@
 
 {% load display %}
 {% load credits %}
+{% load i18n %}
 
 {% block list_contents %}
 <table class="listing">
   <tr>
-    <th>Creator</th>
-    <th>Influence Name</th>
+    <th>{% trans "Creator" %}</th>
+    <th>{% trans "Influence Name" %}</th>
   </tr>
 
   {% for creator_art_influence in items %}

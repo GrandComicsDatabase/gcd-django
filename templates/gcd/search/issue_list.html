@@ -1,5 +1,7 @@
 {% extends "gcd/search/base_list.html" %}
 
+{% load i18n %}
+
 {% block list_contents %}
   {% if request.user.is_authenticated and items and not no_bulk_edit and not MYCOMICS %}
     <div id="bulk_change_info">
@@ -13,7 +15,10 @@
 
   {%  if not_found %}
     <div>
-      <h4>For the following lines no corresponding issue was found, you might can do a search-and-replace on the series or publisher names:</h4>
+      <h4>{% blocktrans trimmed %}
+        For the following lines no corresponding issue was found, you might
+        can do a search-and-replace on the series or publisher names:
+      {% endblocktrans %}</h4>
       {{ not_found|linebreaksbr }}
     </div>
   {%  endif %}
