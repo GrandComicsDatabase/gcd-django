@@ -6,15 +6,19 @@ that each window of the site is such a dialog.
 """
 from html.parser import HTMLParser
 from runpy import run_path
+from types import SimpleNamespace
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
 from django.core.management import call_command
 from django.template.loader import render_to_string
-from django.test import override_settings
+from django.test import RequestFactory, override_settings
 from django.urls import include, path
 
-from apps.gcd.models import CreatorNameDetail, CreditType, Issue, StoryCredit
+from apps.gcd.models import (
+    CreatorNameDetail, CreditType, StoryCredit, StoryType)
 from apps.gcd.models.issue import IssueCredit
+from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
 from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import Collection, CollectionItem
 
@@ -28,10 +32,9 @@ VOID = {'area', 'br', 'col', 'hr', 'img', 'input', 'link', 'meta'}
 # What a window does when htmx has put it in the page. The answer for a
 # reader also shows when a browser opens its address without htmx: its
 # dialog is open, and showModal() refuses an open dialog, so it closes
-# first. Chromium gives the focus first to a content that scrolls, so there
-# the first field that a person sees is asked for by name.
+# first. Chromium gives the focus first to a content that scrolls, so a
+# window with a form asks by name for the first field that a person sees.
 READER = 'this.open = false; this.showModal()'
-BUTTONS = 'this.showModal()'
 FIELDS = ("this.showModal(); htmx.find(this, 'select, textarea, "
           "input:not([type=hidden])') ?.focus()")
 
@@ -45,7 +48,7 @@ WINDOWS = {
     'preview of an issue': ('/issue/{issue}/modal/', READER),
     'preview of a sequence': ('/story/{story}/modal/', READER),
     'edit an item': ('/item/{item}/collection/1/edit/', FIELDS),
-    'delete an item': ('/item/{item}/collection/1/delete/', BUTTONS),
+    'delete an item': ('/item/{item}/collection/1/delete/', FIELDS),
     'move an item': ('/item/{item}/collection/1/move/', FIELDS),
     'move the selected items': (
         '/collection/1/move_or_delete_items/?action=move&items={item}',
@@ -94,15 +97,23 @@ class _Tree(HTMLParser):
 
 @pytest.fixture
 def ids(client, db, settings):
-    """The records behind each window, seen by the owner of collection 1."""
+    """The records behind each window, seen by the owner of collection 1.
+    The types have the numbers by which the pages find them."""
     settings.ROOT_URLCONF = __name__
+    script, editing = [CreditType.objects.get_or_create(
+        pk=CREDIT_TYPES[name], defaults={
+            'name': name, 'sort_code': CREDIT_TYPES[name]})[0]
+        for name in ('script', 'editing')]
     call_command('seed_development_data', verbosity=0)
     credit = StoryCredit.objects.first()
     credit.is_sourced, credit.sourced_by = True, 'Some source'
+    credit.credit_type = script
     credit.save()
-    issue = credit.story.issue
-    editing = CreditType.objects.get_or_create(
-        name='editing', defaults={'sort_code': 6})[0]
+    story, issue = credit.story, credit.story.issue
+    story.type = StoryType.objects.get_or_create(
+        pk=STORY_TYPES['comic story'],
+        defaults={'name': 'comic story', 'sort_code': 19})[0]
+    story.save()
     issue_credit = IssueCredit.objects.create(
         issue=issue, creator=CreatorNameDetail.objects.first(),
         credit_type=editing, is_sourced=True, sourced_by='Some source')
@@ -110,7 +121,8 @@ def ids(client, db, settings):
     item.collections.add(1)
     client.force_login(Collection.objects.get(pk=1).collector.user)
     return {'credit': credit.id, 'issue_credit': issue_credit.id,
-            'story': credit.story_id, 'issue': issue.id, 'item': item.id}
+            'story': credit.story_id, 'issue': issue.id, 'item': item.id,
+            'creator': credit.creator.creator_id, 'series': issue.series_id}
 
 
 def _check_window(text, opening):
@@ -129,8 +141,13 @@ def _check_window(text, opening):
     assert dialog['class'].split() == ['invisible']
     assert 'visible' in window['class'].split()
     assert (window['role'], window['aria-modal']) == ('dialog', 'true')
-    assert ('overflow-y-auto' in window['class'].split()) == (
-        opening == FIELDS)
+    # On a small screen every part of the window can be reached.
+    assert 'overflow-y-auto' in window['class'].split()
+    # Before its stylesheet is there, the page does not show through.
+    [content] = [attrs['class'].split() for tag, attrs, around
+                 in tree.elements if around[-1:] == [('div', window)]
+                 and 'modal-content' in attrs.get('class', '')]
+    assert 'bg-white' in content
     closers = [attrs for tag, attrs, around in tree.elements
                if attrs.get('_') == 'on click trigger closeModal'
                and ('div', window) in around]
@@ -152,7 +169,9 @@ def test_window_is_a_modal_dialog(client, ids, name):
 def test_window_brings_its_script_and_styles(client, ids, name):
     """The buttons of a window need the script, its look the stylesheet: a
     page that opens a window need not have them. The history of a credit is
-    a table and has two stylesheets more, which modal.css follows."""
+    a table and has two stylesheets more, which modal.css follows. The
+    stylesheet of the site is in a head, which htmx leaves out: the page
+    has it already."""
     response = client.get(WINDOWS[name][0].format(**ids),
                           headers={'HX-Request': 'true'})
     elements = _Tree(response.content.decode()).elements
@@ -160,26 +179,78 @@ def test_window_brings_its_script_and_styles(client, ids, name):
                 if tag == 'script' and 'src' in attrs]
     assert 'hyperscript' in script
     table = ['listing.css', 'edit.css'] if 'history' in name else []
-    assert [attrs['href'].rsplit('/', 1)[-1] for tag, attrs, _ in elements
-            if tag == 'link'] == table + ['modal.css']
+    links = [(attrs['href'].rsplit('/', 1)[-1], ('head', {}) in around)
+             for tag, attrs, around in elements if tag == 'link']
+    assert links == [('output.css', True)] + [
+        (name, False) for name in table + ['modal.css']]
 
 
 @pytest.mark.parametrize('name', [
     name for name, (_, opening) in WINDOWS.items() if opening == READER])
 def test_address_opened_without_htmx_shows_the_window(client, ids, name):
     """A browser that opens the address of a window for a reader, without
-    htmx, shows the content: a closed dialog would hide it."""
+    htmx, shows the content: a closed dialog would hide it. The styles of
+    the site hide the frame that a browser draws around a dialog."""
     response = client.get(WINDOWS[name][0].format(**ids))
     assert response.status_code == 200
-    _, around = _Tree(response.content.decode()).only('div', id='modal')
+    tree = _Tree(response.content.decode())
+    _, around = tree.only('div', id='modal')
     assert [tag for tag, attrs in around if 'open' not in attrs] == []
+    assert [attrs['href'].rsplit('/', 1)[-1]
+            for tag, attrs, around in tree.elements
+            if tag == 'link' and ('head', {}) in around] == ['output.css']
 
 
-def test_unused_issue_window_is_the_same(ids):
-    """The copy of the issue window that no page opens is a dialog too."""
-    _check_window(render_to_string(
-        'gcd/bits/tw_issue_modal.html',
-        {'issue': Issue.objects.get(id=ids['issue'])}), READER)
+def _check_openers(text, addresses):
+    """The page opens the windows of the addresses, and Tab reaches each
+    element that opens a window: a button, or a link with an address."""
+    openers = [(tag, attrs) for tag, attrs, _ in _Tree(text).elements
+               if (attrs.get('hx-target'), attrs.get('hx-swap')) == (
+                   'body', 'beforeend')]
+    assert set(addresses) <= {attrs['hx-get'] for _, attrs in openers}
+    assert [(tag, attrs) for tag, attrs in openers
+            if not (tag == 'button' and attrs.get('type') == 'button'
+                    or tag == 'a' and attrs.get('href'))] == []
+
+
+@pytest.mark.parametrize('page, windows', [
+    ('/issue/{issue}/', ['source of a sequence credit',
+                         'source of an issue credit',
+                         'history of a sequence credit',
+                         'history of an issue credit']),
+    ('/creator/{creator}/issues/', ['preview of an issue']),
+    ('/creator/{creator}/sequences/', ['preview of a sequence']),
+    ('/series/{series}/overview/', ['preview of an issue',
+                                    'preview of a sequence']),
+])
+def test_keyboard_reaches_what_opens_a_window(client, ids, page, windows):
+    """On each kind of page, Tab stops on what opens a window, and the
+    browser can give the focus back to it."""
+    response = client.get(page.format(**ids))
+    assert response.status_code == 200
+    _check_openers(response.content.decode(),
+                   [WINDOWS[name][0].format(**ids) for name in windows])
+
+
+def test_keyboard_reaches_the_previews_of_a_search(ids):
+    """The same for "[ISSUE]" and "[STORY]" in the results of a search, and
+    for the preview in the table of the sequences that a search found."""
+    story = StoryCredit.objects.get(pk=ids['credit']).story
+    request = RequestFactory().get('/searchNew/', {'q': 'x'})
+    request.user = AnonymousUser()
+    results = [SimpleNamespace(model_name='issue', object=story.issue),
+               SimpleNamespace(model_name='story', object=story)]
+    page = SimpleNamespace(object_list=results)
+    previews = [WINDOWS[name][0].format(**ids)
+                for name in ('preview of an issue', 'preview of a sequence')]
+    _check_openers(render_to_string('search/tw_search.html', {
+        'query': 'q=x', 'paginator': SimpleNamespace(count=2), 'page': page,
+        'facets': {}, 'selected': [], 'sort': '', 'facet_page': ''},
+        request=request), previews)
+    story_row = {'record': SimpleNamespace(
+        object=SimpleNamespace(issue=story.issue))}
+    _check_openers(render_to_string('gcd/bits/hs_sortable_issue_entry.html',
+                                    story_row, request=request), previews[:1])
 
 
 @pytest.mark.parametrize('address', [
