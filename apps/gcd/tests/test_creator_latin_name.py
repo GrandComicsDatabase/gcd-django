@@ -420,10 +420,10 @@ def test_a_latin_ghost_name_does_not_hide_the_latin_name():
     """
     A Latin ghost name, entered before another unmarked Latin name, is not
     in the brackets of a credit set to the official name; a credit set to
-    it shows it and the creator it was ghosted for as on beta, with no
-    bracket, as a Latin name is there to read. Source: the wiki page
-    Name_Type, a ghost name is the "name of a creator ghosted for", so it
-    is no Latin name of the ghost itself.
+    it shows it and the creator it was ghosted for as on beta, with the
+    Latin name of the ghost in brackets. Source: the wiki page Name_Type,
+    a ghost name is the "name of a creator ghosted for", so it is no
+    Latin name of the ghost itself and does not say who the ghost is.
     """
     official = _creator(names=[
         ('Ghost Example', _latin(), GHOST_NAME, False),
@@ -439,7 +439,8 @@ def test_a_latin_ghost_name_does_not_hide_the_latin_name():
 
     assert _shown(official) == '%s [%s]' % (NATIVE, LATIN)
     assert _shown(ghost_name) == \
-        '%s (ghosted for Some Writer as Ghost Example)' % NATIVE
+        '%s [%s] (ghosted for Some Writer as Ghost Example)' % (
+            NATIVE, LATIN)
 
 
 def _issue_page(client, issue):
