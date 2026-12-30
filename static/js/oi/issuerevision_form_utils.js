@@ -98,8 +98,6 @@ function formatKeyDate(year, month, day) {
 }
 
 // Build a keydate from the publication and on-sale dates
-// The list of new issues does the same: key_date_with_on_sale() in
-// apps/stddata/gcddates.py
 function keyDate(pubDate, onSaleDate) {
     var year = 0, month = 0, day = 0, usedPubDate = false, usedOnSaleDate = false, unsure = false;
 
@@ -139,7 +137,8 @@ function keyDate(pubDate, onSaleDate) {
         if (pubDate.day) {
             day = pubDate.day;
             usedPubDate = true;
-        } else if (month == onSaleDate.month && onSaleDate.day) {
+        } else if (month == onSaleDate.month && onSaleDate.day &&
+                   (year == onSaleDate.year || !onSaleDate.year)) {
             day = onSaleDate.day;
             usedOnSaleDate = true;
         }
@@ -198,6 +197,19 @@ function parsePubDate(pubDate) {
         }
     });
     return { year: year, month: month, day: day };
+}
+
+// Return the key date of a row in the list of new issues. The month of a
+// publication date that is still the one of the rule comes from the key
+// date of the rule, as parsePubDate does not know every language. Dates
+// without a year leave the key date of the rule.
+function rowKeyDate(pub, onSale, rulePub, ruleKey) {
+    if (!pub && !onSale) return '';
+    var key = ruleKey.split('-').map(Number), sale = onSale.split('-');
+    var pubDate = pub && pub == rulePub && key[1] ?
+        { year: key[0], month: key[1], day: key[2] } : parsePubDate(pub);
+    return keyDate(pubDate, { year: sale[0], month: sale[1] || '',
+                              day: sale[2] || '' }).string || ruleKey;
 }
 
 function isvalidISBN13(a, len){
@@ -407,6 +419,40 @@ $(function() {
         migrate_button.removeAttr("disabled");
         migrate_button.removeClass('btn-blue-disabled px-2 py-1');
         migrate_button.addClass('btn-blue-editing');
+    });
+
+    // In the list of new issues, the key date of a row follows its other
+    // two dates until it is typed. The last part of by_rule tells the
+    // server which of the two it is.
+    $('input[type=text][name^="dates-"][name$="-key_date"]').each(function () {
+        var key = $(this), row = this.name.slice(0, -'key_date'.length);
+        var box = function (name) { return $('[name="' + row + name + '"]'); };
+        var pub = box('publication_date'), onSale = box('on_sale_date');
+        var parts = box('by_rule').val().split('|');
+        var marks = parts.pop().split(' ');
+        var ruleKey = parts[parts.length - 2];
+        var rulePub = parts.slice(0, -2).join('|');
+        function follow() {
+            return rowKeyDate(pub.val(), onSale.val(), rulePub, ruleKey);
+        }
+        // What the box has when nobody typed in it. After a step back in
+        // the browser the boxes are as they were left, but not by_rule.
+        var untyped = key.val() != this.defaultValue ? follow() :
+            marks.indexOf('filled') >= 0 ? key.val() : ruleKey;
+        var typed = marks.indexOf('key_date') >= 0 || key.val() != untyped;
+        marks = marks.filter(function (mark) {
+            return mark && mark != 'key_date' && mark != 'filled';
+        });
+        function fill() {
+            if (!typed) {
+                key.val(follow());
+            }
+            box('by_rule').val(parts.concat(
+              marks.concat(typed ? 'key_date' : 'filled').join(' ')).join('|'));
+        }
+        key.change(function () { typed = key.val() != ''; fill(); });
+        pub.add(onSale).bind('input', fill);
+        fill();
     });
 });
 

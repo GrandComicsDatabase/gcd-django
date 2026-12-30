@@ -1401,14 +1401,14 @@ class IssueDateRowForm(forms.Form):
     rule: the volume and number of the issue of the row, and the dates as
     the rule wrote them, which tell a date corrected by hand. Those are one
     field, as a long list is near the number of fields a post can have. It
-    ends with the corrections that the rule now writes the same: they are
-    still corrections when the rule changes again.
+    ends with marks. The name of a date: typed by hand, though the rule now
+    writes the same; it stays when the rule changes again. "filled": the
+    page wrote the key date from the other two dates (rowKeyDate() in
+    static/js/oi/issuerevision_form_utils.js).
     """
 
-    # The dates of an issue, in the order of the list. The key date goes
-    # with the publication date: a correction of one keeps both.
+    # The dates of an issue, in the order of the list.
     DATES = ('publication_date', 'key_date', 'on_sale_date')
-    CORRECTED_TOGETHER = (DATES[:2], DATES[2:])
 
     day = forms.CharField(widget=forms.HiddenInput)
     volume = forms.CharField(required=False, widget=forms.HiddenInput)
@@ -1430,12 +1430,11 @@ class IssueDateRowForm(forms.Form):
         """
         Return the dates as the rule writes them as one text.
 
-        After them stands the first name of each group of dates in
-        corrected that is the same as in by_rule.
+        After them stand the names of the dates in corrected that are the
+        same as in by_rule.
         """
-        same = [names[0] for names in cls.CORRECTED_TOGETHER
-                if names[0] in corrected and
-                all(corrected[name] == by_rule[name] for name in names)]
+        same = [name for name in cls.DATES
+                if corrected.get(name) == by_rule[name]]
         return '|'.join([by_rule[name] for name in cls.DATES] +
                         [' '.join(same)])
 
@@ -1449,13 +1448,11 @@ class IssueDateRowForm(forms.Form):
     def corrected(self):
         """Return a dict of the dates that were corrected by hand."""
         by_rule = self.dates_by_rule()
-        same = (self['by_rule'].value() or '').split('|')[-1].split()
-        dates = {}
-        for names in self.CORRECTED_TOGETHER:
-            typed = {name: self[name].value() for name in names}
-            if names[0] in same or any(
-              typed[name] != by_rule.get(name) for name in names):
-                dates.update(typed)
+        marks = (self['by_rule'].value() or '').split('|')[-1].split()
+        dates = {name: self[name].value() for name in self.DATES
+                 if name in marks or self[name].value() != by_rule.get(name)}
+        if 'filled' in marks:
+            dates.pop('key_date', None)
         return dates
 
     def shown(self):
@@ -1464,14 +1461,10 @@ class IssueDateRowForm(forms.Form):
 
         Two lists with the same rows save the same issues and dates. The
         tick is not in it: a new list takes the ticks of the posted one, and
-        a changed tick changes the numbers. The key date of the rule
-        follows a typed on-sale date: it counts only when it is shown.
+        a changed tick changes the numbers.
         """
-        by_rule = self.dates_by_rule()
-        if len(self.corrected()) == len(self.DATES):
-            by_rule.pop('key_date', None)
         return (self['day'].value(), self['volume'].value(),
-                self['number'].value(), by_rule)
+                self['number'].value(), self.dates_by_rule())
 
     def date_fields(self):
         """Return the fields of the dates, one for each column."""

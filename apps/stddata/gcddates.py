@@ -101,21 +101,6 @@ def key_date(day, precision=DAY):
     raise ValueError('Unknown precision: %r' % (precision,))
 
 
-def key_date_with_on_sale(key, on_sale):
-    """
-    Return a key date with the month or day it lacks from the on-sale date.
-
-    on_sale is YYYY-MM-DD, YYYY-MM or YYYY. It counts only when it agrees
-    with all that the key date says: 1990-00-00 on sale 1990-01-20 gives
-    1990-01-20, 1990-03-00 stays; an empty key date takes all of it. The
-    form of one issue does the same in keyDate(),
-    static/js/oi/issuerevision_form_utils.js.
-    """
-    if on_sale.startswith(key.replace('-00', '')):
-        return (on_sale + '-00-00')[:10]
-    return key
-
-
 def typed_precision(text):
     """Return DAY for YYYY-MM-DD, MONTH for YYYY-MM, YEAR for YYYY."""
     return (YEAR, MONTH, DAY)[text.count('-')]

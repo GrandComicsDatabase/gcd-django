@@ -3391,17 +3391,15 @@ def _dates_by_rule(form):
             on_sale_day, on_sale_precision) if on_sale else ''}
 
 
-def _issue_date_rows(form, count, skipped, typed, typed_on_sale):
+def _issue_date_rows(form, count, skipped, typed):
     """
     Return the rows of the list of the dates, or None if they do not fit.
 
     Every day of the rule of form is a row: ticked "No issue" when it is
     in skipped, else the day of the next of the count issues, until each
     issue has a day. The dates of a row are written from the day, but for
-    those in typed for it. The key date takes the month or day it lacks
-    from the on-sale date of the row: that in typed_on_sale, as read from
-    the text typed there, else that of the rule. None when the days end
-    (2099) or the rows would be more than MAX_DATE_ROWS.
+    those in typed for it. None when the days end (2099) or the rows would
+    be more than MAX_DATE_ROWS.
     """
     rows = []
     issues = 0
@@ -3410,11 +3408,6 @@ def _issue_date_rows(form, count, skipped, typed, typed_on_sale):
             break
         if len(rows) == MAX_DATE_ROWS:
             return None
-        on_sale = typed_on_sale.get(day, by_rule['on_sale_date'])
-        if on_sale:
-            by_rule['key_date'] = gcddates.key_date_with_on_sale(
-              by_rule['key_date'] if by_rule['publication_date'] else '',
-              on_sale)
         rows.append(DateRow(day, day in skipped,
                             dict(by_rule, **typed.get(day, {})), by_rule))
         if day not in skipped:
@@ -3446,7 +3439,7 @@ def _typed_words(row):
         label = row[name].label
         if not text:
             text = 'No %s' % (label[0].lower() + label[1:])
-        elif name == 'on_sale_date':
+        elif name != 'publication_date':
             text = '%s %s' % (label, text)
         words.append(text)
     if row['skip'].value():
@@ -3503,14 +3496,7 @@ def _issue_dates(request, series, form, credits_formset, method,
     posted, days = _posted_list(request)
     skipped = {day for row, day in zip(posted, days) if row['skip'].value()}
     typed = {day: row.corrected() for row, day in zip(posted, days)}
-    typed_on_sale = {}
-    for row, day in zip(posted, days):
-        if 'on_sale_date' in typed[day]:
-            # A wrong date has its error in the row and counts as none.
-            row.full_clean()
-            typed_on_sale[day] = row.cleaned_data.get('on_sale_date', '')
-    rows = _issue_date_rows(form, len(new_issues), skipped, typed,
-                            typed_on_sale)
+    rows = _issue_date_rows(form, len(new_issues), skipped, typed)
     if rows is None:
         # The dates of the later first date are the first to end.
         firsts = [name for name in ('first_date', 'first_on_sale_date')
@@ -3529,11 +3515,14 @@ def _issue_dates(request, series, form, credits_formset, method,
                  [row.shown() for row in dates_formset] and
                  request.POST.get('dates_uncertain') ==
                  dates_formset.data['dates_uncertain'])
+    if unchanged:
+        # Its boxes also have the key dates that the page filled.
+        dates_formset = posted
     if ('preview' not in request.POST and unchanged and
             dates_formset.is_valid()):
         return [row.cleaned_data for row in dates_formset
                 if not row.cleaned_data['skip']], None
-    dates = _dates_context(form, dates_formset, [
+    dates = _dates_context(dates_formset, [
       (row_form, row.day, issue)
       for row_form, row, issue in zip(dates_formset, rows, issues)])
     dates['dates_open_at_list'] = True
@@ -3544,7 +3533,7 @@ def _issue_dates(request, series, form, credits_formset, method,
       request, series, form, credits_formset, method, dates=dates)
 
 
-def _posted_dates(request, form):
+def _posted_dates(request):
     """
     Return the context of the posted list of the dates, as it was typed.
 
@@ -3560,10 +3549,10 @@ def _posted_dates(request, form):
             for row, day in zip(posted, days)]
     if not any(issue for row, day, issue in rows):
         return None
-    return _dates_context(form, posted, rows)
+    return _dates_context(posted, rows)
 
 
-def _dates_context(form, dates_formset, dates_rows):
+def _dates_context(dates_formset, dates_rows):
     """
     Return the context of the list of the dates.
 
@@ -3572,26 +3561,23 @@ def _dates_context(form, dates_formset, dates_rows):
     """
     issue_days = [day for row, day, issue in dates_rows if issue]
     # Read from the list, as the form above it can be another by now. When
-    # the texts have no day, a list with one row in each month shows its
-    # months only. The note points out issues with the same key date.
+    # the rule writes no day, a list with one row in each month shows its
+    # months only.
     by_rule = [row.dates_by_rule() for row, day, issue in dates_rows]
-    # The day of a key date can also be that of the on-sale date.
-    no_day = any(
-      dates.get('key_date' if dates.get('publication_date')
-                else 'on_sale_date') != day.isoformat()
-      for dates, (row, day, issue) in zip(by_rule, dates_rows))
-    key_dates = {dates.get('key_date')
-                 for dates, (row, day, issue) in zip(by_rule, dates_rows)
-                 if issue}
+    no_day = by_rule[0].get('key_date', '').endswith('-00')
     months = {(day.year, day.month) for row, day, issue in dates_rows}
     months_only = no_day and len(months) == len(dates_rows)
+    # What the rule writes for the issues: the same for two of them only
+    # when it has no day.
+    texts = {(dates.get('publication_date'), dates.get('key_date'))
+             for dates, (row, day, issue) in zip(by_rule, dates_rows)
+             if issue}
     return {
       'dates_formset': dates_formset,
       'dates_rows': dates_rows,
       'dates_summary': {'count': len(issue_days),
                         'first': issue_days[0], 'last': issue_days[-1],
-                        'no_day': (no_day and
-                                   len(key_dates) < len(issue_days)),
+                        'no_day': len(texts) < len(issue_days),
                         'wrong': next((day for row, day, issue in dates_rows
                                        if row.errors), None)},
       'dates_day_format': 'Y-m' if months_only else 'Y-m-d',
@@ -3606,7 +3592,7 @@ def _display_bulk_issue_form(request, series, form, credits_formset,
     dates is the context of the list of their dates, when there is one.
     Without it, a posted list is shown again as it was typed.
     """
-    dates = dates or _posted_dates(request, form)
+    dates = dates or _posted_dates(request)
     kwargs = {
         'series_id': series.id,
     }
@@ -3615,10 +3601,10 @@ def _display_bulk_issue_form(request, series, form, credits_formset,
         kwargs['method'] = method
         url_name = 'add_multiple_issues'
     url = urlresolvers.reverse(url_name, kwargs=kwargs)
-    if dates:
-        # The answer to a post from the list opens at the list, but for
-        # an error of the form above it (dates_open_at_list).
-        url += '#dates-preview'
+    # The answer to a post opens at the list, far below the top. A page
+    # without that place opens at its top: one without a list or with an
+    # error of the form above it (dates_open_at_list).
+    url += '#dates-preview'
     extra_adding_info = 'to %s' % series
     context = {
         'object_name': 'Issues',
