@@ -148,6 +148,22 @@ def test_window_is_a_modal_dialog(client, ids, name):
     _check_window(response.content.decode(), opening)
 
 
+@pytest.mark.parametrize('name', WINDOWS)
+def test_window_brings_its_script_and_styles(client, ids, name):
+    """The buttons of a window need the script, its look the stylesheet: a
+    page that opens a window need not have them. The history of a credit is
+    a table and has two stylesheets more, which modal.css follows."""
+    response = client.get(WINDOWS[name][0].format(**ids),
+                          headers={'HX-Request': 'true'})
+    elements = _Tree(response.content.decode()).elements
+    [script] = [attrs['src'] for tag, attrs, _ in elements
+                if tag == 'script' and 'src' in attrs]
+    assert 'hyperscript' in script
+    table = ['listing.css', 'edit.css'] if 'history' in name else []
+    assert [attrs['href'].rsplit('/', 1)[-1] for tag, attrs, _ in elements
+            if tag == 'link'] == table + ['modal.css']
+
+
 @pytest.mark.parametrize('name', [
     name for name, (_, opening) in WINDOWS.items() if opening == READER])
 def test_address_opened_without_htmx_shows_the_window(client, ids, name):

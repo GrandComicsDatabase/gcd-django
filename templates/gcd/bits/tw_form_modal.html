@@ -1,0 +1,11 @@
+{% extends "gcd/bits/tw_modal.html" %}
+{% comment %}
+The frame of a window with a form: it scrolls, and the focus goes to the
+first field, because Chromium gives it first to a content that scrolls.
+{% endcomment %}
+
+{% block window_opening %}hx-on::load="this.showModal();
+          htmx.find(this, 'select, textarea, input:not([type=hidden])')
+            ?.focus()"{% endblock %}
+
+{% block window_scroll %} overflow-y-auto{% endblock %}

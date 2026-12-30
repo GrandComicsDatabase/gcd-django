@@ -1,19 +1,7 @@
-{% load static %}
+{% extends "gcd/bits/tw_modal.html" %}
 {% load credits %}
 
-<script src="https://unpkg.com/hyperscript.org"></script>
-<link rel="stylesheet" type="text/css"
-        href="{% static 'css/gcd/default/modal.css' %}"/>
-
-{# invisible: only the window shows, not the shade that a browser adds #}
-{# open: the content also shows at its own address, without htmx #}
-<dialog open class="invisible" hx-on:close="this.remove()"
-        hx-on::load="this.open = false; this.showModal()">
-<div id="modal" class="visible" role="dialog" aria-modal="true"
-     _="on closeModal add .closing then wait for animationend
-        then call my.parentNode.close()">
-  <div class="modal-underlay" _="on click trigger closeModal"></div>
-  <div class="modal-content">
+{% block window_content %}
     <h2 class="bg-blue-100 px-1 text-lg">
       <span id="series_name"><a class="font-bold link-with-text-color hover:underline" href="{{ issue.get_absolute_url }}">{{ issue.full_name }}</a></span>
     </h2>
@@ -53,6 +41,4 @@
         </table>
       </div>
     </div>
-  </div>
-</div>
-</dialog>
+{% endblock %}

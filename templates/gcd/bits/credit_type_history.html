@@ -1,28 +1,20 @@
+{% extends "gcd/bits/tw_modal.html" %}
 {% load compare %}
 {% load display %}
 {% load static %}
 {% load credits %}
 {% load l10n %}
 
-<script src="https://unpkg.com/hyperscript.org"></script>
+{% block window_styles %}
 <link rel="stylesheet" type="text/css"
       href="{% static "css/gcd/default/listing.css" %}">
 </link>
 <link rel="stylesheet" type="text/css"
       href="{% static "css/oi/default/edit.css" %}">
 </link>
-<link rel="stylesheet" type="text/css"
-        href="{% static "css/gcd/default/modal.css" %}"/>
+{% endblock %}
 
-{# invisible: only the window shows, not the shade that a browser adds #}
-{# open: the content also shows at its own address, without htmx #}
-<dialog open class="invisible" hx-on:close="this.remove()"
-        hx-on::load="this.open = false; this.showModal()">
-<div id="modal" class="visible" role="dialog" aria-modal="true"
-     _="on closeModal add .closing then wait for animationend
-        then call my.parentNode.close()">
-  <div class="modal-underlay" _="on click trigger closeModal"></div>
-  <div class="modal-content">
+{% block window_content %}
     <table class="sortable_listing">
       <tr>
 		<th>Date Approved</th>
@@ -52,6 +44,4 @@
    {% endfor %}
 	</table>
     <button class="btn btn-blue-editing" _="on click trigger closeModal">Close</button>
-  </div>
-</div>
-</dialog>
+{% endblock %}

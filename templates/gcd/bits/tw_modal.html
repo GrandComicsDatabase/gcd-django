@@ -1,0 +1,26 @@
+{% load static %}
+{% comment %}
+The frame of the windows that htmx adds at the end of a page: a <dialog>
+of the browser, which keeps the focus, closes on Escape and gives the focus
+back. A window extends it and puts its content in window_content; one with
+a form extends gcd/bits/tw_form_modal.html.
+{% endcomment %}
+<script src="https://unpkg.com/hyperscript.org"></script>
+{% block window_styles %}{% endblock %}
+<link rel="stylesheet" type="text/css"
+      href="{% static 'css/gcd/default/modal.css' %}"/>
+{# invisible: only the window shows, not the shade that a browser adds #}
+{# open: the content also shows at its own address, without htmx #}
+<dialog class="invisible" hx-on:close="this.remove()"
+        {% block window_opening %}open
+        hx-on::load="this.open = false; this.showModal()"{% endblock %}>
+<div id="modal" class="visible{% block window_scroll %}{% endblock %}"
+     role="dialog" aria-modal="true"
+     _="on closeModal add .closing then wait for animationend
+        then call my.parentNode.close()">
+  <div class="modal-underlay" _="on click trigger closeModal"></div>
+  <div class="modal-content">
+{% block window_content %}{% endblock %}
+  </div>
+</div>
+</dialog>

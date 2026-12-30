@@ -1,23 +1,12 @@
-{% load static %}
+{% extends "gcd/bits/tw_form_modal.html" %}
 {% load i18n %}
 {% comment %}
 The dialog of Move Selected and Remove Selected of the collection page:
 it names the action and the number of selected items, and its form posts
 them; without a selection it only asks for one.
 {% endcomment %}
-<script src="https://unpkg.com/hyperscript.org"></script>
-<link rel="stylesheet" type="text/css"
-      href="{% static "css/gcd/default/modal.css" %}"/>
-{# invisible: only the window shows, not the shade that a browser adds #}
-<dialog class="invisible" hx-on:close="this.remove()"
-        hx-on::load="this.showModal();
-          htmx.find(this, 'select, textarea, input:not([type=hidden])')
-            ?.focus()">
-<div id="modal" class="visible overflow-y-auto" role="dialog" aria-modal="true"
-     _="on closeModal add .closing then wait for animationend
-        then call my.parentNode.close()">
-  <div class="modal-underlay" _="on click trigger closeModal"></div>
-  <div class="modal-content">
+
+{% block window_content %}
     <h2 class="bg-red-100 px-1">
     {% if not items %}
       {% trans "Please select some items first." %}
@@ -55,6 +44,4 @@ them; without a selection it only asks for one.
     <button class="btn-blue-editing inline w-24" type="button"
             _="on click trigger closeModal">{% trans "Cancel" %}</button>
   {% endif %}
-  </div>
-</div>
-</dialog>
+{% endblock %}
