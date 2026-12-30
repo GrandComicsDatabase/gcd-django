@@ -44,7 +44,7 @@ INVALID = 'Select a valid choice'
 
 # The queries of the default page of the have collection for its owner, with
 # two of the five items on the page, measured on beta before the sort.
-BETA_QUERIES = 30
+BETA_QUERIES = 21
 
 
 def _reload_urls():
