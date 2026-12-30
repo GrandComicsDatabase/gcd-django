@@ -730,6 +730,73 @@ def _history(client, creator):
 
 
 @pytest.mark.django_db
+def test_a_removed_name_leaves_the_new_creator_unchanged(
+        client, creators, editor, any_country):
+    """A move whose name was removed gives the new creator nothing."""
+    wrong, right = creators
+    changeset = _submit_move(client, _other_name(wrong), right)
+    _retract(client, changeset)
+    data = rendered_form(client.get(reverse('edit',
+                                            kwargs={'id': changeset.id})))
+    data[_row(data, 'J. Smith') + 'DELETE'] = 'on'
+    data['submit'] = 'Submit'
+    client.post(reverse('process', kwargs={'id': changeset.id}), data)
+    right.refresh_from_db()
+    modified = right.modified
+
+    _approve(client, changeset, any_country)
+
+    right.refresh_from_db()
+    assert right.modified == modified
+
+
+@pytest.mark.django_db
+def test_a_removed_name_is_not_compared_with_the_new_creator(
+        client, creators, editor):
+    """The editor may type a name that is taken, and then remove the row."""
+    wrong, right = creators
+    _other_name(right, 'J. Smyth')
+    changeset = _submit_move(client, _other_name(wrong), right)
+    _retract(client, changeset)
+    data = rendered_form(client.get(reverse('edit',
+                                            kwargs={'id': changeset.id})))
+    row = _row(data, 'J. Smith')
+    data[row + 'name'] = 'J. Smyth'
+    data[row + 'DELETE'] = 'on'
+    data['submit'] = 'Submit'
+
+    client.post(reverse('process', kwargs={'id': changeset.id}), data)
+
+    changeset.refresh_from_db()
+    assert changeset.state == states.PENDING
+
+
+@pytest.mark.django_db
+def test_a_name_that_the_new_creator_lost_is_free(client, creators, editor):
+    """A deleted name of the new creator does not refuse the move."""
+    wrong, right = creators
+    _other_name(right).delete()
+
+    _submit_move(client, _other_name(wrong), right)
+
+
+@pytest.mark.django_db
+def test_the_preview_has_no_move_link(client, creators, editor, any_country):
+    """The preview shows a change, also when the creator is free again."""
+    wrong, right = creators
+    _other_name(wrong, 'J. Harlan')
+    changeset = _submit_move(client, _other_name(wrong), right)
+    _approve(client, changeset, any_country)
+    revision = changeset.creatorrevisions.get()
+
+    html = client.get(reverse('preview_revision', kwargs={
+      'model_name': 'creator', 'id': revision.id})).content.decode()
+
+    assert 'J. Harlan' in html
+    assert 'Move to another creator' not in html
+
+
+@pytest.mark.django_db
 def test_the_history_of_the_old_creator_lists_the_move(client, creators,
                                                        editor, any_country):
     """The approved move is in the history of the creator that had the name."""
@@ -768,6 +835,39 @@ def test_the_history_lists_an_edit_of_the_creator_once(client, creators,
     html = _history(client, right)
 
     assert html.count(reverse('compare', kwargs={'id': edit.id})) == 1
+
+
+@pytest.mark.django_db
+def test_the_history_of_the_new_creator_leaves_out_a_waiting_move(
+        client, creators, editor):
+    """The history lists what was approved, not what is in the queue."""
+    wrong, right = creators
+    changeset = _submit_move(client, _other_name(wrong), right)
+
+    assert reverse('compare', kwargs={'id': changeset.id}) \
+        not in _history(client, right)
+
+
+@pytest.mark.django_db
+def test_the_history_has_the_newest_change_first(client, creators, editor,
+                                                 any_country):
+    """A move and a later edit of the creator are in the order of time."""
+    wrong, right = creators
+    alias = _other_name(right, 'R. Creator')
+    move = _submit_move(client, _other_name(wrong), right)
+    _approve(client, move, any_country)
+    client.force_login(editor)
+    edit = _open_edit(client, right)
+    _submit_name(client, edit, alias.name, 'J. Harlan')
+    client.force_login(User.objects.get(username='approver'))
+    for action in ('assign', 'approve'):
+        client.post(reverse('process', kwargs={'id': edit.id}),
+                    {action: action.title(), 'comments': ''})
+
+    html = _history(client, right)
+
+    assert html.index(reverse('compare', kwargs={'id': edit.id})) < \
+        html.index(reverse('compare', kwargs={'id': move.id}))
 
 
 @pytest.mark.django_db
@@ -1371,9 +1471,12 @@ def test_the_creator_page_loads_no_scripts_for_others(client, creators,
     """A user who cannot move a name does not load the modal scripts."""
     client.force_login(any_indexer)
 
-    html = client.get(creators[0].get_absolute_url()).content.decode()
+    response = client.get(creators[0].get_absolute_url())
 
+    html = response.content.decode()
     assert 'autocomplete_light' not in html
+    assert 'htmx-config' not in html
+    assert 'move_name_media' not in response.context
 
 
 @pytest.mark.django_db
@@ -1386,6 +1489,9 @@ def test_the_form_comes_as_a_modal(client, creators, editor):
     assert _in_modal(html)
     form = re.search(r'<form[^>]*>', html).group(0)
     assert 'hx-post="%s"' % _url(name) in form
+    assert 'name="csrfmiddlewaretoken"' in html
+    # The script that opens and closes the modal comes with it.
+    assert 'js/hyperscript.min.js"></script>' in html
     # The answer replaces the inside of the modal, which stays open.
     assert '<div id="move-creator-name" class="relative">' in html
     assert 'hx-target="#move-creator-name"' in form
@@ -1404,13 +1510,20 @@ def test_the_form_comes_as_a_modal(client, creators, editor):
 
 @pytest.fixture
 def german(settings, tmp_path):
-    """The German message file holds test translations of three texts."""
+    """The German message file holds test translations of some texts."""
     catalog = polib.POFile()
     catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
                         'Plural-Forms': 'nplurals=2; plural=(n != 1);'}
     for text, translated in (
           ('Submit Move For Approval', 'Umzug einreichen'),
           ('The name already belongs to this creator.', 'Schon hier.'),
+          ('This creator already has this name.', 'Gibt es dort.'),
+          ('The name "%(name)s" can no longer be moved to another creator: '
+           'it stands for a relation between creators, or has credits with '
+           'a signature of its creator. Please discard this change.',
+           '%(name)s bleibt.'),
+          ('New creator', 'Neue Person'),
+          ('Cancel', 'Abbruch'),
           ('Move to another creator', 'Umziehen')):
         catalog.append(polib.POEntry(msgid=text, msgstr=translated))
     folder = tmp_path / 'de' / 'LC_MESSAGES'
@@ -1423,9 +1536,11 @@ def german(settings, tmp_path):
 
 @pytest.mark.django_db
 def test_the_texts_of_the_move_are_translated(client, creators, editor,
-                                              german):
-    """The link, the window and a refusal follow the language."""
-    wrong = creators[0]
+                                              german, any_country):
+    """The link, the window and the refusals follow the language."""
+    wrong, right = creators
+    _other_name(right, 'J. Smyth')
+    taken = _other_name(wrong, 'J. Smyth')
     name = _other_name(wrong)
     address = _url(name) + '?lang=de'
 
@@ -1435,7 +1550,20 @@ def test_the_texts_of_the_move_are_translated(client, creators, editor,
 
     assert 'Umziehen</a>' in page
     assert 'Umzug einreichen' in window
+    assert 'Neue Person' in window
+    assert 'Abbruch</button>' in window
     assert 'Schon hier.' in refusal
+    assert 'Gibt es dort.' in client.post(
+      _url(taken) + '?lang=de', {'creator': right.id}).content.decode()
+
+    changeset = _submit_move(client, name, right)
+    _relation(wrong, right, name)
+    client.force_login(_editor('approver', any_country))
+    process = reverse('process', kwargs={'id': changeset.id})
+    client.post(process, {'assign': 'Assign', 'comments': ''})
+    stopped = client.post(process + '?lang=de',
+                          {'approve': 'Approve', 'comments': ''})
+    assert 'J. Smith bleibt.' in stopped.content.decode()
 
 
 @pytest.mark.django_db
@@ -1532,6 +1660,21 @@ def test_the_creator_page_links_the_move_for_editors_only(client, creators,
     client.force_login(any_indexer)
     assert _url(name) not in client.get(
       wrong.get_absolute_url()).content.decode()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('missing', ['can_reserve', 'can_approve'])
+def test_the_link_asks_for_the_permissions_of_the_move(client, creators,
+                                                       editor, missing):
+    """Who lacks one of the two permissions of the move has no link."""
+    name = _other_name(creators[0])
+    editor.user_permissions.remove(Permission.objects.get(
+      codename=missing, content_type__app_label='indexer'))
+
+    html = client.get(creators[0].get_absolute_url()).content.decode()
+
+    assert name.name in html
+    assert _url(name) not in html
 
 
 @pytest.mark.django_db
