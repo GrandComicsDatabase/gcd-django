@@ -15,7 +15,7 @@ from apps.stddata.models import Language
 from .gcddata import GcdData, GcdLink
 from .image import Image
 from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable, \
-                            render_uncertain
+                            FirstPublishedColumn, UncertainColumn
 from .datasource import ExternalLink
 from apps.oi import states
 
@@ -282,7 +282,8 @@ class FeatureRelation(GcdLink):
 class FeatureTable(tables.Table):
     name = tables.Column(accessor='name',
                          verbose_name='Feature')
-    year_first_published = tables.Column(verbose_name='First Published')
+    year_first_published = FirstPublishedColumn(
+      verbose_name='First Published')
 
     def order_name(self, query_set, is_descending):
         from django.db.models import F
@@ -308,14 +309,6 @@ class FeatureTable(tables.Table):
                                            'disambiguation',
                                            'language__code')
         return (query_set, True)
-
-    def render_year_first_published(self, record):
-        """The year as the page of the record shows it."""
-        return record.display_year_first_published()
-
-    def value_year_first_published(self, value):
-        """The download holds the plain value."""
-        return value
 
     def render_name(self, record):
         name_link = '<a href="%s">%s</a>' % (record.get_absolute_url(),
@@ -386,8 +379,8 @@ class FeatureSearchTable(FeatureTable):
 class FeatureLogoTable(tables.Table):
     logo = tables.Column(orderable=False)
     name = tables.Column(accessor='name')
-    year_began = tables.Column()
-    year_ended = tables.Column()
+    year_began = UncertainColumn()
+    year_ended = UncertainColumn()
     issue_count = tables.Column(verbose_name='Issues',
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
@@ -416,22 +409,6 @@ class FeatureLogoTable(tables.Table):
                     'feature_logo_id': record.id})
         return mark_safe('<a href="%s">%s</a>' % (url,
                                                   record.issue_count))
-
-    def render_year_began(self, value, record, bound_column):
-        """The begin year with its question mark."""
-        return render_uncertain(value, record, bound_column)
-
-    def value_year_began(self, value):
-        """The download holds the plain value."""
-        return value
-
-    def render_year_ended(self, value, record, bound_column):
-        """The end year with its question mark."""
-        return render_uncertain(value, record, bound_column)
-
-    def value_year_ended(self, value):
-        """The download holds the plain value."""
-        return value
 
     def render_logo(self, record):
         if not settings.FAKE_IMAGES and record.logo:

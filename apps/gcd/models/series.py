@@ -22,7 +22,7 @@ from .cover import Cover
 from .seriesbond import SeriesRelativeBond
 from .award import ReceivedAward
 from .support_tables import render_publisher, TW_COLUMN_ALIGN_RIGHT, \
-                            DailyChangesTable, render_uncertain
+                            DailyChangesTable, UncertainColumn
 from .datasource import ExternalLink
 
 
@@ -458,9 +458,6 @@ class Series(GcdData):
             Series.read_dated_ends([self])
         return self._publication_ends
 
-    def _date_uncertain(self, flag):
-        return ' ?' if flag else ''
-
     def display_year_began(self):
         """
         Return the begin year with its question mark, a missing one (0) as
@@ -487,12 +484,9 @@ class Series(GcdData):
                 date += 'present'
             elif end:
                 date += end
-            elif self.year_ended:
-                date += '%s%s' % (str(self.year_ended),
-                                  self._date_uncertain(
-                                    self.year_ended_uncertain))
             else:
-                date += '?'
+                date += _display_year(self.year_ended,
+                                      self.year_ended_uncertain)
             return date
 
     def search_result_name(self):
@@ -502,12 +496,9 @@ class Series(GcdData):
             date = '%s - ' % self.display_year_began()
             if self.is_current:
                 date += 'Present'
-            elif self.year_ended:
-                date += '%s%s' % (str(self.year_ended),
-                                  self._date_uncertain(
-                                    self.year_ended_uncertain))
             else:
-                date += '?'
+                date += _display_year(self.year_ended,
+                                      self.year_ended_uncertain)
 
         if self.is_singleton:
             issues = ''
@@ -592,7 +583,8 @@ class PublishedColumn(tables.Column):
 
 class SeriesTable(tables.Table):
     name = tables.Column(verbose_name='Series')
-    year_began = tables.Column(accessor='year_began', verbose_name='Year')
+    year_began = UncertainColumn(accessor='year_began',
+                                 verbose_name='Year')
     issue_count = tables.Column(verbose_name='Issues',
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
@@ -639,14 +631,6 @@ class SeriesTable(tables.Table):
     def render_issue_count(self, record):
         return '%d issues (%d indexed)' % (record.issue_count,
                                            record.issue_indexed_count)
-
-    def render_year_began(self, value, record, bound_column):
-        """The begin year with its question mark."""
-        return render_uncertain(value, record, bound_column)
-
-    def value_year_began(self, value):
-        """The download holds the plain value."""
-        return value
 
     def render_name(self, record):
         name_link = '<a href="%s">%s</a> %s' % (record.get_absolute_url(),

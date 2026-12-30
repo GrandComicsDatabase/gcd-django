@@ -382,6 +382,16 @@ def test_universe(client, year, flag, shown, in_list):
     assert _text(re.findall(r'<td>(.*?)</td>', row)[-1]) == in_list
 
 
+@pytest.mark.parametrize('year, key_date, noted', (
+  (1990, '1989-12-00', True), (1990, '1990-01-00', False),
+  (1990, '1991-01-00', False), (None, '1989-12-00', False)))
+def test_early_use_of_a_universe(year, key_date, noted):
+    """Only an issue before the first year of the universe has the note."""
+    universe = Universe(name='Test Universe', year_first_published=year)
+
+    assert bool(universe.early_use_note(key_date)) is noted
+
+
 # Series, issues, sequences
 
 
@@ -429,6 +439,20 @@ def test_year_in_the_name_of_a_series(client, publisher, make_series, year,
                 series='Some Series', method='icontains')
     assert _cells(page, 'Some Series', 'Issue') == \
         ['Some Series (%s series) #1' % shown]
+
+
+@pytest.mark.parametrize('flag, shown', ((True, '1950 - 1960 ?'),
+                                         (False, '1950 - 1960')))
+def test_end_year_of_a_series(client, make_series, flag, shown):
+    """The list of the series and the choice in a form: the end year."""
+    series = make_series('Some Testmark', 1950)
+    series.year_ended, series.year_ended_uncertain = 1960, flag
+    series.save()
+    _add_issues(series, 2)
+
+    page = _get(client, '/series/name/Testmark/')
+    assert _cells(page, 'Some Testmark', 'Published') == [shown]
+    assert series.search_result_name().endswith(' in ' + shown)
 
 
 @pytest.mark.parametrize('current, issue_count, year, flag, shown', (

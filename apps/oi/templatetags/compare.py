@@ -306,11 +306,7 @@ def field_value(revision, field):
                 key_date = ''
         if universes and key_date:
             for universe in value.all():
-                if universe.year_first_published and \
-                  int(key_date[:4]) < universe.year_first_published:
-                    universes += '<br><br>Note: Universe "%s" used ' \
-                        'before its year first published %s.' % (
-                         universe, universe.display_year_first_published())
+                universes += universe.early_use_note(key_date)
         return mark_safe(universes)
     elif field in ['no_editing', 'no_script', 'no_pencils', 'no_inks',
                    'no_colors', 'no_letters']:

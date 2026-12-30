@@ -16,7 +16,7 @@ from apps.stddata.models import Country
 from .gcddata import GcdData, GcdLink
 from .image import Image
 from .support_tables import render_publisher, TW_COLUMN_ALIGN_RIGHT, \
-                            DailyChangesTable, render_uncertain, \
+                            DailyChangesTable, UncertainColumn, \
                             uncertain_text
 from .datasource import ExternalLink
 
@@ -498,8 +498,8 @@ class IndiciaPrinter(BasePublisher):
 
 class PublisherBaseTable(tables.Table):
     name = tables.Column()
-    year_began = tables.Column(verbose_name='Began')
-    year_ended = tables.Column(verbose_name='Ended')
+    year_began = UncertainColumn(verbose_name='Began')
+    year_ended = UncertainColumn(verbose_name='Ended')
     issue_count = tables.Column(verbose_name='Issues',
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
@@ -524,22 +524,6 @@ class PublisherBaseTable(tables.Table):
     def render_issue_count(self, value, record):
         return mark_safe('<a href="%sissues/">%d</a>' %
                          (record.get_absolute_url(), value))
-
-    def render_year_began(self, value, record, bound_column):
-        """The begin year with its question mark."""
-        return render_uncertain(value, record, bound_column)
-
-    def value_year_began(self, value):
-        """The download holds the plain value."""
-        return value
-
-    def render_year_ended(self, value, record, bound_column):
-        """The end year with its question mark."""
-        return render_uncertain(value, record, bound_column)
-
-    def value_year_ended(self, value):
-        """The download holds the plain value."""
-        return value
 
 
 class PublisherSearchTable(PublisherBaseTable):

@@ -11,6 +11,7 @@ import django_tables2 as tables
 
 from .issue import Issue, IssueTable, IssuePublisherTable, IssueColumn, \
                    PublisherCodeNumber
+from .support_tables import UncertainColumn
 
 # TODO: should not be importing oi app into gcd app, dependency should be
 # the other way around.  Probably.
@@ -158,8 +159,8 @@ class CoverIssuePublisherEditTable(IssuePublisherTable):
     issue = IssueColumn(accessor='issue', verbose_name='Issue',
                         template_name='gcd/bits/sortable_issue_entry.html',
                         )
-    on_sale_date = tables.Column(accessor='issue__on_sale_date',
-                                 verbose_name='On-sale')
+    on_sale_date = UncertainColumn(accessor='issue__on_sale_date',
+                                   verbose_name='On-sale')
     publication_date = tables.Column(accessor='issue__publication_date',
                                      verbose_name='Publication Date')
     edit_cover = tables.Column(accessor='issue', attrs={"div":{"class": "mt-auto"}},

@@ -26,14 +26,32 @@ def uncertain_text(value, uncertain):
     return str(value)
 
 
-def render_uncertain(value, record, bound_column):
+class UncertainColumn(tables.Column):
     """
-    Return the cell of a date with the question mark of its field
-    <accessor>_uncertain, or the default of the table for a year 0. Used by
-    the render_ methods of the tables.
+    A year or date with the question mark of its field <accessor>_uncertain,
+    or the default of the table for a year 0. A download holds the plain
+    value. Used by the lists of publishers, brands, printers, feature logos,
+    series, issues and sequences.
     """
-    flag = tables.A('%s_uncertain' % bound_column.accessor)
-    return uncertain_text(value, flag.resolve(record)) or bound_column.default
+    def render(self, value, record, bound_column):
+        """Return the cell of the page."""
+        flag = tables.A('%s_uncertain' % bound_column.accessor)
+        return uncertain_text(value, flag.resolve(record)) or \
+            bound_column.default
+
+    def value(self, value):
+        """Return the cell of a download."""
+        return value
+
+
+class FirstPublishedColumn(UncertainColumn):
+    """
+    The first year as the page of the record shows it. Used by the lists of
+    features, characters and groups.
+    """
+    def render(self, record):
+        """Return the cell of the page."""
+        return record.display_year_first_published()
 
 
 class DailyChangesTable(tables.Table):

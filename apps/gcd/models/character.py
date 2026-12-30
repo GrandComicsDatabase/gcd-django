@@ -11,7 +11,8 @@ import django_tables2 as tables
 from .gcddata import GcdData, GcdLink
 from apps.stddata.models import Language
 from .datasource import ExternalLink
-from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable
+from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable, \
+                            FirstPublishedColumn
 
 
 class Multiverse(GcdData):
@@ -74,6 +75,19 @@ class Universe(GcdData):
         else:
             display_name += self.designation
         return display_name
+
+    def early_use_note(self, key_date):
+        """
+        Return the note that the universe is used before its first year, or
+        '' if it is not. Used by the compare page of a sequence, for its
+        universes and for those of its characters.
+        """
+        if self.year_first_published and \
+           int(key_date[:4]) < self.year_first_published:
+            return '<br><br>Note: Universe "%s" used before its year ' \
+                   'first published %s.' % (
+                     self, self.display_year_first_published())
+        return ''
 
     def has_dependents(self):
         from .story import Story
@@ -725,7 +739,8 @@ class GroupMembership(GcdLink):
 
 class CharacterTable(tables.Table):
     name = tables.Column(verbose_name='Character')
-    year_first_published = tables.Column(verbose_name='First Published')
+    year_first_published = FirstPublishedColumn(
+      verbose_name='First Published')
 
     def __init__(self, *args, **kwargs):
         self.group = kwargs.pop('group', None)
@@ -748,14 +763,6 @@ class CharacterTable(tables.Table):
                                            'sort_name',
                                            'language__code')
         return (query_set, True)
-
-    def render_year_first_published(self, record):
-        """The year as the page of the record shows it."""
-        return record.display_year_first_published()
-
-    def value_year_first_published(self, value):
-        """The download holds the plain value."""
-        return value
 
     def order_name(self, query_set, is_descending):
         direction = '-' if is_descending else ''
