@@ -7,6 +7,8 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.dates import MONTHS
+from django.utils.translation import gettext, gettext_lazy as _
 
 import django_tables2 as tables
 
@@ -36,16 +38,16 @@ def _display_day(date, table=False):
     else:
         if table:
             return mark_safe('&mdash;')
-        display = 'year? '
+        display = '%s ' % gettext('year?')
 
     if date.month:
         display = '%s%s%s ' % (
-          display, calendar.month_name[int(date.month)],
+          display, MONTHS[int(date.month)],
           '?' if date.month_uncertain else '')
     else:
         if table:
             return display
-        display += 'month? '
+        display += '%s ' % gettext('month?')
 
     if date.day:
         display = '%s%s%s ' % (display, date.day.lstrip('0'),
@@ -53,7 +55,7 @@ def _display_day(date, table=False):
     else:
         if table:
             return display
-        display += 'day? '
+        display += '%s ' % gettext('day?')
 
     return display
 
@@ -759,8 +761,9 @@ class CreatorSignature(GcdData):
         return str(self)
 
     def object_page_name(self):
-        return mark_safe("<a href='%s'>%s</a> - Signature" % (
-          self.creator.get_absolute_url(), self.creator))
+        return mark_safe(gettext('%(creator)s - Signature') % {
+          'creator': "<a href='%s'>%s</a>" % (
+            self.creator.get_absolute_url(), self.creator)})
 
     def __str__(self):
         return '%s signature %s' % (str(self.creator),
@@ -882,8 +885,9 @@ class CreatorSchool(GcdData):
                 kwargs={'creator_school_id': self.id})
 
     def object_page_name(self):
-        return mark_safe("<a href='%s'>%s</a> - School" % (
-          self.creator.get_absolute_url(), self.creator))
+        return mark_safe(gettext('%(creator)s - School') % {
+          'creator': "<a href='%s'>%s</a>" % (
+            self.creator.get_absolute_url(), self.creator)})
 
     def __str__(self):
         return '%s - %s' % (str(self.creator),
@@ -937,8 +941,9 @@ class CreatorDegree(GcdData):
                 kwargs={'creator_degree_id': self.id})
 
     def object_page_name(self):
-        return mark_safe("<a href='%s'>%s</a> - Degree" % (
-          self.creator.get_absolute_url(), self.creator))
+        return mark_safe(gettext('%(creator)s - Degree') % {
+          'creator': "<a href='%s'>%s</a>" % (
+            self.creator.get_absolute_url(), self.creator)})
 
     def __str__(self):
         return '%s - %s' % (str(self.creator),
@@ -981,9 +986,11 @@ class CreatorArtInfluence(GcdData):
                 kwargs={'creator_art_influence_id': self.id})
 
     def object_page_name(self):
-        return mark_safe("<a href='%s'>%s</a> - Influence: %s" % (
-          self.creator.get_absolute_url(), self.creator,
-          self.influence()))
+        return mark_safe(
+          gettext('%(creator)s - Influence: %(influence)s') % {
+            'creator': "<a href='%s'>%s</a>" % (
+              self.creator.get_absolute_url(), self.creator),
+            'influence': self.influence()})
 
     def __str__(self):
         return '%s > %s' % (self.influence(), self.creator.gcd_official_name)
@@ -1057,8 +1064,9 @@ class CreatorMembership(GcdData):
         return self.creator.pending_deletion()
 
     def object_page_name(self):
-        return mark_safe("<a href='%s'>%s</a> - Membership" % (
-          self.creator.get_absolute_url(), self.creator))
+        return mark_safe(gettext('%(creator)s - Membership') % {
+          'creator': "<a href='%s'>%s</a>" % (
+            self.creator.get_absolute_url(), self.creator)})
 
     def __str__(self):
         return '%s' % str(self.organization_name)
@@ -1166,8 +1174,9 @@ class CreatorNonComicWork(GcdData):
                 kwargs={'creator_non_comic_work_id': self.id})
 
     def object_page_name(self):
-        return mark_safe("<a href='%s'>%s</a> - Other Work" % (
-          self.creator.get_absolute_url(), self.creator))
+        return mark_safe(gettext('%(creator)s - Other Work') % {
+          'creator': "<a href='%s'>%s</a>" % (
+            self.creator.get_absolute_url(), self.creator)})
 
     def __str__(self):
         return '%s' % (str(self.publication_title))
@@ -1198,12 +1207,12 @@ class NonComicWorkYear(models.Model):
 
 class CreatorBaseTable(tables.Table):
     creator = tables.Column(accessor='gcd_official_name',
-                            verbose_name='Creator Name')
-    issue_count = tables.Column(verbose_name='Issues',
+                            verbose_name=_('Creator Name'))
+    issue_count = tables.Column(verbose_name=_('Issues'),
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
                                               TW_COLUMN_ALIGN_RIGHT}})
-    first_credit = tables.Column(verbose_name='First Credit',
+    first_credit = tables.Column(verbose_name=_('First Credit'),
                                  empty_values=('9999-99-99', None))
 
     def order_creator(self, query_set, is_descending):
@@ -1239,9 +1248,9 @@ class CreatorBaseTable(tables.Table):
 
 class CreatorSearchTable(CreatorBaseTable):
     date_of_birth = tables.Column(accessor='birth_date',
-                                  verbose_name='Date of Birth')
+                                  verbose_name=_('Date of Birth'))
     place_of_birth = tables.Column(accessor='pk',
-                                   verbose_name='Place of Birth',
+                                   verbose_name=_('Place of Birth'),
                                    orderable=False)
 
     class Meta:
@@ -1263,7 +1272,8 @@ class CreatorSearchTable(CreatorBaseTable):
 
 
 class CreatorTable(CreatorBaseTable):
-    role = tables.Column(accessor='script', orderable=False)
+    role = tables.Column(accessor='script', orderable=False,
+                         verbose_name=_('Role'))
 
     def __init__(self, *args, **kwargs):
         self.resolve_name = kwargs.pop('resolve_name', None)
@@ -1330,8 +1340,9 @@ class CreatorPortraitTable(CreatorTable):
 
 class CreatorNameTable(CreatorTable):
     creator = tables.Column(accessor='creator__gcd_official_name',
-                            verbose_name='Creator Name')
-    detail_name = tables.Column(accessor='name', verbose_name='Used Name')
+                            verbose_name=_('Creator Name'))
+    detail_name = tables.Column(accessor='name',
+                                verbose_name=_('Used Name'))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
