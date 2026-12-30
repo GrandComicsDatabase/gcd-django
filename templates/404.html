@@ -18,10 +18,10 @@ Page not found
 <div class="px-2 py-2">
 Looks like you followed a bad link. If you think it's our fault, please
 <a href="{% url 'contact_form' %}">let us know.</a>
-{% page_address as page %}
+{% page_address as reported_address %}
 {% with gh="https://github.com/GrandComicsDatabase/gcd-django/issues/new" %}
 For a problem in the code of the site you can also
-<a href="{{ gh }}?body=Occurred+at+{{ page|urlencode }}">
+<a href="{{ gh }}?body=Occurred+at+{{ reported_address|urlencode }}">
 open an issue on GitHub</a>.
 {% endwith %}
 </div>

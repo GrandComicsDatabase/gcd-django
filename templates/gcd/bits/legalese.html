@@ -12,8 +12,8 @@
     </div>
   {% if error_link %}
     <div class="px-2">
-    {% page_address as page %}
-    {% blocktrans with page|urlencode as uri and error_subject|urlencode as error_sub %}
+    {% page_address as reported_address %}
+    {% blocktrans with reported_address|urlencode as uri and error_subject|urlencode as error_sub %}
     If you believe any of this data to be incorrect, please
       <a class="new_window" href="https://errors.comics.org/enter_bug.cgi?product=GCD&amp;bug_file_loc={{ uri }}&amp;short_desc={{ error_sub }}"
          target="_blank">let us know</a>.
