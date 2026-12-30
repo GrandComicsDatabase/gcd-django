@@ -31,22 +31,6 @@ OWN_ROWS = {
 }
 
 
-def _history_rows():
-    """
-    Return each foreign key to a user or an indexer that is not in OWN_ROWS,
-    with the Exists that tells whether a row points by it to the user of the
-    outer query. Used by the delete and by the filter of the user list.
-    """
-    return [
-      (relation, Exists(relation.related_model._base_manager.filter(
-        **{relation.field.name + path: OuterRef('pk')})))
-      for model, path in ((User, ''), (Indexer, '__user'))
-      for relation in model._meta.get_fields(include_hidden=True)
-      if relation.auto_created and not relation.concrete
-      and (relation.one_to_one or relation.one_to_many)
-      and str(relation.field) not in OWN_ROWS]
-
-
 class IndexerAdmin(admin.ModelAdmin):
     search_fields = ('user__first_name', 'user__last_name',
                      'user__username', 'user__email')
@@ -110,8 +94,9 @@ class ConfirmationFilter(admin.SimpleListFilter):
 
     A registration sets the date registration_expires and the confirmation
     clears it, so an account that was closed later has no date. An
-    administrator can type a date again: an account that logged in or has
-    history is left out in any case.
+    administrator can type a date again: an account that logged in or that
+    got its collector from the confirmation is left out in any case. An
+    account with history can be listed: the delete refuses it.
     """
     title = 'confirmation'
     parameter_name = 'confirmation'
@@ -128,12 +113,13 @@ class ConfirmationFilter(admin.SimpleListFilter):
         if self.value() != 'never':
             return queryset
         # A new user has no last login or, before Django 1.8, the time of
-        # its creation.
-        queryset = queryset.filter(
+        # its creation. A collector proves the confirmation only of the
+        # first kind: in 2013 each user got one, confirmed or not.
+        return queryset.filter(
           is_active=False, indexer__is_banned=False,
           indexer__registration_expires__lt=date.today()).exclude(
-          last_login__gt=F('date_joined'))
-        return queryset.filter(*(~exists for _, exists in _history_rows()))
+          last_login__gt=F('date_joined')).exclude(
+          last_login=None, collector__isnull=False)
 
 
 class AccountUserAdmin(UserAdmin):
@@ -155,10 +141,18 @@ class AccountUserAdmin(UserAdmin):
         One query asks for each foreign key to a user or an indexer whether
         a row exists. The rows are not loaded, however many there are.
         """
-        relations = _history_rows()
+        relations = [
+          (relation, relation.field.name + path)
+          for model, path in ((User, ''), (Indexer, '__user'))
+          for relation in model._meta.get_fields(include_hidden=True)
+          if relation.auto_created and not relation.concrete
+          and (relation.one_to_one or relation.one_to_many)
+          and str(relation.field) not in OWN_ROWS]
         users = User.objects.filter(pk__in=user_ids).order_by('pk')
         rows = users.values_list('username', *(
-          exists for _, exists in relations))
+          Exists(relation.related_model._base_manager.filter(
+            **{lookup: OuterRef('pk')}))
+          for relation, lookup in relations))
         kinds = []
         for relation, _ in relations:
             field, table = relation.field, relation.related_model
