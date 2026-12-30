@@ -9,7 +9,13 @@ the owner of the collection gets, as the boxes on the covers. A new order
 starts at its first page.
 {% endcomment %}
 
-{% block table.sort_url %}{% querystring table.prefixed_order_by_field=column.order_by_alias.next without "page" %}{% endblock table.sort_url %}
+{% block table.sort_link %}
+  {% with next=column.order_by_alias.next %}
+  <a class="visited:text-link-gcd"
+   href="{% querystring table.prefixed_order_by_field=next without "page" %}">
+    {{ column.header }}
+  {% endwith %}
+{% endblock table.sort_link %}
 
 {% block table %}
   {% if table.csrf_token %}
