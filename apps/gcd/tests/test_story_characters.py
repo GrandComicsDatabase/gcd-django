@@ -1079,6 +1079,32 @@ def test_preview_shows_the_characters_block_of_what_a_change_keeps(
 
 
 @pytest.mark.django_db
+def test_preview_reads_the_appearances_of_a_sequence_once(client,
+                                                          unsorted_change):
+    """
+    The preview of a sequence without characters reads the appearances of
+    characters and those of groups once each: the check of the content,
+    the check of the Characters block and the block use the same rows.
+    """
+    revision = unsorted_change.storyrevisions.get()
+    # the check of the content comes to the synopsis after the characters
+    revision.characters = revision.job_number = revision.genre = ''
+    revision.synopsis = 'Synopsis of the sequence'
+    revision.save()
+    revision.story_character_revisions.update(deleted=True)
+    revision.story_group_revisions.update(deleted=True)
+
+    with CaptureQueriesContext(connection) as queries:
+        html = _preview_html(client, unsorted_change)
+
+    assert 'Synopsis of the sequence' in html
+    assert 'Characters:' not in html
+    for table in ('oi_story_character_revision', 'oi_story_group_revision'):
+        assert sum(f'FROM `{table}`' in query['sql']
+                   for query in queries) == 1
+
+
+@pytest.mark.django_db
 def test_preview_lists_the_characters_by_the_order_of_the_change(
         client, cast, unsorted_change):
     """

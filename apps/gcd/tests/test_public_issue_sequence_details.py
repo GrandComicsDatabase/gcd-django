@@ -631,6 +631,53 @@ def test_awards_of_one_year_show_in_the_order_they_were_added(
     assert positions == sorted(positions)
 
 
+def test_variant_with_its_own_cover_reads_the_features_together(
+        client, catalog):
+    """
+    The page of a variant shows its own cover sequence and the other
+    sequences of its base issue. It reads the features of all of them
+    together: five more sequences, each with its own feature, need no
+    more queries.
+    """
+    base = catalog['issue']
+    cover_type, _ = StoryType.objects.get_or_create(
+        pk=STORY_TYPES['cover'], defaults={'name': 'cover',
+                                           'sort_code': 1006})
+    variant = Issue.objects.create(
+        series=base.series, number='1', sort_code=2, variant_of=base,
+        variant_name='Variant', variant_cover_status=3,
+        key_date='1950-01-00')
+    used = Feature.objects.get(name='Sequence detail feature')
+
+    def featured(sequence, name):
+        """Give the sequence a new feature with a genre."""
+        feature = Feature.objects.create(
+            name=name, sort_name=name, genre='western',
+            language=used.language, feature_type=used.feature_type,
+            notes='', description='')
+        sequence.feature_name.add(FeatureNameDetail.objects.create(
+            feature=feature, name=name, sort_name=name,
+            is_official_name=True))
+
+    cover = catalog['story']('Variant cover', full=False)
+    Story.objects.filter(pk=cover.pk).update(issue=variant, type=cover_type)
+    featured(cover, 'Feature of the cover')
+    featured(catalog['story']('First', full=False), 'First feature')
+    _, few = _published(client, variant)
+    for number in range(5):
+        featured(catalog['story'](f'More {number}', full=False),
+                 f'More feature {number}')
+
+    html, many = _published(client, variant)
+
+    assert html == _legacy(client, variant)[0]
+    assert b'Feature of the cover' in html
+    assert b'More feature 4' in html
+    reads = [sum('FROM `gcd_feature`' in query['sql'] for query in queries)
+             for queries in (few, many)]
+    assert reads[0] == reads[1]
+
+
 @pytest.fixture
 def indexer_hiding(client, catalog):
     """Sign in an indexer who hides the covers and the letters pages."""

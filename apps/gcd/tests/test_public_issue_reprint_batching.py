@@ -485,13 +485,12 @@ def _other_issue(shown, name):
                                 key_date='1945-01-00')
 
 
-def test_issue_level_reprints_keep_one_issue_together_up_to_their_id(
+def test_issue_level_reprints_with_one_sort_code_have_one_order(
         client, catalog):
     """
-    "Parts of this issue are reprinted" on the Issue page shows the
-    links to one other Issue together, and its two lists have one
-    defined order: sort code of the other Issue, the other Issue, the
-    id of the link.
+    "Parts of this issue are reprinted" on the Issue page lists links
+    with the same sort code in one defined order: 'from' by the id of
+    the link, 'in' by the other Issue and then the id of the link.
 
     A sort code orders the Issues of one series only, so Issues of two
     series can have the same sort code.  'From': three links with no
@@ -499,9 +498,9 @@ def test_issue_level_reprints_keep_one_issue_together_up_to_their_id(
     Series One, L2 from an Issue of Series Two made before it, L3 from
     a second sequence of the Issue of Series One.  'In': two links to
     the Issues of Series Three and Series Four, the link to the Issue
-    made last created first.  The statements of both lists end their
-    order with the other Issue and the id, so that links that tie on
-    every earlier key come in one order on every database plan.
+    made last created first.  The statements of the two lists end their
+    order with these keys, so that links that tie on the sort code
+    come in one order on every database plan.
     """
     make_issue, story = catalog
     shown = make_issue('1950-01-00')
@@ -524,18 +523,18 @@ def test_issue_level_reprints_keep_one_issue_together_up_to_their_id(
     html, queries = _published(client, shown)
 
     shown_from = [html.index(f'Issue link {label}'.encode())
-                  for label in ('L2', 'L1', 'L3')]
+                  for label in ('L1', 'L2', 'L3')]
     assert shown_from == sorted(shown_from)
     assert (html.index(b'Issue link to Three')
             < html.index(b'Issue link to Four'))
     table = Reprint._meta.db_table
-    for empty, other in (('target_id', 'origin_issue_id'),
-                         ('origin_id', 'target_issue_id')):
+    for empty, before_id in (('target_id', 'sort_code` ASC'),
+                             ('origin_id', 'target_issue_id` ASC')):
         orders = [order for where, order in _ordered_reprint_reads(queries)
                   if f'`{table}`.`{empty}` IS NULL' in where]
         assert len(orders) == 1, orders
         assert orders[0].endswith(
-            f'`{table}`.`{other}` ASC, `{table}`.`id` ASC'), orders[0]
+            f'{before_id}, `{table}`.`id` ASC'), orders[0]
 
 
 def test_issue_level_reprints_list_lower_sort_codes_first(client, catalog):

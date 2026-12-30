@@ -270,13 +270,13 @@ def _issue_in_new_series(issue, name):
                                 key_date='1945-01-00')
 
 
-def test_preview_issue_level_link_revisions_keep_one_issue_together(
+def test_preview_issue_level_link_revisions_have_one_order(
         client, preview_data):
     """
     The Preview of an issue change shows "Parts of this issue are
     reprinted" from the link revisions of the change in the order of
-    the Issue page: sort code of the other Issue, the other Issue, the
-    id of the link revision.
+    the Issue page.  Link revisions with the same sort code come 'from'
+    by their id, 'in' by the other Issue and then by their id.
 
     'From': three new link revisions with no sequence on the previewed
     side, L1 from a sequence of an Issue of Series One, L2 from an
@@ -284,7 +284,7 @@ def test_preview_issue_level_link_revisions_keep_one_issue_together(
     the Issue of Series One.  'In': two new link revisions to the
     Issues of Series Three and Series Four, the one to the Issue made
     last created first.  The statements that read the link revisions
-    end their order with the other Issue and the id.
+    end their order with these keys.
     """
     issue, change, url, _, story, _ = preview_data
     series_two = _issue_in_new_series(issue, 'Series Two')
@@ -306,7 +306,7 @@ def test_preview_issue_level_link_revisions_keep_one_issue_together(
     body, queries = _preview(client, url)
 
     shown_from = [body.index(f'Issue link revision {label}'.encode())
-                  for label in ('L2', 'L1', 'L3')]
+                  for label in ('L1', 'L2', 'L3')]
     assert shown_from == sorted(shown_from)
     assert (body.index(b'Issue link revision to Three')
             < body.index(b'Issue link revision to Four'))
@@ -321,6 +321,6 @@ def test_preview_issue_level_link_revisions_keep_one_issue_together(
     orders = [order for order in orders
               if 'key_date' not in order and 'sort_code' in order]
     assert len(orders) == 2, orders
-    for other in ('origin_issue_id', 'target_issue_id'):
-        ends = f'`{table}`.`{other}` ASC, `{table}`.`id` ASC'
+    for before_id in ('sort_code` ASC', 'target_issue_id` ASC'):
+        ends = f'{before_id}, `{table}`.`id` ASC'
         assert sum(order.endswith(ends) for order in orders) == 1, orders

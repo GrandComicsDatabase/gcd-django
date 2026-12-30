@@ -1295,7 +1295,7 @@ class Story(GcdData):
         return self.awards.exclude(deleted=True).order_by('award_year', 'id')
 
     def process_appearing_characters(self):
-        if getattr(self, '_public_empty_character_panel', False):
+        if getattr(self, '_public_has_linked_characters', None) is False:
             return [], []
         return process_appearing_characters(self)
 

@@ -7818,13 +7818,23 @@ class PreviewStory(Story):
 
     @property
     def active_characters(self):
-        """The appearances of characters of the sequence revision."""
-        return self.revision.active_characters
+        """
+        The appearances of characters of the sequence revision, read once
+        for has_characters and the Characters block of the preview.
+        """
+        if not hasattr(self, '_active_characters'):
+            self._active_characters = self.revision.active_characters
+        return self._active_characters
 
     @property
     def active_groups(self):
-        """The appearances of groups of the sequence revision."""
-        return self.revision.active_groups
+        """
+        The appearances of groups of the sequence revision, read once for
+        has_characters and the Characters block of the preview.
+        """
+        if not hasattr(self, '_active_groups'):
+            self._active_groups = self.revision.active_groups
+        return self._active_groups
 
     @property
     def character_orders(self):
@@ -7891,8 +7901,7 @@ class PreviewStory(Story):
 
     def has_characters(self):
         return self.revision.characters or \
-          self.revision.story_character_revisions.exclude(deleted=True) or \
-          self.revision.story_group_revisions.exclude(deleted=True)
+          self.active_characters or self.active_groups
 
     def show_characters(self):
         return self._show_characters(self)

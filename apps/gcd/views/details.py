@@ -6300,8 +6300,7 @@ def _mark_empty_public_character_panels(stories):
 
     Story.has_characters reads _public_has_linked_characters (has_content
     and tw_single_story.html call it), and process_appearing_characters
-    skips the read of the rows when _public_empty_character_panel is set
-    (Name text, but no linked character or group). Deleted rows do not
+    ends at once for a Story with neither. Deleted rows do not
     count: a sequence that has no text and only deleted rows shows no
     Characters label. stories are the Stories whose details show.
     It reads no row: it uses the lists of appearances without the deleted
@@ -6309,10 +6308,8 @@ def _mark_empty_public_character_panels(stories):
     show_issue calls it after that loader.
     """
     for story in stories:
-        linked = bool(story.active_characters) or bool(story.active_groups)
-        story._public_has_linked_characters = linked
-        if story.characters and not linked:
-            story._public_empty_character_panel = True
+        story._public_has_linked_characters = bool(
+            story.active_characters) or bool(story.active_groups)
 
 
 def issue(request, issue_id):
@@ -6562,8 +6559,13 @@ def _load_public_story_details(stories):
         .prefetch_related('characterthroughorder_set').order_by('id'))
     for offset in range(0, len(stories), 250):
         batch = stories[offset:offset + 250]
-        prefetch_related_objects(batch, awards, orders,
-                                 'feature_name__feature')
+        prefetch_related_objects(batch, awards, orders, 'feature_name')
+        # Issue.shown_stories read the feature names of some Stories only (not
+        # those of the cover of a variant): 'feature_name__feature' would
+        # leave out the features of the others.
+        prefetch_related_objects([name for story in batch
+                                  for name in story.feature_name.all()],
+                                 'feature')
         # Taggit refuses a Prefetch with its own queryset, and the order
         # must follow the database collation, so read the tags here.
         keywords = {}

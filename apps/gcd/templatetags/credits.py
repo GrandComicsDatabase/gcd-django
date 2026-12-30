@@ -938,8 +938,7 @@ def show_reprints_for_issue(issue):
 
     from_reprints = issue.from_reprints\
                          .select_related('origin_issue__series__publisher')\
-                         .order_by('origin_issue__sort_code',
-                                   'origin_issue_id', 'id')
+                         .order_by('origin_issue__sort_code', 'id')
     reprint = generate_reprint_notes(from_reprints=from_reprints)
 
     to_reprints = issue.to_reprints\
