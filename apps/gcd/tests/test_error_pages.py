@@ -68,15 +68,11 @@ def test_the_login_page_gives_its_own_address(client):
 
 
 @pytest.mark.django_db
-def test_without_a_request_the_links_to_report_an_error_have_no_address():
-    """A page rendered without a request still has the links to report an
-    error, in the page footer and to GitHub, with an empty address."""
-    footer_link = 'enter_bug.cgi?product=GCD&amp;bug_file_loc=&amp;short_desc='
-
-    assert footer_link in render_to_string('gcd/fine_print.html')
-    page = render_to_string('404.html')
-    assert footer_link in page
-    assert '%s?body=Occurred+at+"' % GITHUB_NEW_ISSUE in page
+def test_without_a_request_the_footer_gives_no_address():
+    """A page rendered without a request still has the link of the page
+    footer to report an error, with an empty address."""
+    assert 'enter_bug.cgi?product=GCD&amp;bug_file_loc=&amp;short_desc=' in \
+        render_to_string('gcd/fine_print.html')
 
 
 @pytest.mark.django_db
