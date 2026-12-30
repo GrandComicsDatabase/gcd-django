@@ -1,7 +1,10 @@
 {% extends "gcd/tw_object_base.html" %}
+{% load i18n %}
 
 {% block title %}
-  GCD :: Character Relation :: {{ character_relation.from_character }} - {{ character_relation.to_character }}
+  GCD :: {% trans "Character Relation" %} ::
+  {{ character_relation.from_character }} -
+  {{ character_relation.to_character }}
 {% endblock %}
 
 {% block header %}
@@ -17,16 +20,16 @@
       <div class="flex">
         <div>
           <ul>
-            <li><span class="font-bold">Character:</span>
+            <li><span class="font-bold">{% trans "Character:" %}</span>
               <a href="{{ character_relation.from_character.get_absolute_url }}">{{ character_relation.from_character }}</a>
             </li>
-            <li><span class="font-bold">Relation:</span>
+            <li><span class="font-bold">{% trans "Relation:" %}</span>
               {{ character_relation.relation_type }}</li>
-            <li><span class="font-bold">Character:</span>
+            <li><span class="font-bold">{% trans "Character:" %}</span>
               <a href="{{ character_relation.to_character.get_absolute_url }}">{{ character_relation.to_character }}</a>
             </li>
   {% if character_relation.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ character_relation.notes|urlizetrunc:75|linebreaksbr }}</li>
   {% endif %}
           </ul>

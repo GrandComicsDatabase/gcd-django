@@ -3,12 +3,16 @@
 {% load display %}
 
 {% block title %}
-GCD :: Group Universe :: {{ group.name }} - {{ universe_name }}
+{% blocktrans trimmed with name=group.name universe=universe_name %}
+  GCD :: Group Universe :: {{ name }} - {{ universe }}
+{% endblocktrans %}
 {% endblock %}
 
 {% block header %}
 <h1 class="bg-blue-100 px-1 lg:px-2">
-    {{ group.name }} with origin {{ universe_name }}
+    {% blocktrans trimmed with name=group.name universe=universe_name %}
+      {{ name }} with origin {{ universe }}
+    {% endblocktrans %}
 </h1>
 {% endblock %}
 
@@ -31,26 +35,35 @@ GCD :: Group Universe :: {{ group.name }} - {{ universe_name }}
           <table class="[&_:is(th,td):where(:nth-child(1),)]:align-top [&_:is(th,td):where(:nth-child(1),)]:text-right [&_:is(th,td):where(:nth-child(1),)]:font-bold">
 {% if group.disambiguation %}
             <tr>
-              <td>Disambiguation:</td>
+              <td>{% trans "Disambiguation:" %}</td>
               <td>{{ group.disambiguation }}</td>
             </tr>
 {% endif %}
           </table>
           <ul class="object-page-link-list">
-            <li><a href='{% url "group_origin_universe_creators" group_id=group.id universe_id=universe_id %}'>Creator List</a></li>
-            <li><a href='{% url "group_origin_universe_creator_names" group_id=group.id universe_id=universe_id %}'>Creator Name List</a></li>
-            <li><a href='{% url "group_origin_universe_issues" group_id=group.id universe_id=universe_id %}'>Issue List</a></li>
-            <li><a href='{% url "group_origin_universe_covers" group_id=group.id universe_id=universe_id %}'>Cover List</a></li>
-            <li><a href='{% url "group_origin_universe_series" group_id=group.id universe_id=universe_id %}'>Series List</a></li>
-            <li><a href='{% url "group_origin_universe_features" group_id=group.id universe_id=universe_id %}'>Feature List</a></li>
-            <li><a href='{% url "group_origin_universe_sequences" group_id=group.id universe_id=universe_id %}'>Sequences List</a></li>
+          {% with gid=group.id uid=universe_id %}
+            {% url "group_origin_universe_creators" gid uid as link %}
+            <li><a href='{{ link }}'>{% trans "Creator List" %}</a></li>
+            {% url "group_origin_universe_creator_names" gid uid as link %}
+            <li><a href='{{ link }}'>{% trans "Creator Name List" %}</a></li>
+            {% url "group_origin_universe_issues" gid uid as link %}
+            <li><a href='{{ link }}'>{% trans "Issue List" %}</a></li>
+            {% url "group_origin_universe_covers" gid uid as link %}
+            <li><a href='{{ link }}'>{% trans "Cover List" %}</a></li>
+            {% url "group_origin_universe_series" gid uid as link %}
+            <li><a href='{{ link }}'>{% trans "Series List" %}</a></li>
+            {% url "group_origin_universe_features" gid uid as link %}
+            <li><a href='{{ link }}'>{% trans "Feature List" %}</a></li>
+            {% url "group_origin_universe_sequences" gid uid as link %}
+            <li><a href='{{ link }}'>{% trans "Sequences List" %}</a></li>
+          {% endwith %}
           </ul>
-          <h3>Name:</h3>
+          <h3>{% trans "Name:" %}</h3>
           <ol class="ps-4">
             <a href='{% url "group_name_origin_universe_issues" group_name_id=group.official_name.id universe_id=universe_id %}'>{{ group.official_name.name }}</a>
           </ol>
           {% if additional_names %}
-            <h3>Additional Names:</h3>
+            <h3>{% trans "Additional Names:" %}</h3>
             <ol class="ps-6 object-page-numbered-list">
             {% for name in additional_names %}
               <li class="break-inside-avoid-column">
@@ -66,12 +79,15 @@ GCD :: Group Universe :: {{ group.name }} - {{ universe_name }}
 </table>
 {% if active_universe_appearances %}
 <hr>
-<h3>Appearances With a Story Universe:</h3>
+<h3>{% trans "Appearances With a Story Universe:" %}</h3>
 <table >
   <tr>
     <td class="px-2">&bull;</td>
     <td>
-      <a href='{% url "group_origin_universe_story_issues_per_universe" group_id=group.id universe_id=universe_id story_universe_id=-1 %}'>without a universe</a>
+      {% with view="group_origin_universe_story_issues_per_universe" %}
+      {% url view group.id universe_id -1 as link %}
+      <a href='{{ link }}'>{% trans "without a universe" %}</a>
+      {% endwith %}
     </td>
   </tr>
   {% for universe in active_universe_appearances %}
@@ -88,7 +104,7 @@ GCD :: Group Universe :: {{ group.name }} - {{ universe_name }}
 
 {% block www_my_comics_cross_link %}
   {% url "group_origin_universe" group_id=group.id universe_id=universe_id as object_url %}
-  {% with model_name='Group' object_url=object_url %}
+  {% with model_name=_('Group') object_url=object_url %}
     {{ block.super }}
   {% endwith %}
 {% endblock %}

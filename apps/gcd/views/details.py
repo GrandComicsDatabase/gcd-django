@@ -29,6 +29,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -4814,7 +4815,7 @@ def show_character(request, character, preview=False):
         selected_issue = issues[randint(0, issues.count()-1)]
         image_tag = get_image_tag(cover=selected_issue.cover_set.first(),
                                   zoom_level=ZOOM_MEDIUM,
-                                  alt_text='Random Cover from Character')
+                                  alt_text=_('Random Cover from Character'))
     else:
         image_tag = ''
         selected_issue = None
@@ -5079,7 +5080,7 @@ def character_origin_universe(request, character_id, universe_id):
         image_tag = get_image_tag(
           cover=selected_issue.cover_set.first(),
           zoom_level=ZOOM_MEDIUM,
-          alt_text='Random Cover from Character with origin Universe')
+          alt_text=_('Random Cover from Character with origin Universe'))
     else:
         image_tag = ''
         selected_issue = None
@@ -5607,7 +5608,7 @@ def show_group(request, group, preview=False):
         selected_issue = issues[randint(0, issues.count()-1)]
         image_tag = get_image_tag(cover=selected_issue.cover_set.first(),
                                   zoom_level=ZOOM_MEDIUM,
-                                  alt_text='Random Cover from Group')
+                                  alt_text=_('Random Cover from Group'))
     else:
         image_tag = ''
         selected_issue = None
@@ -5655,7 +5656,7 @@ def group_origin_universe(request, group_id, universe_id):
         image_tag = get_image_tag(
           cover=selected_issue.cover_set.first(),
           zoom_level=ZOOM_MEDIUM,
-          alt_text='Random Cover from Group with origin Universe')
+          alt_text=_('Random Cover from Group with origin Universe'))
     else:
         image_tag = ''
         selected_issue = None

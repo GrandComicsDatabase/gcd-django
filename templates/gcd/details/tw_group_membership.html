@@ -1,7 +1,12 @@
 {% extends "gcd/tw_object_base.html" %}
+{% load i18n %}
 
 {% block title %}
-  GCD :: Group Membership :: {{ group_membership.character }} in {{ group_membership.group }}
+  {% with character=group_membership.character %}
+  {% blocktrans trimmed with group=group_membership.group %}
+    GCD :: Group Membership :: {{ character }} in {{ group }}
+  {% endblocktrans %}
+  {% endwith %}
 {% endblock %}
 
 {% block header %}
@@ -17,23 +22,28 @@
       <div class="flex">
         <div>
           <ul>
-            <li><span class="font-bold">Character:</span>
+            <li><span class="font-bold">{% trans "Character:" %}</span>
               <a href="{{ group_membership.character.get_absolute_url }}">{{ group_membership.character }}</a>
             </li>
-            <li><span class="font-bold">Relation:</span>
+            <li><span class="font-bold">{% trans "Relation:" %}</span>
               {{ group_membership.membership_type }}</li>
-            <li><span class="font-bold">Group:</span>
+            <li><span class="font-bold">{% trans "Group:" %}</span>
               <a href="{{ group_membership.group.get_absolute_url }}">{{ group_membership.group }}</a>
-            </li><span class="font-bold">Years:</span>
+            </li><span class="font-bold">{% trans "Years:" %}</span>
               {{ group_membership.display_years }}
             </li>
   {% if group_membership.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ group_membership.notes|urlizetrunc:75|linebreaksbr }}</li>
   {% endif %}
           </ul>
           <ul class="object-page-link-list">
-            <li><a href="{% url 'character_issues_group' character_id=group_membership.character.id group_id=group_membership.group.id %}">Issue List</a></li>
+          {% with character=group_membership.character %}
+          {% with group=group_membership.group %}
+            {% url "character_issues_group" character.id group.id as link %}
+            <li><a href="{{ link }}">{% trans "Issue List" %}</a></li>
+          {% endwith %}
+          {% endwith %}
           </ul>
         </div>
       </div> 

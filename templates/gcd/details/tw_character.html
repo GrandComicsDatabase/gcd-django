@@ -5,7 +5,7 @@
 {% load django_tables2 %}
 
 {% block title %}
-GCD :: Character :: {{ character.name }}
+GCD :: {% trans "Character" %} :: {{ character.name }}
 {% endblock %}
 
 {% block header %}
@@ -31,55 +31,72 @@ GCD :: Character :: {{ character.name }}
           <table class="[&_:is(th,td):where(:nth-child(1),)]:align-top [&_:is(th,td):where(:nth-child(1),)]:text-right [&_:is(th,td):where(:nth-child(1),)]:font-bold">
 {% if character.disambiguation %}
             <tr>
-              <td>Disambiguation:</td>
+              <td>{% trans "Disambiguation:" %}</td>
               <td>{{ character.disambiguation }}</td>
             </tr>
 {% endif %}
 {% if character.universe %}
             <tr>
-              <td>Universe:</td>
-              <td>{{ character.universe|absolute_url }} <span class="text-sm italic">(deprecated)</span></td>
+              <td>{% trans "Universe:" %}</td>
+              <td>{{ character.universe|absolute_url }} <span
+                class="text-sm italic">{% trans "(deprecated)" %}</span></td>
             </tr>
 {% endif %}
 {% if character.year_first_published %}
             <tr>
-              <td class="sm:w-36">First Published in:</td>
+              <td class="sm:w-36">{% trans "First Published in:" %}</td>
               <td>{{ character.display_year_first_published }}</td>
             </tr>
 {% endif %}
 {% if character.has_keywords %}
             <tr>
-              <td>Keywords:</td>
+              <td>{% trans "Keywords:" %}</td>
               <td>{{ character|show_keywords:'character' }}</td>
             </tr>
 {% endif %}
           </table>  
           <ul class="object-page-link-list">
-            <li><a href='{% url "character_creators" character_id=character.id %}'>Creator List</a></li>
-            <li><a href='{% url "character_creator_names" character_id=character.id %}'>Creator Name List</a></li>
-            <li><a href='{% url "character_issues" character_id=character.id %}'>Issue List</a></li>
+            {% url "character_creators" character_id=character.id as link %}
+            <li><a href='{{ link }}'>{% trans "Creator List" %}</a></li>
+            {% url "character_creator_names" character.id as link %}
+            <li><a href='{{ link }}'>{% trans "Creator Name List" %}</a></li>
+            {% url "character_issues" character_id=character.id as link %}
+            <li><a href='{{ link }}'>{% trans "Issue List" %}</a></li>
       {% if character.active_specifications %}
-            <li class="break-inside-avoid-column"><a href='{% url "character_issues_down" character_id=character.id %}'>Issue List, including specifications</a></li>
+            {% url "character_issues_down" character_id=character.id as link %}
+            {% trans "Issue List, including specifications" as text %}
+            <li class="break-inside-avoid-column"><a
+              href='{{ link }}'>{{ text }}</a></li>
       {% endif %}
       {% if character.active_generalisations and not character.universe %}
-            <li class="break-inside-avoid-column"><a href='{% url "character_issues_up" character_id=character.id %}'>Issue List, including generalisations</a></li>
+            {% url "character_issues_up" character_id=character.id as link %}
+            {% trans "Issue List, including generalisations" as text %}
+            <li class="break-inside-avoid-column"><a
+              href='{{ link }}'>{{ text }}</a></li>
       {% endif %}
-            <li><a href='{% url "character_covers" character_id=character.id %}'>Cover List</a></li>
-            <li><a href='{% url "character_series" character_id=character.id %}'>Series List</a></li>
-            <li><a href='{% url "character_features" character_id=character.id %}'>Feature List</a></li>
-            <li><a href='{% url "character_characters" character_id=character.id %}'>Characters Appeared With</a></li>
-            <li><a href='{% url "character_groups" character_id=character.id %}'>Group List</a></li>
-            <li><a href='{% url "character_sequences" character_id=character.id %}'>Sequences List</a></li>
+            {% url "character_covers" character_id=character.id as link %}
+            <li><a href='{{ link }}'>{% trans "Cover List" %}</a></li>
+            {% url "character_series" character_id=character.id as link %}
+            <li><a href='{{ link }}'>{% trans "Series List" %}</a></li>
+            {% url "character_features" character_id=character.id as link %}
+            <li><a href='{{ link }}'>{% trans "Feature List" %}</a></li>
+            {% url "character_characters" character_id=character.id as link %}
+            <li><a
+              href='{{ link }}'>{% trans "Characters Appeared With" %}</a></li>
+            {% url "character_groups" character_id=character.id as link %}
+            <li><a href='{{ link }}'>{% trans "Group List" %}</a></li>
+            {% url "character_sequences" character_id=character.id as link %}
+            <li><a href='{{ link }}'>{% trans "Sequences List" %}</a></li>
           </ul>
       {% with object=character %}
         {% include "gcd/bits/external_links.html" %}
       {% endwith %}
-        <h3>Name:</h3>
+        <h3>{% trans "Name:" %}</h3>
           <ol class="ps-4">
             <a href='{% url "character_name_issues" character_name_id=character.official_name.id %}'>{{ character.official_name.name }}</a>
           </ol>
       {% if additional_names %}
-        <h3>Additional Names:</h3>
+        <h3>{% trans "Additional Names:" %}</h3>
           <ol class="ps-6 object-page-numbered-list">
         {% for name in additional_names %}
             <li class="break-inside-avoid-column">
@@ -94,11 +111,11 @@ GCD :: Character :: {{ character.name }}
   </tr> 
 </table>
 {% if character.description %}
-<h3 class="mt-2">Description:</h3>
+<h3 class="mt-2">{% trans "Description:" %}</h3>
 {{ character.description|render_markdown }}
 {% endif %}
 {% if character.notes %}
-<h3 class="mt-2">Notes:</h3>
+<h3 class="mt-2">{% trans "Notes:" %}</h3>
 {{ character.notes|render_markdown }}
 {% endif %}
 {% endblock %}
@@ -109,21 +126,22 @@ GCD :: Character :: {{ character.name }}
   {% endwith %}
   {% if request.user.is_authenticated %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_character_relation' character_id=character.id %}">
-    Add Character Relation</a></btn>
+    {% trans "Add Character Relation" %}</a></btn>
   <btn class="btn btn-blue-editing"><a href="{% url 'add_group_membership' character_id=character.id %}">
-    Add Group Membership</a></btn>
+    {% trans "Add Group Membership" %}</a></btn>
   {% endif %}
 {% endblock %}
 
 {% block content %}
 {% if character.active_universe_origins %}
 <hr>
-<h3>Overviews of Character Origin Universe:</h3>
+<h3>{% trans "Overviews of Character Origin Universe:" %}</h3>
 <table>
   <tr>
     <td class="px-2 align-top">&bull;</td>
     <td>
-      <a href='{% url "character_origin_universe" character_id=character.id universe_id=-1 %}'>without a universe</a>
+      {% url "character_origin_universe" character.id -1 as link %}
+      <a href='{{ link }}'>{% trans "without a universe" %}</a>
     </td>
   </tr>
   {% for universe in character.active_universe_origins %}
@@ -139,12 +157,13 @@ GCD :: Character :: {{ character.name }}
 {% endif %}
 {% if character.active_universe_appearances %}
 <hr>
-<h3>Appearances With a Story Universe:</h3>
+<h3>{% trans "Appearances With a Story Universe:" %}</h3>
 <table >
   <tr>
     <td class="px-2">&bull;</td>
     <td>
-      <a href='{% url "character_story_issues_per_universe" character_id=character.id story_universe_id=-1 %}'>without a universe</a>
+      {% url "character_story_issues_per_universe" character.id -1 as link %}
+      <a href='{{ link }}'>{% trans "without a universe" %}</a>
     </td>
   </tr>
   {% for universe in character.active_universe_appearances %}
@@ -159,14 +178,14 @@ GCD :: Character :: {{ character.name }}
 {% endif %}
 {% if character.active_relations_own %}
 <hr>
-<h3>Relations:</h3>
+<h3>{% trans "Relations:" %}</h3>
 <ol class="object-page-numbered-list list-disc">
   {% for relation in character.active_relations_own %}
     {% with relation_info=relation|pre_process_relation:character %}
   <li class="break-inside-avoid-column">
     <a href="{% url 'show_character_relation' character_relation_id=relation.id %}">{{ relation_info.1 }}</a> - <a href="{% url 'show_character' character_id=relation_info.0.id %}">{{ relation_info.0 }}</a>
       {% if relation.notes %}
-      <br><strong>Notes: </strong>{{ relation.notes }}
+      <br><strong>{% trans "Notes:" %} </strong>{{ relation.notes }}
       {% endif %}
   </li>
     {% endwith %}
@@ -176,14 +195,14 @@ GCD :: Character :: {{ character.name }}
 
 {% if character.active_translations %}
 <hr>
-<h3>Translations:</h3>
+<h3>{% trans "Translations:" %}</h3>
 <ol class="object-page-numbered-list">
   {% for relation in character.active_translations %}
     {% with relation_info=relation|pre_process_relation:character %}
   <li class="break-inside-avoid-column">
     <a href="{% url 'show_character_relation' character_relation_id=relation.id %}">{{ relation_info.1 }}</a> - <a href="{% url 'show_character' character_id=relation_info.0.id %}">{{ relation_info.0.translation_descriptor }}</a>
       {% if relation.notes %}
-      <br><strong>Notes: </strong>{{ relation.notes }}
+      <br><strong>{% trans "Notes:" %} </strong>{{ relation.notes }}
       {% endif %}
   </li>
     {% endwith %}
@@ -193,13 +212,13 @@ GCD :: Character :: {{ character.name }}
 
 {% if character.active_alternate_universe_versions %}
 <hr>
-<h3>Alternate Universe Version:</h3>
+<h3>{% trans "Alternate Universe Version:" %}</h3>
 <ol class="object-page-numbered-list">
   {% for relation in character.active_alternate_universe_versions %}
   <li class="break-inside-avoid-column">
     <a href="{% url 'show_character' character_id=relation.to_character.id %}">{{ relation.to_character.descriptor }}</a>
     {% if relation.notes %}
-    <br><strong>Notes: </strong>{{ relation.notes }}
+    <br><strong>{% trans "Notes:" %} </strong>{{ relation.notes }}
     {% endif %}
   </li>
   {% endfor %}
@@ -208,7 +227,7 @@ GCD :: Character :: {{ character.name }}
 
 {% if character.active_memberships %}
 <hr>
-<h3>Group Memberships:</h3>
+<h3>{% trans "Group Memberships:" %}</h3>
 <ol class="object-page-numbered-list">
   {% for membership in character.active_memberships %}
   <li class="break-inside-avoid-column">
@@ -216,7 +235,7 @@ GCD :: Character :: {{ character.name }}
     <br>
     <a href="{% url 'show_group_membership' group_membership_id=membership.id %}">{{ membership.display_years }} ({{ membership.membership_type }}</a>)
     {% if membership.notes %}
-    <br><strong>Notes: </strong>{{ membership.notes }}
+    <br><strong>{% trans "Notes:" %} </strong>{{ membership.notes }}
     {% endif %}
   </li>
   {% endfor %}
@@ -226,7 +245,7 @@ GCD :: Character :: {{ character.name }}
 
 {% block www_my_comics_cross_link %}
   {% url "show_character" character_id=character.id as object_url %}
-  {% with model_name='Character' object_url=object_url %}
+  {% with model_name=_('Character') object_url=object_url %}
     {{ block.super }}
   {% endwith %}
 {% endblock %}
