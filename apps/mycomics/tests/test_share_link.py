@@ -133,6 +133,21 @@ def test_owner_creates_and_withdraws_the_secret_link(client, data):
     assert len(new_key) == 43 and new_key != key
 
 
+def test_the_secret_link_stands_at_the_bottom_of_the_page(client, data):
+    """The page of the owner has the secret link once, below the
+    buttons that follow the covers; with no item in the collection too.
+    Source: the maintainer on #1004, "The secret link on top reduced
+    vertical screen space. Should be a different place, bottom ?"."""
+    client.force_login(data.owner)
+    for collection in (data.want, data.have):
+        _share(collection)
+        page = client.get(_collection_url(collection)).content.decode()
+        assert page.count('id="share-url"') == 1
+        link = page.index('for="share-url"')
+        assert page.index('Filters') < page.index('Needed Covers') < link
+        assert link < page.index('id="share-url"')
+
+
 @pytest.mark.parametrize('reader', [None, 'reader'])
 def test_the_link_reads_the_collection_without_owner_controls(
   client, data, reader):
