@@ -240,13 +240,15 @@ def test_bonds_sort_by_the_dates_of_the_issue(catalog):  # noqa: F811
                                        ('target', 'origin')))
 def test_bond_compares_from_both_sides(catalog, far, near,  # noqa: F811
                                        named):
-    """The record of 1966 stands before the issue of 1970 on either side
-    of the comparison: as the first or the last issue of its series, or
-    named by the bond. The comparison reads nothing more."""
+    """The record of 1966 stands between the issues of 1964 and of 1970
+    on either side of the comparison: as the first or the last issue of
+    its series, or named by the bond. The comparison reads nothing
+    more."""
     kind = SeriesBondType.objects.first()
     for name, fields in (
             ('Record Series', {'variant_of': catalog.base,
                                'relation_type': ALSO_KNOWN_AS}),
+            ('Early Series', {'key_date': '1964-01-00'}),
             ('Third Series', {'key_date': '1970-01-00'})):
         series = _series(catalog.publisher, name, 1980, 1980, 1)
         issue = Issue.objects.create(series=series, number='1', sort_code=1,
@@ -263,9 +265,11 @@ def test_bond_compares_from_both_sides(catalog, far, near,  # noqa: F811
                                far + '_issue': issue if named else None})
     bonds = {bond.far_series.name: bond
              for bond in catalog.base_series.series_relative_bonds()}
-    record, third = bonds['Record Series'], bonds['Third Series']
+    early, record, third = [
+        bonds[name + ' Series'] for name in ('Early', 'Record', 'Third')]
     with CaptureQueriesContext(connection) as captured:
-        assert record < third
+        assert early < record < third
+        assert not record < early
         assert not third < record
     assert len(captured) == 0
 
