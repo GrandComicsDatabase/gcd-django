@@ -1022,14 +1022,33 @@ def test_filter_tells_a_registration_from_a_closed_account(
     assert _never_confirmed(admin_client) == {never.pk}
 
 
+def test_filter_leaves_out_a_confirmed_account_with_a_typed_date(
+      admin_client, client, indexer, monkeypatch):
+    """
+    #190: an account that opened its link and did not log in is not listed,
+    also when an administrator closes it and types a date in its profile.
+    """
+    user = _register(client, monkeypatch, 'confirmed', indexer.country)
+    client.get('/accounts/confirm/%s/' % user.indexer.registration_key)
+    user.refresh_from_db()
+    assert user.is_active and user.last_login is None
+    User.objects.filter(pk=user.pk).update(is_active=False)
+    Indexer.objects.filter(user=user).update(
+      registration_expires=date.today() - timedelta(8))
+
+    assert _never_confirmed(admin_client) == set()
+
+
 def test_filter_lists_accounts_made_by_an_old_django(admin_client, indexer):
     """
     #190: before Django 1.8 a new user got the time of its creation as its
-    last login. It is listed as one with no last login is.
+    last login, and in 2013 each user got My Comics collections, confirmed
+    or not. Such a user is listed as one with no last login is.
     """
     now = timezone.now()
     old = _unconfirmed('old', indexer.country,
                        {'date_joined': now, 'last_login': now})
+    Collector.objects.create_collector(old)
     new = _unconfirmed('new', indexer.country)
 
     assert _never_confirmed(admin_client) == {old.pk, new.pk}
@@ -1068,20 +1087,24 @@ def test_filter_leaves_out_a_key_that_ends_today(admin_client, indexer):
     assert user.is_active
 
 
-@pytest.mark.parametrize('rows', [
-  'changesets', 'votes', 'changesetcomment_set',
-  'indexer.reservation_set', 'indexer.index_credit_set'])
-def test_filter_leaves_out_an_account_with_history(admin_client, indexer,
-                                                   row_values, rows):
+@pytest.mark.parametrize('rows, reason', [
+  ('indexer.reservation_set', 'reservations (indexer)'),
+  ('indexer.index_credit_set', 'index credits (indexer)')])
+def test_filter_lists_an_account_with_old_index_data(
+      admin_client, indexer, row_values, rows, reason):
     """
-    #190: an account with a change, a vote, a comment or old index data is
-    not listed, also when its date of registration is out of date.
+    #190: old index data is no confirmation, so its account is listed. The
+    delete keeps the account and names the data (#1297).
     """
-    listed = _unconfirmed('listed', indexer.country)
-    history = attrgetter(rows)(_unconfirmed('left_out', indexer.country))
+    user = _unconfirmed('old_data', indexer.country)
+    history = attrgetter(rows)(user)
     history.create(**row_values[history.model])
 
-    assert _never_confirmed(admin_client) == {listed.pk}
+    assert _never_confirmed(admin_client) == {user.pk}
+
+    page = _select_users(admin_client, [user], post='yes').content.decode()
+    assert '<li>old_data: %s</li>' % reason in page
+    assert history.exists()
 
 
 def test_filter_leaves_out_an_account_that_used_my_comics(
@@ -1113,3 +1136,16 @@ def test_filter_deletes_nothing_and_is_off_at_first(admin_client, indexer):
       'name="_selected_action" value="([0-9]+)"', page)} == users
     assert _never_confirmed(admin_client) == {user.pk}
     assert set(User.objects.values_list('pk', flat=True)) == users
+
+
+def test_filter_is_added_to_those_of_django(admin_client):
+    """
+    #190: the user list keeps the filters that Django gives it.
+    """
+    Group.objects.get_or_create(name='indexer')
+
+    page = admin_client.get(USER_LIST_URL).content.decode()
+
+    assert re.findall(r'<summary>\s*By (.*?)\s*</summary>', page) == [
+      'staff status', 'superuser status', 'active', 'groups',
+      'confirmation']
