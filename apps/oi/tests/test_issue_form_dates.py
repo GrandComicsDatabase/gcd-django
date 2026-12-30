@@ -195,8 +195,10 @@ def edit_wrong_dates(any_added_issue, any_editing_changeset, any_indexer):
       publisher=any_added_issue.series.publisher, revision=revision,
       user=any_indexer)
 
-    def post(**changed):
-        """Post the page as rendered, with these boxes changed."""
+    def post(saved_day=29, **changed):
+        """Post the page as rendered, with these boxes changed. The saved
+        on-sale date may have another day."""
+        revision.day_on_sale = saved_day
         data = _post_data(form_class(instance=revision))
         data.update(changed)
         return form_class(data, instance=revision)
@@ -229,6 +231,8 @@ def test_saved_day_that_does_not_exist_does_not_stop_an_edit(
     ({'key_date': '1997-02-30'}, 'key_date', KEY_DATE_WRONG % '1997-02-30'),
     ({'day_on_sale': '30'}, 'day_on_sale', ON_SALE_WRONG % '1997-02-30'),
     ({'month_on_sale': '4', 'day_on_sale': '31'}, 'day_on_sale',
+     ON_SALE_WRONG % '1997-04-31'),
+    ({'saved_day': 31, 'month_on_sale': '4'}, 'day_on_sale',
      ON_SALE_WRONG % '1997-04-31'),
     ({'year_on_sale': '1998'}, 'day_on_sale', ON_SALE_WRONG % '1998-02-29')])
 def test_another_day_that_does_not_exist_is_refused(edit_wrong_dates, changed,
