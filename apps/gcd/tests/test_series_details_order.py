@@ -77,6 +77,22 @@ def test_roman_volumes_sort_by_their_value(client, series):
         volumes[::-1] + no_number[::-1])
 
 
+def test_volumes_sort_by_the_right_number(client, series):
+    """
+    The number in brackets after a misprint is the volume, "24 [34]" is
+    34. A digit of double width counts as a digit.
+    """
+    volumes = ['[3]', '13', '1\uff14', 'XV [15]', '17', '17 [18]',
+               '28 [23]', '25 [Limited Edition]', '33', '24 [34]', '35',
+               '28 [38]', '100', '9999999999', '10000000000',
+               '99999999999999999999']
+    _add(series, 'volume', ['', '?'] + volumes[::-1])
+
+    assert _shown(client, series, 'volume', 'volume') == volumes + ['', '?']
+    assert _shown(client, series, 'volume', '-volume') == (
+        volumes[::-1] + ['?', ''])
+
+
 @pytest.mark.parametrize('sort, numbers', (
     ('volume', ['b', 'c', 'a']), ('-volume', ['a', 'c', 'b'])))
 def test_issues_of_a_volume_keep_the_series_order(client, series, sort,
@@ -90,21 +106,21 @@ def test_issues_of_a_volume_keep_the_series_order(client, series, sort,
     assert _shown(client, series, 'number', sort) == numbers
 
 
-def test_prices_sort_as_amounts_of_a_currency(client, series):
+def test_prices_sort_by_the_first_amount(client, series):
     """
-    A price sorts by currency and amount. A free issue comes before every
-    price, an issue without an amount is last.
+    A price sorts by its first amount, whatever the currency. A free issue
+    comes before every price, an issue without an amount is last.
     """
     _add(series, 'price', ('[none]', '13.99 USD', '', '9.99 USD; 12.99 CAD',
                            '3,50 EUR DE', '0.00 Free', '2.00 USD',
                            '[10.50 USD]'))
 
     assert _shown(client, series, 'price', 'price') == [
-        '0.00 Free', '3,50 EUR DE', '2.00 USD', '9.99 USD; 12.99 CAD',
+        '0.00 Free', '2.00 USD', '3,50 EUR DE', '9.99 USD; 12.99 CAD',
         '[10.50 USD]', '13.99 USD', '', '[none]']
     assert _shown(client, series, 'price', '-price') == [
-        '13.99 USD', '[10.50 USD]', '9.99 USD; 12.99 CAD', '2.00 USD',
-        '3,50 EUR DE', '0.00 Free', '[none]', '']
+        '13.99 USD', '[10.50 USD]', '9.99 USD; 12.99 CAD', '3,50 EUR DE',
+        '2.00 USD', '0.00 Free', '[none]', '']
 
 
 def test_pounds_shillings_and_pence_sort_with_the_decimal_pounds(client,
@@ -127,9 +143,38 @@ def test_pounds_shillings_and_pence_sort_with_the_decimal_pounds(client,
     ('0,075 NLG', '2,20 NLG', '2,210 NLG; 40 BEF', '[2,25 NLG]'),
     # two spaces before the currency
     ('9.99  USD', '10.99 USD', '12.99  USD; 14.99 CAD'),
+    # half pennies: the three in the middle are one amount, so by the text
+    ('0.03 GBP', '[0.034 GBP]', '0.03 1/2 GBP', '0.03.5 GBP',
+     '0.03\xbd GBP', '0.04 GBP'),
+    ('4d [0-0-4 GBP]', '4 1/2d [0-0-4 1/2 GBP]', '4.5D [0-0-4-5 GBP]',
+     '4\xbdd [0-0-4\xbd GBP]', '5D [0-0-5 GBP]', '6d [0-0-6 GBP]',
+     '6\xbdd [0-0-6\xbd GBP]', '5p [0.05 GBP]'),
+    # points or slashes between pounds, shillings and pence
+    ('0.05 GBP', '1/- [0-1-0 GBP]', '1/6 [0.1.6 GBP]', '1/9 [0-1-9 GBP]',
+     '2/- [0/2/0 GBP]', '2/6 0-2-6 GBP'),
+    # the decimal mark can be a colon
+    ('0,60 SEK', '0:85 SEK', '1,50 SEK', '1:65 SEK; 1:65 FIM', '1.75 SEK'),
+    # a space as decimal mark, and no code of a currency
+    ('0.00 FREE', '0.00 GRATIS', '0.99 US', '2 95 USD', '3.99 US',
+     '3.99 USD'),
+    ('300,00 ITL', '695 PTAS; 4.18 EUR', '2200', '2200 ITL', '3.500',
+     '3500 ITL', '3.800', '4900 ITL', '9.900 ITL'),
+    # two marks before the decimals, and an apostrophe
+    ('1,35 NLG; 23 BEF', '1, 90 NLG; 40 BEF', '2.25 USD', "2'50 ESP"),
+    # no 0 before the mark, and new pence before the pounds
+    ('0.05 USD', '6p [0.06 GBP]', '.10 USD', '12p [0.12 GBP]',
+     '0.25 USD', '0.40 USD'),
+    # only the first price counts
+    ('9d [0-0-9 GBP]', '0.10 USD; 9d [0-0-9 GBP]',
+     '0.25 USD; 2/- [0-2-0 GBP]'),
+    ("2'50 ESP", '2.95; 1.75 GBP; 3.50 CAD', 'DEM 3,20; 22 ATS; 3 CHF',
+     '[10.00] See notes'),
+    # three digits are decimals after a lone 0 and in some currencies
+    ('0.125 USD', '2,210 NLG', '7.000 MXN', '9.990 BGN', '1,000 CR',
+     '15,000 BRZ'),
 ))
 def test_marks_in_the_amount(client, series, prices):
-    """The decimals of an amount count, after a point or a comma."""
+    """An amount counts whole, whatever the marks that it is written with."""
     _add(series, 'price', prices[1:] + prices[:1])
 
     assert _shown(client, series, 'price', 'price') == list(prices)
@@ -157,8 +202,8 @@ def test_marks_in_the_amount(client, series, prices):
 ))
 def test_marks_for_thousands(client, series, prices):
     """
-    A mark before three digits is no decimal mark in the currencies with
-    prices of thousands, nor in any currency if one more mark follows.
+    A mark before three digits is no decimal mark, but for the exceptions
+    of test_three_decimals_are_no_thousands.
     """
     _add(series, 'price', prices[1:] + prices[:1])
 
@@ -178,7 +223,10 @@ def test_marks_for_thousands(client, series, prices):
     ('0.100 TRL', '0.350 TRL', '30 TRL'),
 ))
 def test_three_decimals_are_no_thousands(client, series, prices):
-    """In the other currencies the three digits after a mark are decimals."""
+    """
+    Three digits after a mark are decimals after a lone 0, and in the
+    currencies with prices of three decimals.
+    """
     _add(series, 'price', prices[1:] + prices[:1])
 
     assert _shown(client, series, 'price', 'price') == list(prices)
