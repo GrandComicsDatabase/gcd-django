@@ -273,9 +273,10 @@ def test_publisher_filter_offers_and_shows_the_publishers_of_the_items(
         select = page[page.index('<select name="publisher"'):]
         options = re.findall(r'<option value="(\d+)"( selected)?>([^<]*)<',
                              select[:select.index('</select>')])
-        links = [each for each in items if '<a href="%s">' % reverse(
+        # the links of a filtered page keep its query, for the way back
+        links = [each for each in items if '<a href="%s%s">' % (reverse(
           'view_item', kwargs={'item_id': each.id, 'collection_id':
-                               site['collection'].id}) in page]
+                               site['collection'].id}), query) in page]
         return links, [(int(value), name, bool(selected))
                        for value, selected, name in options]
 
