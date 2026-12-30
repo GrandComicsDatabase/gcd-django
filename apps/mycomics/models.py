@@ -15,6 +15,7 @@ from model_utils import Choices
 
 from apps.gcd.models import Issue, Series, Publisher, Story
 from apps.gcd.models.issue import IssueCoverTable
+from apps.gcd.models.support_tables import UncertainColumn
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 from apps.stddata.models import Currency, Date, Language
 from taggit.managers import TaggableManager
@@ -497,11 +498,11 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
     issue = tables.Column(orderable=False)
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
     story = tables.Column(orderable=False)
-    publication_date = tables.Column(accessor='issue__key_date',
+    publication_date = tables.Column(accessor='issue__publication_date',
                                      verbose_name='Publication Date',
                                      orderable=False)
-    on_sale_date = tables.Column(accessor='issue__on_sale_date',
-                                 verbose_name='On-sale', orderable=False)
+    on_sale_date = UncertainColumn(accessor='issue__on_sale_date',
+                                   verbose_name='On-sale', orderable=False)
     was_read = tables.Column(verbose_name='Read', orderable=False)
     edit_item = tables.Column(accessor='id',
                               attrs={"div": {"class": "mt-auto"}},

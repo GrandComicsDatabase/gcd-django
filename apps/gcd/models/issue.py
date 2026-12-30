@@ -27,7 +27,7 @@ from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
-                            TW_COLUMN_ALIGN_RIGHT
+                            TW_COLUMN_ALIGN_RIGHT, UncertainColumn
 
 INDEXED = {
     'skeleton': 0,
@@ -715,7 +715,7 @@ class Issue(GcdData):
         return mark_safe('<a href="%s">%s</a> (%s series) %s' %
                          (self.series.get_absolute_url(),
                           esc(self.series.name),
-                          esc(self.series.year_began),
+                          esc(self.series.display_year_began()),
                           issue_number))
 
     def short_name(self):
@@ -802,7 +802,7 @@ class IssueTable(tables.Table):
                         template_name='gcd/bits/sortable_issue_entry.html',
                         )
     publication_date = tables.Column(verbose_name='Publication Date')
-    on_sale_date = tables.Column(verbose_name='On-sale')
+    on_sale_date = UncertainColumn(verbose_name='On-sale')
 
     class Meta:
         model = Issue
