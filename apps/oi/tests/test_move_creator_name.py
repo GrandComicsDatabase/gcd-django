@@ -794,6 +794,9 @@ def test_the_preview_has_no_move_link(client, creators, editor, any_country):
 
     assert 'J. Harlan' in html
     assert 'Move to another creator' not in html
+    # nor the scripts and the place of the window
+    assert 'htmx-config' not in html
+    assert 'move-name-window' not in html
 
 
 @pytest.mark.django_db
