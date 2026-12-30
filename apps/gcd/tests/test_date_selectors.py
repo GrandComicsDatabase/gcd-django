@@ -48,19 +48,18 @@ class Bars(HTMLParser):
         self.links = []
         self.boxes = {}
         self._path = response.request['PATH_INFO']
-        self._form = self._select = self._link = None
+        self._form = self._select = self._link = self._label = None
         assert response.status_code == 200
         self.feed(response.content.decode())
         # The page has other forms: the filters and the page number.
-        self.forms = [form for form in self.forms
-                      if {'date', 'year'} & set(form['fields'])]
+        self.forms = [form for form in self.forms if 'year' in form['fields']]
 
     def handle_starttag(self, tag, attrs):
         """Keep the forms, their fields and the text links."""
         attrs = dict(attrs)
         if tag == 'form':
             self._form = {'action': attrs.get('action'), 'fields': {},
-                          'inputs': {}, 'options': {}, 'ids': [],
+                          'types': [], 'names': {}, 'options': {}, 'ids': [],
                           'page': self._path, 'pairs': []}
             self.forms.append(self._form)
         elif tag == 'a':
@@ -71,8 +70,13 @@ class Bars(HTMLParser):
             return
         if 'id' in attrs:
             self._form['ids'].append(attrs['id'])
-        if tag == 'select':
+        if tag == 'label':
+            self._label = ''
+        elif tag == 'select':
             self._select = attrs['name']
+            # The words that a screen reader says for the list.
+            self._form['names'][self._select] = (
+              attrs.get('aria-label') or (self._label or '').strip())
             self._form['options'][self._select] = []
             self._form['pairs'].append([self._select, None])
         elif tag == 'option' and self._select:
@@ -83,22 +87,26 @@ class Bars(HTMLParser):
                 self._form['pairs'][-1][1] = attrs.get('value')
             options.append(attrs.get('value'))
         elif tag == 'input' and attrs.get('name'):
-            self._form['inputs'][attrs['name']] = attrs
+            self._form['types'].append(attrs.get('type'))
             self._form['fields'][attrs['name']] = attrs.get('value', '')
             self._form['pairs'].append([attrs['name'],
                                         attrs.get('value', '')])
 
     def handle_data(self, data):
-        """Add the text to the link that is open."""
+        """Add the text to the link or the label that is open."""
         if self._link:
             self._link[1] += data
+        if self._label is not None and not self._select:
+            self._label += data
 
     def handle_endtag(self, tag):
-        """Close the form, the list or the link."""
+        """Close the form, the list, the label or the link."""
         if tag == 'form':
             self._form = None
         elif tag == 'select':
             self._select = None
+        elif tag == 'label':
+            self._label = None
         elif tag == 'a' and self._link:
             self.links.append((self._link[0], self._link[1].strip()))
             self._link = None
@@ -162,6 +170,18 @@ def publisher(db):
     return publisher
 
 
+def day_fields(day):
+    """Return what the three lists show on this day."""
+    return {'year': str(day.year), 'month': str(day.month),
+            'day': str(day.day)}
+
+
+def numbers(first, last):
+    """Return the entries of a list from first to last, up or down."""
+    step = 1 if first <= last else -1
+    return [str(number) for number in range(first, last + step, step)]
+
+
 def monthly_url(name, publisher, year, month):
     """Return the address of a monthly list."""
     kwargs = {'year': year, 'month': month}
@@ -174,18 +194,27 @@ def monthly_url(name, publisher, year, month):
 
 @pytest.mark.parametrize('name', DAILY)
 def test_daily_field_holds_the_day_of_the_page(client, indexer, name):
-    """The one field of the selector holds the day of the address."""
+    """The three lists open on the day of the address."""
     bars = Bars(client.get(reverse(name,
                                    kwargs={'show_date': '2020-05-04'})))
 
-    assert bars.shown() == [{'date': '2020-05-04'}] * 2
-    first_year = '2004' if 'covers' in name else '2010'
+    assert bars.shown() == [day_fields(date(2020, 5, 4))] * 2
+    first_year = 2004 if 'covers' in name else 2010
     for form in bars.forms:
-        field = form['inputs']['date']
-        assert field['type'] == 'date'
-        assert 'required' in field
-        assert field['min'] == first_year + '-01-01'
-        assert field['max'] == date.today().isoformat()
+        assert form['options'] == {
+          'year': numbers(date.today().year, first_year),
+          'month': numbers(1, 12), 'day': numbers(1, 31)}
+
+
+@pytest.mark.parametrize('name', DAILY)
+def test_daily_year_before_the_first_year(client, indexer, name):
+    """The list of years goes down to the year of the address."""
+    bars = Bars(client.get(reverse(name,
+                                   kwargs={'show_date': '1999-05-04'})))
+
+    assert bars.shown() == [day_fields(date(1999, 5, 4))] * 2
+    for form in bars.forms:
+        assert form['options']['year'] == numbers(date.today().year, 1999)
 
 
 @pytest.mark.parametrize('name', ['covers_today', 'my_covers_today',
@@ -194,35 +223,61 @@ def test_daily_field_without_a_day_in_the_address(client, indexer, name):
     """The lists of today hold today."""
     bars = Bars(client.get(reverse(name)))
 
-    assert bars.shown() == [{'date': date.today().isoformat()}] * 2
+    assert bars.shown() == [day_fields(date.today())] * 2
 
 
 def test_daily_field_after_a_day_with_more_text(client, indexer):
-    """An address that is read as a day gives a valid value too."""
+    """An address that is read as a day shows that day too."""
     bars = Bars(client.get('/daily_covers/2020-05-04x/'))
 
-    assert bars.shown() == [{'date': '2020-05-04'}] * 2
+    assert bars.shown() == [day_fields(date(2020, 5, 4))] * 2
 
 
 @pytest.mark.parametrize('name', DAILY)
 def test_daily_choice_opens_that_day_of_the_same_list(client, indexer, name):
-    """A day sent with Go opens that day of the list."""
-    url = reverse(name, kwargs={'show_date': '2020-05-04'})
+    """A day, a month or a year changed alone leaves the other two."""
+    bars = Bars(client.get(reverse(name,
+                                   kwargs={'show_date': '2020-05-04'})))
 
-    response = client.get(url, {'date': '2020-05-05'})
-
-    assert response.status_code == 302
-    assert response.url == reverse(name, kwargs={'show_date': '2020-05-05'})
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        for changed, day in (({'day': '5'}, '2020-05-05'),
+                             ({'month': '12'}, '2020-12-04'),
+                             ({'year': '2019'}, '2019-05-04')):
+            assert send(client, form, **changed) == reverse(
+              name, kwargs={'show_date': day})
 
 
 @pytest.mark.parametrize('name', DAILY)
-@pytest.mark.parametrize('value', ['', 'x'])
+@pytest.mark.parametrize('chosen_day, opened', [
+  ((2020, 6, 31), '2020-06-30'),
+  ((2020, 2, 31), '2020-02-29'),
+  ((2020, 2, 29), '2020-02-29'),
+  ((2021, 2, 29), '2021-02-28'),
+  ((2020, 12, 31), '2020-12-31'),
+])
+def test_a_day_after_the_end_of_the_month_opens_the_last_one(
+  client, indexer, name, chosen_day, opened):
+    """The list of days has 31 of them, also for June and February."""
+    bars = Bars(client.get(reverse(name,
+                                   kwargs={'show_date': '2019-01-15'})))
+
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        url = send(client, form, **dict(zip(('year', 'month', 'day'),
+                                            map(str, chosen_day))))
+        assert url == reverse(name, kwargs={'show_date': opened})
+
+
+@pytest.mark.parametrize('name', DAILY)
+@pytest.mark.parametrize('changed', [
+  {'day': ''}, {'day': 'x'}, {'day': '0'}, {'month': '13'}, {'year': 'x'}])
 def test_daily_choice_that_is_no_day_opens_today(client, indexer, name,
-                                                 value):
-    """No day, or a text that is no day, opens today of the list."""
+                                                 changed):
+    """An address with a text or a number that is no date opens today."""
     url = reverse(name, kwargs={'show_date': '2020-05-04'})
 
-    response = client.get(url, {'date': value})
+    response = client.get(url, {**day_fields(date(2020, 5, 4)), **changed})
 
     assert response.status_code == 302
     assert response.url == reverse(
@@ -323,6 +378,8 @@ def test_monthly_year_before_the_first_year(client, publisher, name):
   # oldest one is then that of the issue of 1965.
   ('195?-05', 1965),
   ('????-05-04', 1965),
+  # Many issues have no on-sale date.
+  ('', 1965),
 ])
 def test_monthly_years_begin_with_the_oldest_on_sale_date(
   client, publisher, stored, first_year):
@@ -341,6 +398,21 @@ def test_monthly_years_begin_with_the_oldest_on_sale_date(
         assert (fields['year'], fields['month']) == ('2020', '5')
         assert form['options']['year'] == [
           str(year) for year in range(date.today().year, first_year - 1, -1)]
+
+
+def test_monthly_years_do_not_begin_with_a_deleted_issue(client, publisher):
+    """The oldest on-sale date is that of an issue that a list can show."""
+    Issue.objects.create(
+      number='2', series=publisher.series_set.get(), sort_code=3,
+      publication_date='1950', key_date='1950-05-00',
+      on_sale_date='1950-05-04', deleted=True)
+
+    bars = Bars(client.get(monthly_url('on_sale_monthly', publisher, 2020,
+                                       5)))
+
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        assert form['options']['year'] == numbers(date.today().year, 1965)
 
 
 @pytest.mark.parametrize('name, stored, month', [
@@ -425,7 +497,7 @@ def test_monthly_list_that_shows_the_whole_year(client, publisher):
   ((2021, 53), (2022, 1)),
 ])
 def test_weekly_fields_hold_the_week_of_the_page(client, db, address, shown):
-    """The fields and the heading name the ISO year and week listed."""
+    """The lists and the heading name the ISO year and week listed."""
     response = client.get(reverse('on_sale_weekly', kwargs={
       'year': address[0], 'week': address[1]}))
     bars = Bars(response)
@@ -435,10 +507,7 @@ def test_weekly_fields_hold_the_week_of_the_page(client, db, address, shown):
     assert 'on-sale in week %d/%d from' % (shown[1], shown[0]) in \
         response.content.decode()
     for form in bars.forms:
-        year, week = form['inputs']['year'], form['inputs']['week']
-        assert (year['type'], week['type']) == ('number', 'number')
-        assert 'required' in year and 'required' in week
-        assert (week['min'], week['max']) == ('1', '53')
+        assert form['options']['week'] == numbers(1, 53)
 
 
 def test_weekly_fields_without_a_week_in_the_address(client, db):
@@ -463,26 +532,51 @@ def test_weekly_choice_changes_only_the_field_that_was_changed(client, db):
 
 @pytest.mark.parametrize('name', ['on_sale_weekly',
                                   'on_sale_weekly_no_variant'])
-@pytest.mark.parametrize('year', [
-  0, 26, 999, 1000, 1001, 1965, 2030, 9998, 9999, 10000])
-def test_weekly_year_that_the_field_takes_has_a_page(client, db, name, year):
+def test_weekly_year_that_the_field_takes_has_a_page(client, publisher,
+                                                     name):
     """
-    A browser sends only a year between the ends of the field, and each of
-    them opens a page; 26 for 2026 is stopped in the field.
+    The years go from today to the oldest on-sale date. The first and the
+    last week of the first and the last year open a page.
     """
     response = client.get(reverse(name, kwargs={'year': 2020, 'week': 10}))
-    taken = []
-    for form in Bars(response).forms:
-        ends = form['inputs']['year']
-        if (int(ends.get('min', year)) <= year
-                <= int(ends.get('max', year))):
-            taken.append(form)
+    bars = Bars(response)
 
-    assert len(taken) == (2 if 1001 <= year <= 9998 else 0)
-    for form in taken:
-        for week in (1, 53):
-            url = send(client, form, year=year, week=week)
-            assert client.get(url).status_code == 200
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        assert form['options']['year'] == numbers(date.today().year, 1965)
+        for year in (form['options']['year'][0], '1965'):
+            for week in ('1', '53'):
+                url = send(client, form, year=year, week=week)
+                assert url == reverse(name, kwargs={'year': year,
+                                                    'week': week})
+                assert client.get(url).status_code == 200
+
+
+@pytest.mark.parametrize('year', [1948, date.today().year + 1])
+def test_weekly_year_outside_the_list(client, publisher, year):
+    """A year before the first one, or after this one, is in the list."""
+    bars = Bars(client.get(reverse('on_sale_weekly',
+                                   kwargs={'year': year, 'week': 10})))
+
+    assert bars.shown() == [{'year': str(year), 'week': '10'}] * 2
+    for form in bars.forms:
+        assert form['options']['year'] == numbers(
+          max(year, date.today().year), min(year, 1965))
+
+
+@pytest.mark.parametrize('name', ['on_sale_this_week', 'on_sale_this_month'])
+def test_on_sale_lists_without_an_issue(client, db, name):
+    """With no on-sale date to begin with, the years are this one."""
+    bars = Bars(client.get(reverse(name)))
+
+    year = date.today().isocalendar()[0]
+    if 'month' in name:
+        year = date.today().year
+    assert len(bars.forms) == 2
+    for form, fields in zip(bars.forms, bars.shown()):
+        assert fields['year'] == str(year)
+        assert form['options']['year'] == numbers(
+          max(year, date.today().year), min(year, date.today().year))
 
 
 # Every list
@@ -498,6 +592,41 @@ def test_the_two_selectors_repeat_no_id(client, indexer, publisher, url):
     assert len(bars.forms) == 2
     ids = [name for form in bars.forms for name in form['ids']]
     assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize('url, names', [
+  ('/daily_covers/2020-05-04/',
+   {'year': 'Year', 'month': 'Month', 'day': 'Day'}),
+  ('/daily_changes/2020-05-04/',
+   {'year': 'Year', 'month': 'Month', 'day': 'Day'}),
+  ('/on_sale_monthly/1965/month/5/', {'year': 'Year', 'month': 'Month'}),
+  ('/on_sale_weekly/2020/week/10/', {'year': 'year:', 'week': 'week:'}),
+])
+def test_the_date_is_chosen_from_lists_that_have_a_name(
+  client, indexer, publisher, url, names):
+    """
+    No field is drawn by the browser: its calendar cannot be used in
+    Firefox. A screen reader says what each list holds.
+    """
+    bars = Bars(client.get(url, {'sort': 'issue'}))
+
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        assert form['names'] == names
+        # The order of the list, and nothing else, is not a list.
+        assert form['types'] == ['hidden']
+
+
+def test_the_lists_are_in_the_language_of_the_reader(client, publisher):
+    """The names of the lists and of the months are translated."""
+    client.cookies[settings.LANGUAGE_COOKIE_NAME] = 'it'
+
+    page = client.get('/on_sale_monthly/1965/month/5/').content.decode()
+
+    for text in ('Anno', 'Mese'):
+        assert 'aria-label="%s"' % text in page
+    for month in ('Gennaio', 'Maggio', 'Dicembre'):
+        assert month in page
 
 
 # Lists without variants
@@ -597,7 +726,7 @@ WEEK_10 = ({'year': 2020, 'week': 10}, {'year': 2020, 'week': 11},
 MARCH = ({'year': 2020, 'month': 3}, {'year': 2020, 'month': 4},
          {'year': 2020, 'month': 2}, {'month': '4'})
 MAY_4 = ({'show_date': '2020-05-04'}, {'show_date': '2020-05-05'},
-         {'show_date': '2020-05-03'}, {'date': '2020-05-05'})
+         {'show_date': '2020-05-03'}, {'day': '5'})
 FILTERED = [('covers_by_date', MAY_4),
             ('on_sale_weekly', WEEK_10),
             ('on_sale_weekly_no_variant', WEEK_10),
@@ -737,15 +866,16 @@ def test_names_of_a_date_stay_behind(client, indexer, issues, chosen, name,
     query = query_of(name, chosen)
     if 'weekly' in name:
         # A week that cannot be read opens this week.
-        stray = [('year', '2020'), ('week', 'abc'), ('date', '2020-05-06')]
+        stray = [('year', '2020'), ('week', 'abc'), ('month', '7'),
+                 ('day', '9')]
         before = dict(zip(('year', 'week'), (
           date.today() - timedelta(weeks=1)).isocalendar()))
         after = {'year': 2020, 'week': 11}
         changed = {'year': '2020', 'week': '11'}
-    elif 'date' in changed:
+    elif 'day' in changed:
         stray = [('month', '7'), ('week', '8'), ('day', '9')]
     else:
-        stray = [('date', '2020-05-06'), ('week', '8'), ('day', '9')]
+        stray = [('year', '1999'), ('week', '8'), ('day', '9')]
     bars = Bars(client.get(list_url(name, shown, issues),
                            query_params=query + stray))
 
@@ -773,7 +903,7 @@ def test_a_value_comes_back_as_it_was(client, indexer, issues, name, dates):
 
 
 @pytest.mark.parametrize('name, typed', [
-  ('covers_by_date', {'date': 'x'}),
+  ('covers_by_date', {'year': '2020', 'month': '5', 'day': ''}),
   ('covers_by_date', {'year': '2020', 'month': 'x', 'day': '1'}),
   ('on_sale_monthly', {'year': 'x', 'month': '5'}),
   ('on_sale_monthly_no_variant', {'year': 'x', 'month': '5'}),
