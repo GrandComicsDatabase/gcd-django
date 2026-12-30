@@ -34,8 +34,6 @@ BEFORE = datetime(2026, 10, 9, 23, 59, 59, tzinfo=timezone.utc)
 START = datetime(2026, 10, 10, tzinfo=timezone.utc)
 LATER = datetime(2026, 10, 20, 12, tzinfo=timezone.utc)
 VARIANTS = 'New variants:'
-OLD_COLLECTION_NOTICE = 'have new variants in the GCD'
-OLD_ITEM_NOTICE = 'Variants of this issue were added to the GCD'
 
 
 def _reload_urls():
@@ -175,7 +173,6 @@ def test_without_a_date_the_page_names_no_variant(client, site):
         page = _get(client, url)
         assert _shown(page, site, items) == items
         assert VARIANTS not in page
-        assert OLD_COLLECTION_NOTICE not in page
         assert 'Newsstand' not in page
         assert page.index('Publication Date') < page.index(
           'Variants Added Since')
@@ -185,7 +182,7 @@ def test_without_a_date_the_page_names_no_variant(client, site):
 
 
 def test_the_item_page_names_no_new_variant(client, site):
-    """The item page has no notice of new variants, for the owner too.
+    """The item page names no new variant, for the owner too.
     Source: the maintainer, "make it on user request"."""
     base = _issue(site)
     item = _item(site, base)
@@ -193,7 +190,6 @@ def test_the_item_page_names_no_new_variant(client, site):
              created=datetime.now(timezone.utc) + timedelta(minutes=1))
 
     page = _get(client, _item_url(site, item))
-    assert OLD_ITEM_NOTICE not in page
     assert 'Newsstand' not in page
 
 
@@ -253,6 +249,47 @@ def test_the_items_own_issue_is_no_new_variant(client, site):
     assert _shown(_since(client, site), site, [item]) == []
 
 
+def test_a_variant_in_the_collection_is_not_named(client, site):
+    """A variant that another item of the collection holds shows no item
+    and is not named; one that only another collection of the owner holds
+    is.
+    Source: issue #193: the collector looks for the variants that may be
+    the copy at hand, and one in the collection is already chosen."""
+    base = _issue(site)
+    held = _variant(site, base, 'Newsstand')
+    items = [_item(site, base), _item(site, held)]
+    assert _shown(_since(client, site), site, items) == []
+
+    new = _variant(site, base, 'Direct')
+    page = _since(client, site)
+    assert _shown(page, site, items) == items
+    for item in items:
+        assert _named(page, site, item) == _links((new, '#1 [Direct]'))
+
+    items[1].collections.set(
+      [site.owner.collector.default_have_collection])
+    page = _since(client, site)
+    assert _shown(page, site, items) == items[:1]
+    assert _named(page, site, items[0]) == _links(
+      (held, '#1 [Newsstand]'), (new, '#1 [Direct]'))
+
+
+def test_a_variant_in_another_series_shows_its_series(client, site):
+    """Two variants with the same number and name in two series have two
+    texts: the one kept in another series than its base issue starts with
+    the name of its series, as in the list of the edit page of an item.
+    Source: the variants of one issue must be told apart (the same list
+    on the edit page)."""
+    base = _issue(site)
+    near = _variant(site, base, 'Newsstand')
+    far = _variant(site, base, 'Newsstand',
+                   series=_series(site, 'Another Series'))
+    item = _item(site, base)
+
+    assert _named(_since(client, site), site, item) == _links(
+      (near, '#1 [Newsstand]'), (far, 'Another Series #1 [Newsstand]'))
+
+
 def test_a_deleted_variant_does_not_count(client, site):
     """A variant added since the date and then deleted shows no item, and
     is not named beside a live one.
@@ -282,7 +319,8 @@ def test_the_variants_come_in_issue_order(client, site):
     item = _item(site, base)
 
     assert _named(_since(client, site), site, item) == _links(
-      (first, '#1 [Entered Last]'), (middle, '#1 [Another Series]'),
+      (first, '#1 [Entered Last]'),
+      (middle, 'Another Series #1 [Another Series]'),
       (last, '#1 [Entered First]'))
 
 

@@ -2,7 +2,9 @@
 import importlib
 import re
 import secrets
+from html import unescape
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from django.conf import settings
@@ -13,6 +15,7 @@ from django.urls import clear_url_caches, reverse
 from apps.gcd.models import Issue, Publisher, Series
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
+from apps.mycomics.forms import CollectionForm
 from apps.mycomics.models import CollectionItem, Collector, \
                                  ConditionGradeScale, Location, \
                                  PurchaseLocation
@@ -148,6 +151,16 @@ def test_the_secret_link_stands_at_the_bottom_of_the_page(client, data):
         assert link < page.index('id="share-url"')
 
 
+def test_the_help_page_names_the_box_of_the_secret_link(client, data):
+    """The help page tells how to make the secret link, with the name that
+    its box has in the form of the collection."""
+    client.force_login(data.owner)
+    label = CollectionForm(instance=data.want).fields['shared'].label
+    page = client.get(reverse('mycomics_help')).content.decode()
+    assert 'tick "%s"' % label in unescape(page)
+    assert 'Untick the box to withdraw the link.' in page
+
+
 @pytest.mark.parametrize('reader', [None, 'reader'])
 def test_the_link_reads_the_collection_without_owner_controls(
   client, data, reader):
@@ -281,3 +294,60 @@ def test_without_the_link_the_collection_reads_as_before(client, data):
     client.force_login(data.owner)
     page = client.get(_collection_url(want)).content.decode()
     assert 'value="http://testserver%s"' % _collection_url(want, key) in page
+
+
+def _reported_addresses(page):
+    """The addresses that the links to report an error send: the one of
+    the page footer first, then the one of the "Page not found" page."""
+    addresses = []
+    for href in re.findall(r'href="(https://[^"]*)"', page):
+        url = urlsplit(unescape(href))
+        query = parse_qs(url.query)
+        if url.netloc == 'errors.comics.org':
+            addresses.insert(0, query['bug_file_loc'][0])
+        elif url.path.endswith('/gcd-django/issues/new'):
+            start = 'Occurred at '
+            body = query['body'][0]
+            assert body.startswith(start)
+            addresses.append(body[len(start):])
+    return addresses
+
+
+def test_the_links_to_report_an_error_name_the_page(client, data):
+    """The links to report an error give the address of the page, with its
+    filters, and without the parameters key and next. This holds for the
+    collection, an item, the login page opened from there, an item that
+    is not in the collection, and a removed item."""
+    want = data.want
+    key = _share(want)
+    first, second = data.items
+    second.collections.set([data.have])
+    wanted = 'http://testserver' + _collection_url(want)
+    login = reverse('login')
+
+    dated = _collection_url(want, key) + '&variants_since=2026-10-10'
+    page = client.get(dated).content.decode()
+    assert _reported_addresses(page) == [
+      wanted + '?variants_since=2026-10-10']
+    assert 'action="%s"' % login in page
+    following = unescape(re.search(r'name="next" value="([^"]*)"',
+                                   page).group(1))
+    assert following == dated
+
+    response = client.get(login, {'next': following})
+    assert response.status_code == 200
+    assert _reported_addresses(response.content.decode()) == [
+      'http://testserver' + login]
+
+    for item in (first, second):
+        response = client.get(_item_url(item, want, key))
+        assert response.status_code == 200
+        assert _reported_addresses(response.content.decode()) == [
+          'http://testserver' + _item_url(item, want)]
+
+    address = _item_url(first, want)
+    first.delete()
+    response = client.get('%s?key=%s' % (address, key))
+    assert response.status_code == 404
+    assert _reported_addresses(response.content.decode()) == [
+      'http://testserver' + address] * 2
