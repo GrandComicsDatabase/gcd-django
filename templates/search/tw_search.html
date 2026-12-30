@@ -153,7 +153,7 @@
           </tr>
         </thead>
         <tbody>
-  {% for result in page.object_list %}
+  {% trans 'preview' as hint %}{% for result in page.object_list %}
             <tr class="hover:bg-blue-50 sm:table-row border-y-2">
     {% if select_key %}
               <td>
@@ -176,7 +176,7 @@
                 <td class="pe-2">[SERIES]</td>
                 <td><img {{ result.object.country|show_country_info }}  class="inline"> <a href="{{ result.object.get_absolute_url }}">{{ result.object.search_result_name }}</a></td>
     {% endif %}
-    {% if result.model_name == 'issue' %}{% trans 'preview' as hint %}
+    {% if result.model_name == 'issue' %}
                 <td class="pe-2"><button type="button"
                   class="link-no-visited hover:underline text-left"
                   hx-get="{% url "show_issue_modal" issue_id=result.object.id %}"
@@ -190,7 +190,7 @@
                 <td><img {{ result.object.series.country|show_country_info }}  class="inline"> <a href="{{ result.object.get_absolute_url }}"> {{ result.object.full_name }}</a>
                 {{ result.object.publication_date|str_encl:'(' }}</td>
     {% endif %}
-    {% if result.model_name == 'story' %}{% trans 'preview' as hint %}
+    {% if result.model_name == 'story' %}
                 <td class="pe-2"><button type="button"
                   class="link-no-visited hover:underline text-left"
                   hx-get="{% url "show_story_modal" story_id=result.object.id %}"
