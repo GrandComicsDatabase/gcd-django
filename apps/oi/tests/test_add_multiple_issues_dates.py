@@ -1816,14 +1816,18 @@ def test_typed_date_equal_to_a_middle_rule_stays(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('change', [{}, {'number_of_issues': '10'}])
 def test_typed_date_put_back_follows_the_rule_again(
-      adding_client, any_added_series, add_values):
+      adding_client, any_added_series, add_values, change):
     """A box typed back to the date of the frequency is not a correction:
-    it follows the next change of the form."""
+    it follows the next change of the form, also when the typed date went
+    into a new list before."""
     action = _url(any_added_series)
     page = _list(adding_client, any_added_series, add_values)
     page = _post(adding_client, page, action,
-                 {'dates-1-key_date': '1990-02-15'}, button='preview')
+                 dict(change, **{'dates-1-key_date': '1990-02-15'}),
+                 button='preview')
+    assert _texts(_rows(page, action))[1][1] == '1990-02-15'
     page = _post(adding_client, page, action,
                  {'dates-1-key_date': '1990-02-00'}, button='preview')
 
