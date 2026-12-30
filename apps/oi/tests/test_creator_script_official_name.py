@@ -12,9 +12,10 @@ through the queue. The rules, from the S1039 design:
 - at most one name per script is marked;
 - it cannot be marked on a ghost, house, joint, studio or misspelled
   name, unless the official name has the same type;
-- the form marks no name by itself: without a mark the name entered first
-  counts (issue #1240), so a mark is always the choice of an editor and
-  counts as any other field.
+- the form marks no name by itself: without a mark a name of the type of
+  the official name counts, else a Common Alternative Name (wiki page
+  Creator_Names), else the name entered first (issue #1240), so a mark is
+  always the choice of an editor and counts as any other field.
 The forms are sent as the pages render them, with only what a user types
 or ticks; the official name is ticked by hand in every POST.
 """
@@ -41,9 +42,11 @@ from apps.stddata.models import Date, Script
 LABEL = 'Official Name for Script'
 HELP_TEXT = ("The name shown for the creator in this script, when the "
              "official name is in another script. At most one name per "
-             "script. Without a mark, the name entered first counts. Not "
-             "for ghost, house, joint, studio and misspelled names, unless "
-             "the official name has the same type.")
+             "script. Without a mark, a name of the type of the official "
+             "name counts, else a Common Alternative Name, else the name "
+             "entered first. Not for ghost, house, joint, studio and "
+             "misspelled names, unless the official name has the same "
+             "type.")
 SAME_SCRIPT = ("'Official Name for Script' cannot be marked on a name in "
                "the script of the official name.")
 ONE_PER_SCRIPT = ("Only one name per script can be marked with 'Official "

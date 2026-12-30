@@ -206,6 +206,8 @@ CYRILLIC_ALIAS = 'Другой Автор'
 OTHER_LATIN = 'Some W. Writer'
 HAN = '作者'
 STUDIO = 'Some Studio'
+PEN_NAME = 7
+COMMON_ALTERNATIVE = 11
 
 CREATORS = {
     # one name in each of two scripts
@@ -216,8 +218,8 @@ CREATORS = {
         (ALIAS, 'Jpan', None), (OFFICIAL, 'Latn', None)]),
     'cyrillic alias': (CYRILLIC, 'Cyrl', [
         (CYRILLIC_ALIAS, 'Cyrl', None), (OFFICIAL, 'Latn', None)]),
-    # several Latin names, none marked, the first entered counts, and one
-    # Cyrillic name
+    # several Latin names of one type, none marked, the first entered
+    # counts, and one Cyrillic name
     'several latin': (JAPANESE, 'Jpan', [
         (OFFICIAL, 'Latn', None), (OTHER_LATIN, 'Latn', None),
         (CYRILLIC, 'Cyrl', None)]),
@@ -225,6 +227,21 @@ CREATORS = {
     'person of a studio': (HAN, 'Hans', [
         (OFFICIAL, 'Latn', None),
         (STUDIO, 'Latn', NAME_TYPES['studio'])]),
+    # a pen name entered before the romanized official name
+    'pen name first': (JAPANESE, 'Jpan', [
+        (OTHER_LATIN, 'Latn', PEN_NAME),
+        (OFFICIAL, 'Latn', COMMON_ALTERNATIVE)]),
+    # a ghost, house and joint name beside the only own Latin name
+    'person of a ghost': (JAPANESE, 'Jpan', [
+        (OFFICIAL, 'Latn', None), (STUDIO, 'Latn', NAME_TYPES['ghost'])]),
+    'person of a house': (JAPANESE, 'Jpan', [
+        (OFFICIAL, 'Latn', None), (STUDIO, 'Latn', NAME_TYPES['house'])]),
+    'person of a joint name': (JAPANESE, 'Jpan', [
+        (OFFICIAL, 'Latn', None), (STUDIO, 'Latn', NAME_TYPES['joint'])]),
+    # a studio with two Latin names of its own
+    'studio with two': (JAPANESE, 'Jpan', [
+        (STUDIO, 'Latn', NAME_TYPES['studio']),
+        (OTHER_LATIN, 'Latn', NAME_TYPES['studio'])], NAME_TYPES['studio']),
     'latin with han': (OFFICIAL, 'Latn', [(HAN, 'Hani', None)]),
     'latin with hant': (OFFICIAL, 'Latn', [(HAN, 'Hant', None)]),
     'latin with three': (OFFICIAL, 'Latn', [
@@ -277,7 +294,20 @@ CREATORS = {
     ('person of a studio', HAN, 'en', False, f'{HAN} [{OFFICIAL}]'),
     ('person of a studio', OFFICIAL, 'en', True, f'{OFFICIAL} (credited)'),
     ('person of a studio', STUDIO, 'en', True,
+     f'{HAN} [{OFFICIAL}] (credited as {STUDIO})'),
+    ('person of a studio', STUDIO, 'zh', True,
      f'{HAN} (credited as {STUDIO})'),
+    ('pen name first', JAPANESE, 'en', False, f'{JAPANESE} [{OFFICIAL}]'),
+    ('pen name first', OFFICIAL, 'en', True, f'{OFFICIAL} (credited)'),
+    ('pen name first', OTHER_LATIN, 'en', True,
+     f'{JAPANESE} (credited as {OTHER_LATIN})'),
+    ('person of a ghost', STUDIO, 'en', False,
+     f'{JAPANESE} [{OFFICIAL}] (ghosted for {STUDIO})'),
+    ('person of a house', STUDIO, 'en', False, f'{STUDIO} (house name)'),
+    ('person of a joint name', STUDIO, 'en', False,
+     f'{JAPANESE} [{OFFICIAL}] (under joint name {STUDIO})'),
+    ('studio with two', OTHER_LATIN, 'en', True,
+     f'{JAPANESE} (credited as {OTHER_LATIN})'),
     ('latin with han', OFFICIAL, 'zh-CN,zh', False, f'{OFFICIAL} [{HAN}]'),
     ('latin with han', OFFICIAL, 'ja', False, f'{OFFICIAL} [{HAN}]'),
     ('latin with han', OFFICIAL, 'zh-CN,zh,en', False, OFFICIAL),
@@ -302,7 +332,9 @@ def test_a_credit_reads_as_the_rule_says(scripts, client, creator, name,
     The credit of the issue page, as a visitor reads it: the name it is
     set to when that is an official name (the creator's or that of its
     script), else the creator's official name with the chosen name after
-    it; in brackets, for a visitor who reads the script of neither, the
+    it; in brackets, for a visitor who reads the script of neither (a
+    ghost, house, joint, studio or misspelled name beside an official name
+    of another type is no name of the person, and does not count), the
     first official name in a script not yet shown, of the visitor's
     scripts in browser order, Latin script and the creator's official
     name. Source: the maintainer on PR #1293, issue #1240.
@@ -313,6 +345,46 @@ def test_a_credit_reads_as_the_rule_says(scripts, client, creator, name,
     [credit] = re.findall(r'Pencils:.*?<td><div[^>]*><div>(.*?)</div>',
                           content, re.S)
     assert unescape(re.sub(r'<[^>]+>', '', credit)).strip() == shown
+
+
+@pytest.mark.parametrize('turned', [False, True])
+@pytest.mark.parametrize('official_type, types, marked, expected', [
+    # the type of the official name wins over a name entered before
+    (None, (PEN_NAME, None), None, 1),
+    (None, (COMMON_ALTERNATIVE, None), None, 1),
+    (PEN_NAME, (COMMON_ALTERNATIVE, PEN_NAME), None, 1),
+    (PEN_NAME, (None, PEN_NAME), None, 1),
+    # a Common Alternative Name wins over a pen name entered before
+    (None, (PEN_NAME, COMMON_ALTERNATIVE), None, 1),
+    # of two of the same type the first entered
+    (None, (PEN_NAME, PEN_NAME), None, 0),
+    (None, (COMMON_ALTERNATIVE, COMMON_ALTERNATIVE), None, 0),
+    # the mark wins over both
+    (None, (None, PEN_NAME), 1, 1),
+    (None, (COMMON_ALTERNATIVE, PEN_NAME), 1, 1),
+])
+def test_the_official_name_of_a_script_by_the_name_types(
+        scripts, official_type, types, marked, expected, turned):
+    """
+    Of two names of one script the one marked is its official name; else
+    one of the type of the official name, else a Common Alternative Name,
+    else the one entered first, in whatever order the names are loaded.
+    Sources: the wiki page Creator_Names, "we shall require a Romanized
+    transcription of the name as a Common Alternative Name for all
+    non-Latin names"; issue #1240, "I'd recommend the 'earliest' one".
+    """
+    names = (OFFICIAL, OTHER_LATIN)
+    creator = _creator(
+        JAPANESE, 'Jpan',
+        [(name, 'Latn', type_id) for name, type_id in zip(names, types)],
+        official_type, () if marked is None else (names[marked],))
+    creator.prefetched_active_names = sorted(
+        creator.creator_names.all(), key=lambda name: name.id,
+        reverse=turned)
+
+    found = creator.script_official_name(Script.LATIN_PK)
+
+    assert found.name == names[expected]
 
 
 @pytest.mark.parametrize('name_type', ['ghost', 'house', 'joint', 'studio',

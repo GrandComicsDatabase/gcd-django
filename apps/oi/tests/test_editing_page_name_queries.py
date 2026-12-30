@@ -120,6 +120,32 @@ def test_an_editing_page_reads_the_names_in_constant_queries(
     assert counts[1] == counts[0]
 
 
+@pytest.mark.parametrize('make, page', [
+    (_new_sequence_page, 'remove'), (_new_sequence_page, 'copy'),
+    (_reprint_page, 'matching'), (_reprint_page, 'unlink')])
+def test_an_editing_page_reads_the_names_of_all_roles_at_once(
+        client, editor, any_added_issue, make, page):  # noqa: F811
+    """
+    The page of a sequence of a change, and of a published sequence, runs
+    as many queries with a credit in each of the five roles as with one
+    credit, and shows them all.
+    """
+    url, add_credit = make(client, editor, any_added_issue, page)
+    counts = []
+    for roles in (['script'], ['pencils', 'inks', 'colors', 'letters']):
+        for role in roles:
+            add_credit(creator=_cyrillic_name(CREDIT_TYPES[role]),
+                       is_credited=True, credit_type=CreditType.objects.get(
+                         id=CREDIT_TYPES[role]))
+        content, count = _counted(client, url)
+        counts.append(count)
+
+    for number in range(1, 6):
+        assert '%s %d [%s %d]</a> (credited)' % (
+            CYRILLIC, number, OFFICIAL, number) in content
+    assert counts[1] == counts[0]
+
+
 def test_an_editing_page_reads_the_name_types_at_once(
         client, editor, any_added_issue):  # noqa: F811
     """

@@ -131,6 +131,25 @@ def test_the_issue_page_reads_the_relations_at_once(client, variant,
         lambda name: _credit(name, story=story))
 
 
+@pytest.mark.parametrize('variant', [False, True])
+def test_the_window_of_an_issue_reads_no_names(client, variant):
+    """The window of an issue shows the titles and features of its
+    sequences, no credit, so it reads no credit and no name, with and
+    without an own cover of a variant."""
+    story = _variant_cover(_story()) if variant else _story()
+    _credit(_related('studio', 'Studio', ['Boss']), story=story)
+
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(
+            reverse('show_issue_modal', args=[story.issue_id]))
+
+    assert response.status_code == 200
+    assert 'toc_%d' % story.id in response.content.decode()
+    assert [query['sql'] for query in queries
+            if 'gcd_story_credit' in query['sql'] or
+            'gcd_creator' in query['sql']] == []
+
+
 def test_the_issue_page_reads_the_relations_of_the_editors_at_once(client):
     """The issue page, for the editing credits of the issue."""
     issue = _story().issue

@@ -8,12 +8,14 @@ name> [<Latin name>]"). Here no Accept-Language header is sent, so the
 visitor reads Latin script.
 
 The official name in Latin script is, of the active names of the creator
-itself in Latin script, the one marked "Official Name for Script", else
-the one entered first (the maintainer on PR #1293: "We add in addition to
-the official name a corresponding official name per script, e.g. for
-Japanese, Cyrillic, Latin"; issue #1240: "I'd recommend the 'earliest'
-one"). The type Common Alternative Name no longer
-chooses among several Latin names. The column Matched Search of the
+itself in Latin script, the one marked "Official Name for Script" (the
+maintainer on PR #1293: "We add in addition to the official name a
+corresponding official name per script, e.g. for Japanese, Cyrillic,
+Latin"), else one of the type of the official name, else a Common
+Alternative Name (wiki page Creator_Names: "we shall require a Romanized
+transcription of the name as a Common Alternative Name for all non-Latin
+names"), and of several such names the one entered first (issue #1240:
+"I'd recommend the 'earliest' one"). The column Matched Search of the
 search results shows the credits with links, so with the bracket too. The
 search index, API v1, the issue export and the compare stay as stored, with
 no bracket (S1039 design, first architect). The visitor's scripts and
@@ -30,6 +32,7 @@ import pytest
 from django.contrib.auth.models import Permission, User
 from django.core.management import call_command
 from django.db import connection
+from django.db.models import prefetch_related_objects
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -208,22 +211,26 @@ def test_of_two_latin_names_the_marked_one_is_shown():
     assert 'Pen Example' not in text
 
 
-@pytest.mark.parametrize('types', [(PEN_NAME, None),
-                                   (COMMON_ALTERNATIVE, COMMON_ALTERNATIVE),
-                                   (PEN_NAME, COMMON_ALTERNATIVE)])
-def test_of_two_latin_names_none_marked_the_first_entered_is_shown(types):
+@pytest.mark.parametrize('types, shown', [
+    ((PEN_NAME, None), 'Second Example'),
+    ((PEN_NAME, COMMON_ALTERNATIVE), 'Second Example'),
+    ((COMMON_ALTERNATIVE, COMMON_ALTERNATIVE), 'First Example')])
+def test_of_two_latin_names_none_marked_the_romanized_name_is_shown(
+        types, shown):
     """
-    Of two Latin names, none marked "Official Name for Script", the one
-    entered first is in brackets, whatever the types, one Common
-    Alternative too. Source: issue #1240, "Existing records that have
-    multiple names for a given script will have one flagged as primary.
-    I'd recommend the 'earliest' one."
+    Of two Latin names, none marked "Official Name for Script", a pen name
+    entered first gives way to a name without a type, as the official name
+    has none, and to a Common Alternative Name; of two Common Alternative
+    Names the one entered first is in brackets. Sources: the wiki page
+    Creator_Names, "we shall require a Romanized transcription of the name
+    as a Common Alternative Name for all non-Latin names"; issue #1240,
+    "I'd recommend the 'earliest' one."
     """
     official = _creator(names=[
         ('First Example', _latin(), types[0], False),
         ('Second Example', _latin(), types[1], False)])
 
-    assert _shown(official) == '%s [First Example]' % NATIVE
+    assert _shown(official) == '%s [%s]' % (NATIVE, shown)
 
 
 def test_a_deleted_latin_name_is_not_counted():
@@ -678,6 +685,8 @@ def test_the_grid_leaves_the_loaded_credits_unchanged():
     _credit(_creator(names=[(LATIN, _latin(), None, False)]), story=story,
             credit_name='painted')
     _, (shown,) = story.issue.shown_stories()
+    # as show_issue loads them
+    prefetch_related_objects([shown], *Issue.story_credit_prefetches())
 
     grid_credits = list(shown.creator_credits.values())
 

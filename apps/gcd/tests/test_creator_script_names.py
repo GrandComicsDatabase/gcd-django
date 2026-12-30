@@ -14,8 +14,10 @@ The rule (S1039 design, first and second architects):
   it is in that script; else, of the active names in it of the creator
   itself, not a ghost, house, joint, studio or misspelled name beside an
   official name of another type, the one marked "Official Name for
-  Script", without a mark the one entered first (issue #1240, "I'd
-  recommend the 'earliest' one"); else none;
+  Script", without a mark one of the type of the official name, else a
+  Common Alternative Name (wiki page Creator_Names), and of several such
+  names the one entered first (issue #1240, "I'd recommend the 'earliest'
+  one"); else none;
 - the visitor's scripts come from the Accept-Language header of the
   browser (ISO 15924 codes, the codes of the catalog's scripts);
 - a credit set to the official name, or to the official name of its own
@@ -130,9 +132,9 @@ def test_of_several_names_of_a_script_the_marked_one_counts(scripts):
 
 @pytest.mark.parametrize('turned', [False, True])
 def test_of_several_unmarked_names_the_first_entered_counts(scripts, turned):
-    """Two Cyrillic names, none marked: the one entered first is the
-    official name of the script (issue #1240), in whatever order the names
-    are loaded."""
+    """Two Cyrillic names of the same type, none marked: the one entered
+    first is the official name of the script (issue #1240), in whatever
+    order the names are loaded."""
     creator = _creator(OFFICIAL, 'Latn', [
         (CYRILLIC, 'Cyrl', False, False),
         (CYRILLIC_OTHER, 'Cyrl', False, False)])
@@ -145,8 +147,8 @@ def test_of_several_unmarked_names_the_first_entered_counts(scripts, turned):
 
 def test_of_two_marked_names_the_first_entered_counts(scripts):
     """The forms refuse two marked names of one script; if a creator has
-    them all the same, the one entered first is chosen, also after an
-    unmarked name."""
+    them all the same, of two of the same type the one entered first is
+    chosen, also after an unmarked name."""
     creator = _creator(OFFICIAL, 'Latn', [
         ('Третий Автор', 'Cyrl', False, False),
         (CYRILLIC, 'Cyrl', True, False),
@@ -547,8 +549,8 @@ def test_of_two_latin_names_the_marked_one_is_in_brackets(scripts, client):
 
 def test_of_two_latin_names_none_marked_the_first_is_in_brackets(
         scripts, client):
-    """With two Latin names, none marked, the one entered first is the one
-    in brackets."""
+    """With two Latin names of the same type, none marked, the one entered
+    first is the one in brackets."""
     creator = _japanese_creator([(LATIN_OTHER, False), (OFFICIAL, False)])
 
     content = _issue_page(client, creator, JAPANESE, 'en')
