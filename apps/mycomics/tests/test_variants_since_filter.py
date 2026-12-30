@@ -29,9 +29,9 @@ from apps.mycomics.models import Collection, CollectionItem, Collector, \
                                  ConditionGradeScale
 from apps.stddata.models import Country, Language
 
-DAY = '2026-10-10'
-BEFORE = datetime(2026, 10, 9, 23, 59, 59, tzinfo=timezone.utc)
-START = datetime(2026, 10, 10, tzinfo=timezone.utc)
+DAY = '2026-10-12'
+BEFORE = datetime(2026, 10, 11, 23, 59, 59, tzinfo=timezone.utc)
+START = datetime(2026, 10, 12, tzinfo=timezone.utc)
 LATER = datetime(2026, 10, 20, 12, tzinfo=timezone.utc)
 VARIANTS = 'New variants:'
 
@@ -461,7 +461,7 @@ def test_a_translated_page_reads_the_same_form_of_date(client, site):
 
     page = _since(client, site, lang='de')
     assert _shown(page, site, items) == items[:1]
-    page = _since(client, site, date='10.10.2026', lang='de')
+    page = _since(client, site, date='12.10.2026', lang='de')
     assert _shown(page, site, items) == items
 
 
