@@ -845,6 +845,15 @@ def test_page_out_of_range_shows_the_last_page(client, site, query, page):
     assert _shown(response) == ['3 Test', '4 Test']
 
 
+@pytest.mark.parametrize('page', ['0', '-5'])
+def test_page_under_one_shows_the_first_page(client, site, page):
+    """A number under 1 in the address shows the first page."""
+    _per_page(site.owner, 2)
+    response = _get(client, '%s?page=%s' % (
+      _address(_view(client, site.have)), page))
+    assert _shown(response) == BY_NAME[:2]
+
+
 @pytest.mark.parametrize('page', ['a_1', '99'])
 def test_page_of_the_emptied_collection_is_empty(client, site, page):
     """A page of a collection that has lost its last item shows no card."""
