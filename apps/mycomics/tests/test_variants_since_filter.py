@@ -17,6 +17,7 @@ import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import connection
+from django.db.models.signals import post_init
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import clear_url_caches, reverse
@@ -508,3 +509,45 @@ def test_the_queries_do_not_grow_with_the_items(client, site):
         _get(client, _url(site, variants_since=DAY))
         counts.append(added())
     assert counts == [1] * 5
+
+
+def _new_variants_made(client, url):
+    """The page at the address and the ids of the variants since the day
+    that were read from the database to show it."""
+    made = []
+
+    def note_variant(sender, instance, **kwargs):
+        """Notes each issue made that is a variant since the day."""
+        if instance.variant_of_id and instance.created >= START:
+            made.append(instance.id)
+
+    post_init.connect(note_variant, sender=Issue)
+    try:
+        page = _get(client, url)
+    finally:
+        post_init.disconnect(note_variant, sender=Issue)
+    return page, made
+
+
+def test_only_the_variants_of_the_page_are_loaded(client, site):
+    """A date finds four items, two on a base issue and two on a variant.
+    A page of one item reads only the new variant that its card names; a
+    page of two items, set with per_page in the address, reads two.
+    Source: a page opens within 1 second, and it shows one page of the
+    items."""
+    Indexer.objects.filter(user=site.owner).update(items_per_page=1)
+    bases = [_issue(site, number=str(number)) for number in range(1, 5)]
+    items = [_item(site, base) for base in bases[:2]]
+    items += [_item(site, _variant(site, base, 'Own', created=BEFORE))
+              for base in bases[2:]]
+    new = [_variant(site, base, 'Newsstand') for base in bases]
+
+    for query, shown in (({'page': 1}, [0]), ({'page': 3}, [2]),
+                         ({'page': 2, 'per_page': 2}, [2, 3])):
+        page, made = _new_variants_made(
+          client, _url(site, variants_since=DAY, **query))
+        assert _shown(page, site, items) == [items[i] for i in shown]
+        for i in shown:
+            assert _named(page, site, items[i]) == _links(
+              (new[i], '#%s [Newsstand]' % bases[i].number))
+        assert sorted(made) == [new[i].id for i in shown]
