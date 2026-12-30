@@ -73,9 +73,10 @@ def back_url(context):
 @register.simple_tag(takes_context=True)
 def page_address(context):
     """
-    The whole address of the page, as the links to report an error give
-    it. It leaves out the parameters key and next, which do not tell
-    what the page shows. Empty without a request.
+    The whole address of the page, for the links to report an error in
+    the page footer and on the "Page not found" page. It leaves out the
+    parameters key and next, which do not tell what the page shows.
+    Empty without a request.
     """
     request = context.get('request')
     if request is None:
