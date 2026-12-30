@@ -1,5 +1,7 @@
 {% load static %}
-<button type="button" hx-get="{% url "show_issue_modal" issue_id=value %}" hx-target="body" hx-swap="beforeend">
+<button type="button"
+        hx-get="{% url "show_issue_modal" issue_id=value %}"
+        hx-target="body" hx-swap="beforeend">
 <img class="inline pb-1 pe-1"
   src="{% static "img/gcd/icons/"|add:ICON_SET_SYMBOLIC|add:"/preview-search.svg" %}"
   title="preview"

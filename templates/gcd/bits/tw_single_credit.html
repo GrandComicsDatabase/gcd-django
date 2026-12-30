@@ -11,7 +11,8 @@
   {% else %}
     <button type="button" class="link-no-visited hover:underline"
             hx-get="/story/{{ story.id }}/{{ credit_type }}/history/"
-            hx-target="body" hx-swap="beforeend">{{ credit_type|capfirst }}:</button>
+            hx-target="body"
+            hx-swap="beforeend">{{ credit_type|capfirst }}:</button>
   {% endif %}
   </td>
   <td><div class="flex flex-wrap gap-x-6">{{ value }} </div> </td>
