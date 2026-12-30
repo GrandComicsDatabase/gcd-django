@@ -13,6 +13,7 @@ from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import clear_url_caches, reverse
+from django.utils.functional import Promise
 
 from apps.gcd.models import Issue, Publisher, Series
 from apps.indexer.models import Indexer
@@ -1022,6 +1023,17 @@ def test_heading_has_the_color_of_my_comics(client, site, reader):
     page = _open_as(client, site, reader).content.decode()
     heads = re.findall(r'<thead class="([^"]*)"', page)
     assert [names.split() for names in heads] == [['bg-red-100']]
+
+
+@pytest.mark.parametrize('name, text', [('issue', 'Issue'),
+                                        ('added', 'Added')])
+def test_sort_links_have_translatable_names(client, site, name, text):
+    """The name of a link that sorts the covers is looked up in the
+    language of each reader, not once for all."""
+    table = _view(client, site.have).context['table']
+    header = table.columns[name].header
+    assert isinstance(header, Promise)
+    assert str(header) == text
 
 
 @pytest.mark.parametrize('reader', ['owner', 'reader', None])
