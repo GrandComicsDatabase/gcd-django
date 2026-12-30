@@ -7,6 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext as _
 
 import django_tables2 as tables
 
@@ -335,8 +336,11 @@ class CreatorNameDetail(GcdData):
                         ' class="link-no-visited hover:underline"'
                         ' hx-get="/credit/%d/source/"'
                         ' hx-target="body" hx-swap="beforeend">'
-                        '(sourced)</button>') % credit.id
+                        '%s</button>') % (credit.id, _('(sourced)'))
+                elif url:
+                    credit_text += ' ' + _('(sourced)')
                 else:
+                    # The search index and the exports are in English.
                     credit_text += ' (sourced)'
 
         if credit_name:
