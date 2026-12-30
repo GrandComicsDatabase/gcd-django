@@ -469,13 +469,6 @@ def delete_item(request, item_id, collection_id):
 
     check_item_is_in_collection(request, item, collection)
 
-    position = collection.items.filter(
-      issue__series__sort_name__lte=item.issue.series.sort_name)\
-        .exclude(issue__series__sort_name=item.issue.series.sort_name,
-                 issue__series__year_began__gt=item.issue.series.year_began)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code__gte=item.issue.sort_code).count()
-
     messages.success(
       request,
       mark_safe(_("Item <b>%s</b> removed from %s") % (
@@ -490,6 +483,13 @@ def delete_item(request, item_id, collection_id):
           'view_item',
           kwargs={'item_id': item.id,
                   'collection_id': item.collections.all()[0].id}))
+
+    position = collection.items.filter(
+      issue__series__sort_name__lte=item.issue.series.sort_name)\
+        .exclude(issue__series__sort_name=item.issue.series.sort_name,
+                 issue__series__year_began__gt=item.issue.series.year_began)\
+        .exclude(issue__series_id=item.issue.series.id,
+                 issue__sort_code__gte=item.issue.sort_code).count()
 
     return HttpResponseRedirect(urlresolvers.reverse('view_collection',
                                 kwargs={'collection_id': collection_id}) +
