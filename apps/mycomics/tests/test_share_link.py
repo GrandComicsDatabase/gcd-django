@@ -201,6 +201,17 @@ def test_the_link_reads_the_collection_without_owner_controls(
         assert control not in page
 
 
+def test_the_arrow_to_the_previous_item_keeps_the_key(client, data):
+    """With the link, the arrow of the second item back to the first one
+    keeps the key."""
+    want = data.want
+    key = _share(want)
+    first, second = data.items
+    page = client.get(_item_url(second, want, key)).content.decode()
+    arrow = re.search(r'<a [^>]*aria-label="Previous item"', page).group()
+    assert 'href="%s"' % _item_url(first, want, key) in arrow
+
+
 def test_the_deleted_issues_notice_keeps_the_key(client, data):
     """With the link, the notice of the deleted issues links their items
     with the key, as the list of the items does."""
@@ -264,6 +275,19 @@ def test_a_wrong_or_withdrawn_key_gives_404(client, data, key):
         assert client.get(_collection_url(want, key)).status_code == 404
         assert client.get(
           _item_url(data.items[0], want, key)).status_code == 404
+
+
+def test_an_empty_key_gives_404_when_there_was_never_a_link(client, data):
+    """An empty key gives 404 on the page of a private collection that
+    never had a link and on its item pages."""
+    want = data.want
+    assert want.share_key == ''
+    for user in (None, data.reader):
+        if user:
+            client.force_login(user)
+        assert client.get(_collection_url(want, '')).status_code == 404
+        assert client.get(
+          _item_url(data.items[0], want, '')).status_code == 404
 
 
 def test_without_the_link_the_collection_reads_as_before(client, data):
