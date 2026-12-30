@@ -253,6 +253,59 @@ def test_the_link_filters_only_the_locations_of_the_items(
         assert '%s Shelf Of The Reader' % field not in page
 
 
+def _record_own_want_status(data):
+    """The want list shows the own/want status: the first item is owned,
+    the second one is wanted."""
+    data.want.own_used = True
+    data.want.save()
+    CollectionItem.objects.filter(id=data.items[0].id).update(own=True)
+
+
+@pytest.mark.parametrize('reader', [None, 'reader'])
+def test_the_link_does_not_tell_the_own_want_status(client, data, reader):
+    """With the link the own/want status is on no item page and is no
+    filter: a value for it in the address leaves the list whole."""
+    want = data.want
+    _record_own_want_status(data)
+    key = _share(want)
+    if reader:
+        client.force_login(getattr(data, reader))
+    for item in data.items:
+        response = client.get(_item_url(item, want, key))
+        assert response.status_code == 200
+        page = response.content.decode()
+        assert 'I own this comic.' not in page
+        assert 'I want this comic.' not in page
+    for query in ('', '&own=True', '&own=False'):
+        page = client.get(_collection_url(want, key) + query).content.decode()
+        assert 'name="publisher"' in page
+        assert 'name="own"' not in page
+        for item in data.items:
+            assert 'href="%s"' % _item_url(item, want, key) in page
+
+
+def test_the_owner_filters_a_shared_collection_by_own_want(client, data):
+    """The owner keeps the own/want filter on a collection with a secret
+    link, also with the key in the address, and Edit Shown Items takes
+    only the items that it shows."""
+    want = data.want
+    _record_own_want_status(data)
+    key = _share(want)
+    client.force_login(data.owner)
+    owned, wanted = data.items
+    for own, shown, other in (('True', owned, wanted),
+                              ('False', wanted, owned)):
+        for start in ('?', '?key=%s&' % key):
+            query = '%sown=%s' % (start, own)
+            page = client.get(_collection_url(want) + query).content.decode()
+            assert 'name="own"' in page
+            assert 'href="%s"' % _item_url(shown, want) in page
+            assert 'href="%s"' % _item_url(other, want) not in page
+        response = client.get(reverse(
+          'edit_collection_items', kwargs={'collection_id': want.id}) + query)
+        assert 'edit the selected 1 items' in response.content.decode()
+
+
 @pytest.mark.parametrize('key', [
   'wrong', '', chr(233), 'withdrawn', 'of the have collection',
   'of the other collector'])
