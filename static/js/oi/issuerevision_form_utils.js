@@ -424,7 +424,8 @@ $(function() {
     // In the list of new issues, the key date of a row follows its other
     // two dates until it is typed. The last part of by_rule tells the
     // server which of the two it is.
-    $('input[type=text][name^="dates-"][name$="-key_date"]').each(function () {
+    var rowKeyDates = $('input[type=text][name^="dates-"][name$="-key_date"]');
+    rowKeyDates.each(function () {
         var key = $(this), row = this.name.slice(0, -'key_date'.length);
         var box = function (name) { return $('[name="' + row + name + '"]'); };
         var pub = box('publication_date'), onSale = box('on_sale_date');
@@ -447,8 +448,8 @@ $(function() {
             if (!typed) {
                 key.val(follow());
             }
-            box('by_rule').val(parts.concat(
-              marks.concat(typed ? 'key_date' : 'filled').join(' ')).join('|'));
+            var ending = marks.concat(typed ? 'key_date' : 'filled');
+            box('by_rule').val(parts.concat(ending.join(' ')).join('|'));
         }
         key.change(function () { typed = key.val() != ''; fill(); });
         pub.add(onSale).bind('input', fill);
