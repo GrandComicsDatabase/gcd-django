@@ -146,6 +146,10 @@ def get_issue_revision_form(publisher, series=None, revision=None,
         def __init__(self, *args, **kwargs):
             super(RuntimeIssueRevisionForm, self).__init__(*args, **kwargs)
             _set_title_case_button(self, series.language)
+            # The key date that the page writes reads these names.
+            self.fields['publication_date'].widget.attrs[
+              'data-month-names'] = gcddates.month_names_read(
+                series.language.code)
             self.fields['indicia_publisher'].queryset = \
                 series.publisher.active_indicia_publishers_no_pending()
             position = self.helper['editing'].slice[0].positions[0]
@@ -1036,8 +1040,11 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
         Propose the month names of a language, as the written form needs.
 
         Some languages have another name after a day. Posted names that
-        the editor did not change follow the written form.
+        the editor did not change follow the written form. The page also
+        gets all the names of the language, for the key dates it writes.
         """
+        self.fields['date_month_names'].widget.attrs[
+          'data-month-names'] = gcddates.month_names_read(language_code)
         names = ('date_month_names', 'date_names_proposed')
         pattern = self['date_pattern'].value() or ''
         proposed = ', '.join(gcddates.month_names(

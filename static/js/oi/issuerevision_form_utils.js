@@ -23,17 +23,21 @@ $.fn.addToOptionWidth = function(){
 
 var monthRegExp = [
     /^(jan|gen|ene|ιαν|ocak|tammikuu|styczeń|o(dd|đđ)ajag)/,
-    /^(feb|f[eé]v|φεβ|şubat|helmikuu|luty|guovva)/,
-    /^(m[aä]r|márc|maart|μ[αά]ρ|maaliskuu|njukča)/,
+    /^(feb|f[eé]v|φεβ|şubat|helmikuu|luty|фев|guovva)/,
+    /^(m[aä]r|márc|maart|μ[αά]ρ|maaliskuu|март|njukča)/,
     /^(a[pvb]r|ápr|απρ|nisan|huhtikuu|kwiecień|cuoŋo|spring|vår|påsk)/,
     /^(ma[yigj]|máj|mei|μάι|μαΐ|toukokuu|miesse)/,
-    /^(j[uú]n|giu|juin|ιο[υύ]ν|haziran|kesäkuu|czerwiec|geasse)/,
+    /^(j[uú]n|giu|juin|ιο[υύ]ν|haziran|kesäkuu|czerwiec|czerwc|geasse)/,
     /^(j[uú]l|lug|juil|ιο[υύ]λ|heinäkuu|temmuz|lipiec|suoidne|summer|sommar)/,
     /^(aug|ago|aoû|α[υύ]γ|ağustos|elokuu|sierpień|borge)/,
     /^(se[pt]|szept|σεπ|eylül)|syyskuu|wrzesień|čakča/,
     /^(o[ckt]t|out|οκτ|ekim|lokakuu|październik|golggot|fall|h[öø]st)/,
-    /^(nov|νο[εέ]|kasım|marraskuu|listopad|skábma)/,
+    /^(nov|νο[εέ]|kasım|marraskuu|listopad|studen|skábma)/,
     /^(de[czs]|d[éi]c|δεκ|aralık|joulukuu|grudzień|juovla)/];
+
+// A month written as a Roman numeral, after a day: 28.VI.1978.
+var romanMonths = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix',
+                   'x', 'xi', 'xii'];
 
 // Check if str matches one of the regexps in the array above
 // Returns corresponding month or 0 if none match
@@ -50,10 +54,72 @@ function checkMonth(str) {
     return 0;
 }
 
+// Put a space between digits and letters: "21augusti", "1월".
+function spaceDigits(str) {
+    return str.replace(/\d(?=\p{L})|[\p{L}\p{M}](?=\d)/gu, '$& ');
+}
+
+// Return a name without capitals, accents and marks: "Août" and "aout" are
+// one name. The Cyrillic ј is often typed as the Latin j; a capital I is
+// the Turkish ı too.
+function plainName(str) {
+    return spaceDigits(str.toLowerCase().normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').replace(/ј/g, 'j').replace(/ı/g, 'i'))
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+}
+
+// Return the month of each name of a language. The names are those of the
+// server: the twelve months divided by '|', the names of a month by ','.
+// The twelve names that the editor typed, divided by ',', come first. A
+// month typed as a number is no name: it may be the day.
+function monthTable(names, typed) {
+    var months = Object.create(null);
+    function add(name, i) {
+        if (/\p{L}/u.test(name)) months[plainName(name)] = i + 1;
+    }
+    names.split('|').forEach(function (month, i) {
+        month.split(',').forEach(function (name) { add(name, i); });
+    });
+    typed = (typed || '').split(',');
+    if (typed.length == 12) typed.forEach(add);
+    return months;
+}
+
+// Write '#1' to '#12' in place of the whole names of the table. A name has
+// at most five words.
+function markMonths(str, months) {
+    var parts = spaceDigits(str.replace(/#/g, ' '))
+        .split(/([^\p{L}\p{M}\p{N}]+)/u);
+    for (var i = 0; i < parts.length; i += 2) {
+        for (var length = 9; length > 0; length -= 2) {
+            var name = plainName(parts.slice(i, i + length).join(''));
+            if (months[name]) {
+                parts.splice(i, length, ' #' + months[name] + ' ');
+                break;
+            }
+        }
+    }
+    return parts.join('');
+}
+
+// Write the Chinese numerals of a date as digits: 十一月 is 11月.
+function chineseNumerals(str) {
+    return str.replace(/[〇一二三四五六七八九十]+/g, function (number) {
+        var parts = number.split('十').map(function (part) {
+            return part.replace(/./g, function (digit) {
+                return '〇一二三四五六七八九'.indexOf(digit);
+            });
+        });
+        return parts.length == 1 ? parts[0] :
+            (parts[0] || 1) * 10 + Number(parts[1]);
+    });
+}
+
 // Try to parse a Japanese date in the form [reign]YYYY年[MM月[DD日]]
 function parseJpDate(str) {
-    var re = /(平成|昭和|大正|明治)?\s*(\d{1,4})年\s*(?:(\d{1,2})月\s*(?:(\d{1,2})日)?)?/;
-    var match = str.match(re);
+    var re =
+      /(平成|昭和|大正|明治)?\s*(\d{1,4})年\s*(?:(\d{1,2})\s*月\s*(?:(\d{1,2})\s*日)?)?/;
+    var match = chineseNumerals(str).match(re);
     var date = { year: 0, month: 0, day: 0 };
     var reignOffset = {
         '平成': 1988, // Heisei 1989–present
@@ -168,13 +234,13 @@ function keyDate(pubDate, onSaleDate) {
 }
 
 // Try to parse a publication date string and
-// return the year, month and day
-function parsePubDate(pubDate) {
+// return the year, month and day; months is a monthTable()
+function parsePubDate(pubDate, months) {
     var year = 0,
         month = 0,
         day = 0,
         tmpMonth,
-        parts = pubDate.split(/(\s|[[{}(),?']|]|-|\.)+/g);
+        parts = markMonths(pubDate, months).split(/(\s|[[{}(),?']|]|-|\.)+/g);
 
     // Check for Japanese date
     var jpDate = parseJpDate(pubDate);
@@ -192,7 +258,8 @@ function parsePubDate(pubDate) {
             if (day > 31) {
                 day = 0;
             }
-        } else if ((tmpMonth = checkMonth(x)) && !month) {
+        } else if (!month && (tmpMonth = x[0] == '#' ? Number(x.slice(1)) :
+                   checkMonth(x) || day && romanMonths.indexOf(x) + 1)) {
             month = tmpMonth;
         }
     });
@@ -201,13 +268,14 @@ function parsePubDate(pubDate) {
 
 // Return the key date of a row in the list of new issues. The month of a
 // publication date that is still the one of the rule comes from the key
-// date of the rule, as parsePubDate does not know every language. Dates
-// without a year leave the key date of the rule.
-function rowKeyDate(pub, onSale, rulePub, ruleKey) {
+// date of the rule, as any text can stand around the date. Dates without
+// a year leave the key date of the rule.
+function rowKeyDate(pub, onSale, rulePub, ruleKey, months) {
     if (!pub && !onSale) return '';
     var key = ruleKey.split('-').map(Number), sale = onSale.split('-');
     var pubDate = pub && pub == rulePub && key[1] ?
-        { year: key[0], month: key[1], day: key[2] } : parsePubDate(pub);
+        { year: key[0], month: key[1], day: key[2] } :
+        parsePubDate(pub, months);
     return keyDate(pubDate, { year: sale[0], month: sale[1] || '',
                               day: sale[2] || '' }).string || ruleKey;
 }
@@ -350,7 +418,10 @@ $(function() {
 
     // set initial date fields
     // the forms for multiple issues have no publication date
-    pubDate = parsePubDate($('#id_publication_date').val() || '');
+    var pubDateMonths = monthTable(
+        $('#id_publication_date').attr('data-month-names') || '');
+    pubDate = parsePubDate($('#id_publication_date').val() || '',
+                           pubDateMonths);
     onSaleDate = {
         year: $('#id_year_on_sale').val(),
         month: $('#id_month_on_sale').val(),
@@ -359,7 +430,7 @@ $(function() {
 
     // update keydate fields from publication date
     $('#id_publication_date').bind('input', function () {
-        pubDate = parsePubDate($(this).val());
+        pubDate = parsePubDate($(this).val(), pubDateMonths);
         updateKeyDate();
     });
 
@@ -424,6 +495,7 @@ $(function() {
     // In the list of new issues, the key date of a row follows its other
     // two dates until it is typed. The last part of by_rule tells the
     // server which of the two it is.
+    var namesBox = $('#id_date_month_names');
     var rowKeyDates = $('input[type=text][name^="dates-"][name$="-key_date"]');
     rowKeyDates.each(function () {
         var key = $(this), row = this.name.slice(0, -'key_date'.length);
@@ -434,7 +506,10 @@ $(function() {
         var ruleKey = parts[parts.length - 2];
         var rulePub = parts.slice(0, -2).join('|');
         function follow() {
-            return rowKeyDate(pub.val(), onSale.val(), rulePub, ruleKey);
+            var months = monthTable(namesBox.attr('data-month-names') || '',
+                                    namesBox.val());
+            return rowKeyDate(pub.val(), onSale.val(), rulePub, ruleKey,
+                              months);
         }
         // What the box has when nobody typed in it. After a step back in
         // the browser the boxes are as they were left, but not by_rule.

@@ -67,6 +67,29 @@ def month_names(language_code, with_day):
       symbols.FORMAT if with_day else symbols.STANDALONE, symbols.WIDE))
 
 
+def month_names_read(language_code):
+    """
+    Return the month names to read in the dates of a language, as text.
+
+    The twelve months are divided by '|', the names of a month by ','.
+    They are the names alone and after a day, of all the countries and
+    alphabets that ICU has for the language. Serbo-Croatian has the
+    Serbian and the Croatian names. The text is empty for a language
+    that ICU does not know.
+    """
+    languages = ({'sr', 'hr'} if language_code == 'sh' else
+                 {icu.Locale.createCanonical(language_code).getLanguage()})
+    months = [set() for _ in range(12)]
+    for locale in icu.Locale.getAvailableLocales().values():
+        if locale.getLanguage() in languages - {''}:
+            symbols = icu.DateFormatSymbols(locale)
+            for form in (symbols.STANDALONE, symbols.FORMAT):
+                for names, name in zip(
+                  months, symbols.getMonths(form, symbols.WIDE)):
+                    names.add(name)
+    return '|'.join(','.join(sorted(names)) for names in months).strip('|')
+
+
 def publication_date(day, pattern, month_names):
     """
     Write the publication date of a day in a written form.
