@@ -16,7 +16,7 @@ from .award import ReceivedAward
 from .datasource import DataSource, ExternalLink
 from .image import Image
 from apps.stddata.models import Country, Date, Script
-from .support_tables import TW_COLUMN_ALIGN_RIGHT
+from .support_tables import TW_COLUMN_ALIGN_RIGHT, _display_year
 from apps.oi import states
 
 MONTH_CHOICES = [(i, calendar.month_name[i]) for i in range(1, 13)]
@@ -48,8 +48,7 @@ def names_creator_itself(type_id, official_type_id):
 
 def _display_day(date, table=False):
     if date.year:
-        display = '%s%s ' % (date.year,
-                             '?' if date.year_uncertain else '')
+        display = '%s ' % _display_date_year(date)
     else:
         if table:
             return mark_safe('&mdash;')
@@ -73,6 +72,18 @@ def _display_day(date, table=False):
         display += 'day? '
 
     return display
+
+
+def _display_date_year(date):
+    """
+    The year of a Date, '1978?' when it is a guess. A year with an unknown
+    digit, '19??', holds its mark already. Used in the birth and death
+    dates of a creator and in the name of the creator. No space comes before
+    the mark, unlike _display_year: year, month and day each have a mark of
+    their own, and a space would hide which of them it belongs to.
+    """
+    guess = date.year_uncertain and '?' not in date.year
+    return '%s?' % date.year if guess else date.year
 
 
 def _display_place(self, type, table=False):
@@ -895,7 +906,7 @@ class Creator(GcdData):
 
     def __str__(self, extra=''):
         if self.birth_date.year:
-            extra += ' (b. %s)' % self.birth_date.year
+            extra += ' (b. %s)' % _display_date_year(self.birth_date)
         return '%s%s' % (str(self.gcd_official_name), extra)
 
 
@@ -1055,22 +1066,15 @@ class CreatorSchool(GcdData):
         return self.creator.pending_deletion()
 
     def display_years(self):
+        """The years at the school for the page of the school."""
         if not self.school_year_began and not self.school_year_ended:
             return '?'
 
-        if not self.school_year_began:
-            years = '? - '
-        else:
-            years = '%d%s - ' % (self.school_year_began,
-                                 '?' if self.school_year_began_uncertain
-                                 else '')
-        if not self.school_year_ended:
-            years = '%s ?' % (years)
-        else:
-            years = '%s%d%s' % (years, self.school_year_ended,
-                                '?' if self.school_year_ended_uncertain
-                                else '')
-        return years
+        return '%s - %s' % (
+          _display_year(self.school_year_began,
+                        self.school_year_began_uncertain),
+          _display_year(self.school_year_ended,
+                        self.school_year_ended_uncertain))
 
     def get_absolute_url(self):
         return urlresolvers.reverse(
@@ -1232,22 +1236,15 @@ class CreatorMembership(GcdData):
                 kwargs={'creator_membership_id': self.id})
 
     def display_years(self):
+        """The years of the membership for the page of the creator."""
         if not self.membership_year_began and not self.membership_year_ended:
             return ''
 
-        if not self.membership_year_began:
-            years = '? - '
-        else:
-            years = '%d%s - ' % (self.membership_year_began,
-                                 '?' if self.membership_year_began_uncertain
-                                 else '')
-        if not self.membership_year_ended:
-            years = '%s ?' % (years)
-        else:
-            years = '%s%d%s' % (years, self.membership_year_ended,
-                                '?' if self.membership_year_ended_uncertain
-                                else '')
-        return years
+        return '%s - %s' % (
+          _display_year(self.membership_year_began,
+                        self.membership_year_began_uncertain),
+          _display_year(self.membership_year_ended,
+                        self.membership_year_ended_uncertain))
 
     def has_dependents(self):
         return self.creator.pending_deletion()
@@ -1453,6 +1450,15 @@ class CreatorSearchTable(CreatorBaseTable):
 
     def render_date_of_birth(self, value):
         return _display_day(value, table=True)
+
+    def value_date_of_birth(self, value):
+        """A download holds the text of the page, '' for a missing one."""
+        return _display_day(value, table=True).strip() if value.year else ''
+
+    def value_place_of_birth(self, record):
+        """A download holds the text of the page, '' for a missing one."""
+        shown = _display_place(record, 'birth', table=True)
+        return '' if shown == '&mdash;' else shown
 
     def render_place_of_birth(self, record):
         return _display_place(record, 'birth', table=True)
