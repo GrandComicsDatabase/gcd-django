@@ -11,11 +11,11 @@ import django_tables2 as tables
 
 from .issue import Issue, IssueTable, IssuePublisherTable, IssueColumn, \
                    PublisherCodeNumber
-from .support_tables import UncertainColumn
 
 # TODO: should not be importing oi app into gcd app, dependency should be
 # the other way around.  Probably.
 from apps.oi import states
+from .support_tables import UncertainColumn
 
 ZOOM_SMALL = 1
 ZOOM_MEDIUM = 2

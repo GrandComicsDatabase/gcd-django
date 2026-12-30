@@ -54,12 +54,12 @@ from apps.gcd.models import (
 from apps.gcd.models.gcddata import GcdData, GcdLink
 
 from apps.gcd.models.issue import issue_descriptor
-from apps.gcd.models.publisher import _display_year
 from apps.gcd.models.reprint import validate_reprint_issue_ids
 from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
                                   _build_character_identity_cache, \
                                   AD_TYPES, CharacterThroughOrder
+from apps.gcd.models.support_tables import _display_year
 from apps.gcd.models.image import CropToFace
 from apps.indexer.views import ErrorWithMessage
 

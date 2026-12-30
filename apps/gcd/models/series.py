@@ -15,14 +15,15 @@ from taggit.managers import TaggableManager
 
 from apps.stddata.models import Country, Language
 from .gcddata import GcdData
-from .publisher import Publisher, Brand, IndiciaPublisher, _display_year
+from .publisher import Publisher, Brand, IndiciaPublisher
 from .story import Story, AD_TYPES
 from .issue import Issue, INDEXED
 from .cover import Cover
 from .seriesbond import SeriesRelativeBond
 from .award import ReceivedAward
 from .support_tables import render_publisher, TW_COLUMN_ALIGN_RIGHT, \
-                            DailyChangesTable, UncertainColumn
+                            DailyChangesTable, UncertainColumn, \
+                            _display_year
 from .datasource import ExternalLink
 
 

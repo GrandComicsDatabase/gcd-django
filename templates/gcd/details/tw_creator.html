@@ -390,7 +390,7 @@
     <li>
       <p><a href="{{ degree.get_absolute_url }}">{{ degree.degree }}, {{ degree.school.school_name }}</a>
 {% if degree.degree_year %}
-in {{ degree.degree_year }}{% if degree.degree_year_uncertain %}?{% endif %}
+in {{ degree|uncertain_year:"degree_year" }}
 {% endif %}
       </p>
 {% if degree.notes %}

@@ -17,16 +17,8 @@ from .gcddata import GcdData, GcdLink
 from .image import Image
 from .support_tables import render_publisher, TW_COLUMN_ALIGN_RIGHT, \
                             DailyChangesTable, UncertainColumn, \
-                            uncertain_text
+                            _display_year
 from .datasource import ExternalLink
-
-
-def _display_year(year, flag):
-    """
-    Return a year with its question mark, a missing one as '?'. Used by the
-    pages of publishers and brands and by the names in the change queues.
-    """
-    return uncertain_text(year, flag) or '?'
 
 
 class BasePublisher(GcdData):

@@ -16,8 +16,9 @@ def render_publisher(value, addon=''):
 def uncertain_text(value, uncertain):
     """
     Return a year or date with its question mark: '1990 ?'. A missing one
-    (none, empty or 0) is ''. Used by the tables, the names with a year and
-    the filter uncertain_year.
+    (none, empty or 0) is ''. Used by the tables, by _display_year and by
+    the filter uncertain_year, so by all years and on-sale dates except the
+    births and deaths of creators and the years of their non-comic work.
     """
     if not value:
         return ''
@@ -26,12 +27,20 @@ def uncertain_text(value, uncertain):
     return str(value)
 
 
+def _display_year(year, flag):
+    """
+    Return a year with its question mark, a missing one as '?'. Used by the
+    pages and names of records with a year and by the names in the change
+    queues.
+    """
+    return uncertain_text(year, flag) or '?'
+
+
 class UncertainColumn(tables.Column):
     """
     A year or date with the question mark of its field <accessor>_uncertain,
     or the default of the table for a year 0. A download holds the plain
-    value. Used by the lists of publishers, brands, printers, feature logos,
-    series, issues and sequences.
+    value. Used by each list with such a column.
     """
     def render(self, value, record, bound_column):
         """Return the cell of the page."""
@@ -42,16 +51,6 @@ class UncertainColumn(tables.Column):
     def value(self, value):
         """Return the cell of a download."""
         return value
-
-
-class FirstPublishedColumn(UncertainColumn):
-    """
-    The first year as the page of the record shows it. Used by the lists of
-    features, characters and groups.
-    """
-    def render(self, record):
-        """Return the cell of the page."""
-        return record.display_year_first_published()
 
 
 class DailyChangesTable(tables.Table):
