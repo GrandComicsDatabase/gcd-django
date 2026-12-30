@@ -397,7 +397,8 @@ def show_creator(request, creator, preview=False):
     other_names = creator.active_names().filter(is_official_name=False)\
                          .select_related('type')
     can_move_names = not preview and \
-        request.user.has_perm('indexer.can_approve') and \
+        request.user.has_perms(['indexer.can_approve',
+                                'indexer.can_reserve']) and \
         not is_locked(creator)
     vars = {'creator': creator,
             'gcd_name': gcd_name,

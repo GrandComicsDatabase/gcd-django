@@ -6007,6 +6007,7 @@ def _reserve_for_move(indexer, form, creator, new_creator):
     return changeset
 
 
+@permission_required('indexer.can_reserve')
 @permission_required('indexer.can_approve')
 def move_creator_name(request, creator_name_id):
     """
