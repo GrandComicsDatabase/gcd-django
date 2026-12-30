@@ -868,7 +868,8 @@ def test_award_years(client, creator, issues):
 def test_story_arc_without_publication_date(client, place, make_series):
     """
     A story and a reprint of an arc: the brackets hold the publication date
-    of the issue, and there are none without it.
+    of the issue, and there are none without it. An issue with two stories
+    of the arc is named once.
     """
     arc = StoryArc.objects.create(name='Test Arc', sort_name='Test Arc',
                                   language=place['language'])
@@ -886,12 +887,17 @@ def test_story_arc_without_publication_date(client, place, make_series):
                                          number=str(number * 9)),
               sequence_number=1, type_id=STORY_TYPES['comic story'])
             Reprint.objects.create(origin=origin, target=story)
+        else:
+            Story.objects.create(
+              issue=issue, sequence_number=2, title='Second %d' % number,
+              type_id=STORY_TYPES['comic story']).story_arc.add(arc)
 
     page = _text(_get(client, '/story_arc/%d/' % arc.id))
     for number in range(1, 5):
         assert 'Arc Story %d' % number in page
     assert 'Reprints:' in page
-    assert '(May 1950)' in page and '(June 1950)' in page
+    assert 'Second 1' in page and 'Second 2' in page
+    assert page.count('(May 1950)') == 1 and '(June 1950)' in page
     assert '()' not in page
 
 
