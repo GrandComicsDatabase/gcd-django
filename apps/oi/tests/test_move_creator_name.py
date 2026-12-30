@@ -875,6 +875,25 @@ def test_only_an_editor_can_move_a_name(client, creators, any_indexer):
 
 
 @pytest.mark.django_db
+def test_the_move_asks_for_the_permission_to_reserve(client, creators,
+                                                     editor):
+    """A move reserves two creators, so it asks what other changes ask."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    editor.user_permissions.remove(Permission.objects.get(
+      codename='can_reserve', content_type__app_label='indexer'))
+
+    page = client.get(wrong.get_absolute_url()).content.decode()
+    response = client.post(_url(name), {'creator': right.id})
+
+    assert _url(name) not in page
+    assert response.status_code == 302
+    assert 'login' in response['Location']
+    assert not _open_changes()
+    assert not is_locked(wrong) and not is_locked(right)
+
+
+@pytest.mark.django_db
 def test_the_official_name_cannot_move(client, creators, editor):
     """The official name stays with its creator."""
     official = creators[0].official_creator_detail
