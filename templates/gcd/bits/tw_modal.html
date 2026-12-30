@@ -12,7 +12,7 @@ answer out: the page there has the script and the styles already.
   <script type="text/javascript" src="{% static 'js/htmx.min.js' %}"></script>
   <link rel="stylesheet" type="text/css" href="{% static 'css/output.css' %}"/>
 </head>
-<script src="https://unpkg.com/hyperscript.org"></script>
+<script src="{% static 'js/hyperscript.min.js' %}"></script>
 {% block window_styles %}{% endblock %}
 <link rel="stylesheet" type="text/css"
       href="{% static 'css/gcd/default/modal.css' %}"/>
