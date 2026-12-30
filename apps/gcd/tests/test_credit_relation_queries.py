@@ -24,6 +24,7 @@ from apps.gcd.models import CreditType, Issue, Story, StoryCredit
 from apps.gcd.models.creator import (NAME_TYPES, CreatorNameDetail,
                                      CreatorRelation, RelationType)
 from apps.gcd.models.story import CREDIT_TYPES
+from apps.gcd.templatetags.credits import show_credit
 from apps.gcd.tests.test_cover_checklist_queries import _group_covers
 from apps.gcd.tests.test_creator_latin_name import (_creator, _credit,
                                                     _editing_credit, _latin,
@@ -249,6 +250,53 @@ def _shown(name, load):
         prefetch_related_objects([story], *Issue.story_credit_prefetches())
     [credit] = story.credits.all()
     return page_text(credit.creator.display_credit(credit))
+
+
+@pytest.mark.parametrize('display', ['list', 'grid'])
+def test_the_issue_page_loads_the_names_once(client, monkeypatch, display):
+    """The issue page asks for the names of credits as many times with
+    four sequences as with one: the credits of a sequence do not ask for
+    the names that the page has loaded. On an issue with 1262 sequences
+    asking again took 3 seconds, without a query."""
+    asked = []
+    prefetches = CreatorNameDetail.credit_name_prefetches
+    monkeypatch.setattr(CreatorNameDetail, 'credit_name_prefetches',
+                        lambda path: asked.append(path) or prefetches(path))
+    name = _related('studio', 'Studio', ['Boss'])
+    story = _story()
+    _credit(name, story=story)
+    url = reverse('show_issue', args=[story.issue_id]) + '?display=' + display
+    counts = []
+    for sequences in (1, 4):
+        while story.issue.story_set.count() < sequences:
+            _credit(name, story=Story.objects.create(
+                issue=story.issue, type=story.type,
+                sequence_number=story.issue.story_set.count() + 1))
+        asked.clear()
+        content, _ = page_and_count(client, url)
+        assert content.count('Writer Studio of Boss') >= sequences
+        counts.append(len(asked))
+
+    assert counts[1] == counts[0]
+
+
+def test_the_credits_of_a_sequence_loaded_alone_read_their_names_at_once():
+    """The credits of a sequence that no page has loaded read their names
+    in as many queries with four credits as with one: the credits, the
+    names, the creators, the name types, the active names, the relations
+    and the names of the related creators."""
+    story = _story()
+    counts = []
+    for number in (1, 2, 3, 4):
+        _credit(_related('studio', 'Studio %d' % number, ['Boss']),
+                story=story)
+        [alone] = Story.objects.filter(pk=story.pk)
+        with CaptureQueriesContext(connection) as queries:
+            text = page_text(show_credit(alone, 'pencils'))
+        assert text.count(' of Boss') == number
+        counts.append(len(queries))
+
+    assert counts == [7] * 4
 
 
 @pytest.mark.parametrize('load', [False, True])
