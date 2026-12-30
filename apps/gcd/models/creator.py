@@ -1129,9 +1129,8 @@ class CreatorNonComicWork(GcdData):
         years = self.noncomicworkyears.all()
         if not years:
             return ''
-        year_string = '%d' % years[0].work_year
-        if years[0].work_year_uncertain:
-            year_string += '?'
+        year_string = _display_year(years[0].work_year,
+                                    years[0].work_year_uncertain)
         year_before = years[0]
         year_range = False
         for year in years[1:]:
@@ -1141,20 +1140,13 @@ class CreatorNonComicWork(GcdData):
                 year_range = True
             else:
                 if year_range:
-                    year_string += ' - %d; %d' % (year_before.work_year,
-                                                  year.work_year)
-                    if year.work_year_uncertain:
-                        year_string += '?'
-                else:
-                    year_string += '; %d' % (year.work_year)
-                    if year.work_year_uncertain:
-                        year_string += '?'
+                    year_string += ' - %d' % year_before.work_year
+                year_string += '; %s' % _display_year(
+                  year.work_year, year.work_year_uncertain)
                 year_range = False
             year_before = year
         if year_range:
-            year_string += ' - %d' % (year.work_year)
-            if year.work_year_uncertain:
-                year_string += '?'
+            year_string += ' - %d' % year.work_year
         return year_string
 
     def get_absolute_url(self):
@@ -1257,7 +1249,7 @@ class CreatorSearchTable(CreatorBaseTable):
 
     def value_date_of_birth(self, value):
         """A download holds the text of the page, '' for a missing one."""
-        return _display_day(value, table=True) if value.year else ''
+        return _display_day(value, table=True).strip() if value.year else ''
 
     def value_place_of_birth(self, record):
         """A download holds the text of the page, '' for a missing one."""

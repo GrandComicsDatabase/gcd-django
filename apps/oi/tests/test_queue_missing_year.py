@@ -353,6 +353,9 @@ def test_change_of_a_non_comic_work_keeps_its_years(editor, client):
 
     assert revision.work_years == '1976?; 1980'
     client.force_login(editor)
-    page = client.get(
-      '/creator_non_comic_work/revision/%d/preview/' % revision.id)
-    assert '1976 ?; 1980' in page.content.decode()
+    for typed in ('1976?; 1980', '1976 ?; 1980'):
+        revision.work_years = typed
+        revision.save()
+        page = client.get(
+          '/creator_non_comic_work/revision/%d/preview/' % revision.id)
+        assert '1976 ?; 1980' in page.content.decode()
