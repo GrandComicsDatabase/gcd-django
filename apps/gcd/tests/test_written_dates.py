@@ -718,35 +718,41 @@ def test_degree(client, creator, year, flag, on_creator, on_school):
     assert _cells(page, 'Test Degree', 'Year Received') == [on_school]
 
 
-# the begin and end year of a record, the flag of both, and their text
-SPANS = (
-  (1990, 1995, False, '1990 - 1995'), (1990, 1995, True, '1990 ? - 1995 ?'),
-  (1990, None, False, '1990 - ?'), (None, 1995, True, '? - 1995 ?'))
+# the begin and end year of a record, their flags, and their text
+FULL_SPANS = (
+  (1990, 1995, (False, False), '1990 - 1995'),
+  (1990, 1995, (True, True), '1990 ? - 1995 ?'),
+  (1990, 1995, (True, False), '1990 ? - 1995'),
+  (1990, 1995, (False, True), '1990 - 1995 ?'))
+SPANS = FULL_SPANS + (
+  (1990, None, (False, False), '1990 - ?'),
+  (None, 1995, (True, True), '? - 1995 ?'))
 
 
-@pytest.mark.parametrize('began, ended, flag, shown', SPANS + (
-  (None, None, True, '?'),))
-def test_school_years(client, creator, began, ended, flag, shown):
+@pytest.mark.parametrize('began, ended, flags, shown', SPANS + (
+  (None, None, (True, True), '?'),))
+def test_school_years(client, creator, began, ended, flags, shown):
     """The years of a creator at a school, on the pages of both."""
     school = School.objects.create(school_name='Test School')
     CreatorSchool.objects.create(
       creator=creator, school=school, notes='', school_year_began=began,
-      school_year_began_uncertain=flag, school_year_ended=ended,
-      school_year_ended_uncertain=flag)
+      school_year_began_uncertain=flags[0], school_year_ended=ended,
+      school_year_ended_uncertain=flags[1])
 
     page = _get(client, '/school/%d/' % school.id)
 
     assert _cells(page, 'Test Person', 'Years') == [shown]
 
 
-@pytest.mark.parametrize('began, ended, flag, shown', SPANS + (
-  (None, None, True, None),))
-def test_membership_of_a_creator(client, creator, began, ended, flag, shown):
+@pytest.mark.parametrize('began, ended, flags, shown', SPANS + (
+  (None, None, (True, True), None),))
+def test_membership_of_a_creator(client, creator, began, ended, flags, shown):
     """The years of a membership; without any there is no such line."""
     CreatorMembership.objects.create(
       creator=creator, organization_name='Test Club', notes='',
-      membership_year_began=began, membership_year_began_uncertain=flag,
-      membership_year_ended=ended, membership_year_ended_uncertain=flag)
+      membership_year_began=began, membership_year_ended=ended,
+      membership_year_began_uncertain=flags[0],
+      membership_year_ended_uncertain=flags[1])
 
     page = _text(_get(client, '/creator/%d/' % creator.id))
 
@@ -777,11 +783,11 @@ def test_years_of_a_non_comic_work(client, creator, years, shown):
         assert line.strip() == shown, url
 
 
-@pytest.mark.parametrize('began, ended, flag, shown', (
-  (1990, 1995, False, '1990 - 1995'), (1990, 1995, True, '1990 ? - 1995 ?'),
-  (1990, None, False, '1990 - present'), (1990, None, True, '1990 ? - ?'),
-  (None, None, False, '? - present')))
-def test_membership_of_a_group(client, place, began, ended, flag, shown):
+@pytest.mark.parametrize('began, ended, flags, shown', FULL_SPANS + (
+  (1990, None, (False, False), '1990 - present'),
+  (1990, None, (True, True), '1990 ? - ?'),
+  (None, None, (False, False), '? - present')))
+def test_membership_of_a_group(client, place, began, ended, flags, shown):
     """The years of a member: at the character, at the group, on its page."""
     names = {'name': 'Test Hero', 'sort_name': 'Test Hero',
              'language': place['language']}
@@ -789,7 +795,8 @@ def test_membership_of_a_group(client, place, began, ended, flag, shown):
     group = _name(Group.objects.create(**names), 'group_names')
     member = GroupMembership.objects.create(
       character=hero, group=group, year_joined=began,
-      year_joined_uncertain=flag, year_left=ended, year_left_uncertain=flag,
+      year_joined_uncertain=flags[0], year_left=ended,
+      year_left_uncertain=flags[1],
       membership_type=GroupMembershipType.objects.create(type='some kind'))
 
     for url in ('/character/%d/' % hero.id, '/group/%d/' % group.id):
@@ -798,15 +805,17 @@ def test_membership_of_a_group(client, place, began, ended, flag, shown):
     assert ' %s ' % shown in page
 
 
-@pytest.mark.parametrize('began, ended, flag, shown', (
-  (1990, 1995, False, '1990 - 1995'), (1990, 1995, True, '1990 ? - 1995 ?'),
-  (1990, None, False, '1990 - present'), (1990, None, True, '1990 ? - ?'),
-  (None, 1995, False, '? - 1995'), (None, None, True, '?')))
-def test_years_of_a_feature_logo(client, began, ended, flag, shown):
+@pytest.mark.parametrize('began, ended, flags, shown', FULL_SPANS + (
+  (1990, None, (False, False), '1990 - present'),
+  (1990, None, (True, True), '1990 ? - ?'),
+  (None, 1995, (False, False), '? - 1995'),
+  (None, None, (True, True), '?')))
+def test_years_of_a_feature_logo(client, began, ended, flags, shown):
     """The years on the page of a feature logo."""
     logo = FeatureLogo.objects.create(
       name='Test Logo', sort_name='Test Logo', year_began=began,
-      year_began_uncertain=flag, year_ended=ended, year_ended_uncertain=flag)
+      year_began_uncertain=flags[0], year_ended=ended,
+      year_ended_uncertain=flags[1])
 
     page = _text(_get(client, '/feature_logo/%d/' % logo.id))
 
@@ -835,7 +844,7 @@ def test_download_of_a_birth(client, reader, creator, year, city, cells):
 def test_award_years(client, creator, issues):
     """
     The years of the awards of a creator, of its issue and of its sequence,
-    and on the page of the award.
+    in the list of the award and on the page of each received award.
     """
     name = CreatorNameDetail.objects.get(creator=creator)
     story = Story.objects.create(
@@ -848,8 +857,8 @@ def test_award_years(client, creator, issues):
     award = Award.objects.create(name='Test Award', notes='')
     received = [
       ReceivedAward.objects.create(
-        award=award, award_name='Some Award', notes='',
-        content_type=ContentType.objects.get_for_model(recipient),
+        award=award, award_name='Some Award %s' % (year or 'undated'),
+        notes='', content_type=ContentType.objects.get_for_model(recipient),
         object_id=recipient.id, award_year=year,
         award_year_uncertain=flag)
       for recipient in (creator, issues[0], story)
@@ -859,6 +868,11 @@ def test_award_years(client, creator, issues):
     assert page.count('1991 ?: Test Award') == 3
     assert page.count('1990: Test Award') == 3
     assert page.count('Test Award') == 9
+    page = _get(client, '/award/%d/' % award.id)
+    for name, shown in (('Some Award 1990', '1990'),
+                        ('Some Award 1991', '1991 ?'),
+                        ('Some Award undated', '?')):
+        assert _cells(page, name, 'Year Awarded') == [shown]
     for one, shown in zip(received, ('1990', '1991 ?', None)):
         page = _text(_get(client, '/received_award/%d/' % one.id))
         found = re.search(r'Award Year: (\d+(?: \?)?)', page)
