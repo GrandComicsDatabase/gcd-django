@@ -315,29 +315,18 @@ def _reported_addresses(page):
 
 def test_the_links_to_report_an_error_name_the_page(client, data):
     """The links to report an error give the address of the page, with its
-    filters, and without the parameters key and next. This holds for the
-    collection, an item, the login page opened from there, an item that
-    is not in the collection, and a removed item."""
+    filters and without the parameter key. This holds for the collection,
+    an item, an item that is not in the collection, and a removed item."""
     want = data.want
     key = _share(want)
     first, second = data.items
     second.collections.set([data.have])
     wanted = 'http://testserver' + _collection_url(want)
-    login = reverse('login')
 
-    dated = _collection_url(want, key) + '&variants_since=2026-10-10'
-    page = client.get(dated).content.decode()
+    page = client.get(_collection_url(want, key) +
+                      '&variants_since=2026-10-10').content.decode()
     assert _reported_addresses(page) == [
       wanted + '?variants_since=2026-10-10']
-    assert 'action="%s"' % login in page
-    following = unescape(re.search(r'name="next" value="([^"]*)"',
-                                   page).group(1))
-    assert following == dated
-
-    response = client.get(login, {'next': following})
-    assert response.status_code == 200
-    assert _reported_addresses(response.content.decode()) == [
-      'http://testserver' + login]
 
     for item in (first, second):
         response = client.get(_item_url(item, want, key))

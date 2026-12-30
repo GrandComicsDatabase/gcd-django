@@ -55,6 +55,18 @@ def test_the_links_to_report_an_error_keep_the_address_whole(client):
 
 
 @pytest.mark.django_db
+def test_the_login_page_gives_its_own_address(client):
+    """The link of the page footer gives the address of the login page
+    without the parameter next, the page that opens after the login."""
+    path = reverse('login')
+    response = client.get(path, {'next': '/series/1/?page=2', 'a': 'b'})
+
+    assert response.status_code == 200
+    assert 'bug_file_loc=%s&amp;' % quote(
+      'http://testserver%s?a=b' % path) in response.content.decode()
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize('path', ['/api/no-such-page/',
                                   '/api/v2/no-such-page/'])
 def test_unknown_api_path_answers_like_the_api(client, path):
