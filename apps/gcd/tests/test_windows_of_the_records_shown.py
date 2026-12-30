@@ -17,6 +17,7 @@ from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.publisher import (
     Brand, BrandGroup, BrandUse, IndiciaPublisher)
 from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
+from apps.gcd.templatetags.credits import show_creator_credit
 from apps.indexer.models import Indexer
 from apps.mycomics.tests.test_modal_windows_focus import opened_windows
 from apps.oi import states
@@ -330,3 +331,9 @@ def test_first_row_of_the_history_of_a_credit(
 
     assert 'Test Person</a> (sourced)' in html
     assert opened_windows(html) == set()
+
+
+def test_credits_of_an_export_open_no_window(story, story_credit):
+    """The API and the exports take the credits as text without markup."""
+    assert show_creator_credit(story, 'script', url=False) == (
+        'Test Person (sourced)')
