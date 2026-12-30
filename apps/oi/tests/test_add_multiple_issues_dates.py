@@ -341,7 +341,8 @@ FIRST_DATE_NEEDED = ('Enter a first publication date or a first on-sale date '
                      'to preview the dates.')
 KEY_DATE_EMPTY = 'Dates are present, but the key date is empty.'
 NO_DAY_NOTE = ('These dates have no day: issues of the same month, or of '
-               'the same year, get the same text and key date.')
+               'the same year, get the same text, and the same key date '
+               'unless an on-sale date gives the day.')
 NOT_A_CHOICE = 'Select a valid choice. %s is not one of the available choices.'
 
 
@@ -540,21 +541,30 @@ def test_preview_dates_shows_the_list_and_saves_nothing(
 
 
 @pytest.mark.django_db
-def test_form_opens_at_the_list_only_when_there_is_one(
-      adding_client, any_added_series, add_values):
-    """The address of the form ends in #dates-preview only on a page with
-    the list: an add without dates keeps the address of today."""
-    action = _url(any_added_series)
+@pytest.mark.parametrize('button', ['preview', 'add'])
+@pytest.mark.parametrize('method', METHODS)
+def test_first_list_opens_in_sight(
+      adding_client, any_added_series, add_values, method, button):
+    """The list is far below the top of the page. The address of the form
+    ends in #dates-preview from the empty page on, so that the first list
+    opens in sight too. An answer without a list has no such place and
+    opens at its top, where its error is."""
+    action = _url(any_added_series, method)
     empty = adding_client.get(action)
 
-    with_list = _list(adding_client, any_added_series, add_values)
-    with_errors = _post(adding_client, empty, action,
-                        dict(add_values, number_of_issues=''))
+    with_error = _post(adding_client, empty, action,
+                       _dated(add_values, method, number_of_issues='abc'),
+                       button=button)
+    with_list = _post(adding_client, empty, action,
+                      _dated(add_values, method), button=button)
 
-    assert _form_action(empty, action) == action
-    assert _form_action(with_list, action) == action + '#dates-preview'
-    assert 'dates-TOTAL_FORMS' not in _rendered(with_errors, action)
-    assert _form_action(with_errors, action) == action
+    for page in (empty, with_error, with_list):
+        assert _form_action(page, action) == action + '#dates-preview'
+    assert 'id="dates-preview"' not in empty.content.decode()
+    assert with_error.context['form'].errors
+    assert 'id="dates-preview"' not in with_error.content.decode()
+    assert 'dates-TOTAL_FORMS' in _rendered(with_list, action)
+    assert 'id="dates-preview"' in with_list.content.decode()
 
 
 @pytest.mark.django_db
@@ -631,7 +641,7 @@ def test_equal_days_typed_by_hand_have_no_note(
 
     assert [row['key_date'] for row in _rows(page, action)] == [
       '1990-01-20', '1990-01-20']
-    assert 'These dates have no day' not in _words(page)
+    assert NO_DAY_NOTE not in _words(page)
 
 
 NEW_LIST = ('Nothing is saved yet. This list is new: check it, then select '
@@ -746,7 +756,7 @@ def test_dates_with_a_day_or_monthly_have_no_note(
     page = _list(adding_client, any_added_series, add_values, **changes)
 
     assert len(_rows(page, _url(any_added_series))) == 12
-    assert 'These dates have no day' not in _words(page)
+    assert NO_DAY_NOTE not in _words(page)
 
 
 @pytest.mark.django_db
@@ -1502,7 +1512,8 @@ def test_page_with_an_error_of_the_form_opens_at_its_top(
 @pytest.mark.parametrize('change, texts', [
   ({'number_of_issues': '10'}, TYPED_DATES[:3] + MONTHLY[3:11]),
   ({'date_pattern': '{day} {month} {year}'},
-   [('15 January 1990', '1990-01-15'), FEBRUARY, MARCH] +
+   [('15 January 1990', '1990-01-15'), (FEBRUARY[0], '1990-02-15'),
+    ('15 March 1990', MARCH[1])] +
    [('15 %s 1990' % name, '1990-%02d-15' % month)
     for month, name in enumerate(ENGLISH[3:], 4)] +
    [('15 January 1991', '1991-01-15')])])
@@ -1537,10 +1548,9 @@ def test_typed_dates_that_the_new_list_lacks_are_named(
 
     assert _texts(_rows(page, action))[:3] == [MARCH] + MONTHLY[3:5]
     assert _ticked(_rows(page, action)) == ['1990-04-15']
-    assert _left_out(page) == [
-      '1990-02-15: February-March 1990, 1990-02-00']
+    assert _left_out(page) == ['1990-02-15: February-March 1990']
     page = _post(adding_client, page, action, {'first_date': '1990-06-15'})
-    assert _left_out(page) == ['1990-03-15: March 1990, 1990-03-15',
+    assert _left_out(page) == ['1990-03-15: Keydate 1990-03-15',
                                '1990-04-15: No issue']
     page = _post(adding_client, page, action, {}, button='preview')
     assert _left_out(page) == []
@@ -1662,7 +1672,7 @@ def test_first_dates_emptied_after_the_list_say_so_before_saving(
             'Issues again.') in words
     assert re.findall('<li>(.*?)</li>', words.split(
       'What you typed in the list:')[1].split('</ul>')[0]) == [
-        '1990-02-15: February 1990, 1990-02-19', '1990-04-15: No issue']
+        '1990-02-15: Keydate 1990-02-19', '1990-04-15: No issue']
     assert 'dates-TOTAL_FORMS' not in _rendered(page, action)
     response = _post(adding_client, page, action, {})
     assert response.status_code == 302
@@ -1797,9 +1807,6 @@ def test_typed_date_equal_to_a_middle_rule_stays(
 
     expected = _rendered(first, action)
     expected.update((name, [text]) for name, text in boxes.items())
-    if typed == {'on_sale_date': '1990-02-20'}:
-        # The key date follows the on-sale date of its row.
-        expected['dates-1-key_date'] = ['1990-02-20']
     values = _rendered(page, action)
     for row in range(12):
         for name in IssueDateRowForm.DATES:
@@ -1970,8 +1977,8 @@ def test_first_date_changed_to_its_month_names_the_typed_dates(
 
     assert _texts(_rows(page, action)) == MONTHLY
     assert _left_out(page) == [
-      '1990-02-15: February-March 1990, 1990-02-00',
-      '1990-03-15: March 1990, 1990-03-15',
+      '1990-02-15: February-March 1990',
+      '1990-03-15: Keydate 1990-03-15',
       '1990-04-15: No issue']
 
 
@@ -2317,7 +2324,7 @@ def test_corrected_on_sale_dates_that_are_gone_are_named(
     assert _left_out(page) == [
       '1990-01-15: On-sale date 1989-11-14',
       '1990-02-15: No publication date, No keydate, No on-sale date',
-      '1990-03-15: Spring 1990, 1990-03-00, On-sale date 1990, No issue']
+      '1990-03-15: Spring 1990, On-sale date 1990, No issue']
 
 
 @pytest.mark.django_db
@@ -2382,65 +2389,143 @@ def _key_dates(response, action):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('pattern, on_sale, key_dates', [
-  ('{year}', '1990-01-20', ['1990-01-20', '1990-02-20', '1990-03-20']),
-  ('{year}', '1990-01', ['1990-01-00', '1990-02-00', '1990-03-00']),
-  ('{year}', '1989-11', ['1990-00-00', '1990-00-00', '1990-01-00']),
+  ('{year}', '1990-01-20', ['1990-00-00'] * 3),
   ('{month} {year}', '1990-01-20',
-   ['1990-01-20', '1990-02-20', '1990-03-20']),
-  ('{month} {year}', '1989-11-20',
-   ['1990-01-00', '1990-02-00', '1990-03-00'])])
-def test_key_date_takes_the_detail_of_the_on_sale_date(
+   ['1990-01-00', '1990-02-00', '1990-03-00']),
+  ('{day} {month} {year}', '1989-11-20',
+   ['1990-01-15', '1990-02-15', '1990-03-15'])])
+def test_server_writes_the_key_date_of_the_publication_date(
       adding_client, any_added_series, add_values, pattern, on_sale,
       key_dates):
-    """A month or a day that the publication date lacks comes from an
-    on-sale date of the same year or month. The first date was typed as a
-    month: the list shows months, not a day 01 that nobody typed. The note
-    about equal key dates shows only when two are equal."""
+    """The server gives the key date of the publication date alone. The
+    script of the page adds the detail of the on-sale date. The note is
+    about dates of the rule that are the same."""
     action = _url(any_added_series)
     page = _list(adding_client, any_added_series, add_values,
-                 number_of_issues='3', first_date='1990-01',
-                 first_on_sale_date=on_sale, date_pattern=pattern)
+                 number_of_issues='3', first_on_sale_date=on_sale,
+                 date_pattern=pattern)
 
     assert _key_dates(page, action) == key_dates
-    assert _days_shown(page) == ['1990-01', '1990-02', '1990-03']
     assert (NO_DAY_NOTE in _words(page)) == (len(set(key_dates)) < 3)
     assert _post(adding_client, page, action, {}).status_code == 302
     assert [key for text, key in _saved_dates(any_added_series)] == key_dates
 
 
+def _by_page(page, action, row, mark, **dates):
+    """Return the boxes of a row as the script of the page leaves them.
+
+    mark is what it writes at the end of by_rule: filled for a key date
+    that it wrote, key_date for one that the editor typed.
+    """
+    name = 'dates-%d-by_rule' % row
+    by_rule = _rendered(page, action)[name][0].rsplit('|', 1)[0]
+    boxes = {'dates-%d-%s' % (row, key): text for key, text in dates.items()}
+    return dict(boxes, **{name: '%s|%s' % (by_rule, mark)})
+
+
 @pytest.mark.django_db
-@pytest.mark.parametrize('dates, start, no_on_sale', [
-  ({'first_date': '1990-01'}, '1990-02-20', '1990-02-00'),
-  ({'first_date': ''}, '1990-02-20', '1990-02-20')])
-def test_key_date_follows_the_on_sale_date_typed_in_the_row(
-      adding_client, any_added_series, add_values, dates, start, no_on_sale):
-    """The key date of a row follows the on-sale date typed there, with
-    or without a publication date: one more list shows it, then it is
-    saved. A wrong or an empty on-sale date gives it nothing."""
+@pytest.mark.parametrize('dates, boxes, on_sale', [
+  ({}, {'on_sale_date': '1990-02-18', 'key_date': '1990-02-18'},
+   (1990, 2, 18)),
+  ({}, {'publication_date': 'May 1990', 'key_date': '1990-05-00'},
+   (None, None, None)),
+  ({}, {'publication_date': '', 'key_date': ''}, (None, None, None)),
+  ({'first_date': '', 'first_on_sale_date': '1990-01-20'},
+   {'on_sale_date': '', 'key_date': ''}, (None, None, None))])
+def test_key_date_filled_by_the_page_is_saved_at_once(
+      adding_client, any_added_series, add_values, dates, boxes, on_sale):
+    """The key date that the page wrote beside the typed dates was on the
+    screen: Submit saves it, an empty one too. An error of the form and
+    Preview Dates keep it in its box."""
     action = _url(any_added_series)
     page = _list(adding_client, any_added_series, add_values,
-                 number_of_issues='2', first_on_sale_date='1990-01-20',
-                 **dates)
-    shown = _days_shown(page)
-    assert _key_dates(page, action) == ['1990-01-20', start]
-    counts = _counts()
+                 number_of_issues='2', **dates)
+    text = _rows(page, action)[1]['publication_date']
+    filled = _by_page(page, action, 1, 'filled', **boxes)
 
-    for typed, key_date in [('1990-2-18', '1990-02-18'),
-                            ('abc', no_on_sale),
-                            ('1990-02-18', '1990-02-18'), ('', no_on_sale),
-                            ('1990-02-18', '1990-02-18')]:
+    page = _post(adding_client, page, action, dict(filled, page_count='abc'))
+    assert _key_dates(page, action)[1] == boxes['key_date']
+    page = _post(adding_client, page, action, {'page_count': '36'},
+                 button='preview')
+    assert _key_dates(page, action)[1] == boxes['key_date']
+    response = _post(adding_client, page, action, {})
+
+    assert response.status_code == 302
+    assert _saved_dates(any_added_series)[1] == (
+      boxes.get('publication_date', text), boxes['key_date'])
+    assert _saved_on_sale(any_added_series)[1] == on_sale
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('mark, boxes, key_date, left_out', [
+  ('filled', {'on_sale_date': '1990-02-18', 'key_date': '1990-02-18'},
+   '1990-02-15', 'On-sale date 1990-02-18'),
+  ('key_date', {}, '1990-02-00', 'Keydate 1990-02-00'),
+  ('key_date', {'on_sale_date': '1990-02-18', 'key_date': '1990-02-19'},
+   '1990-02-19', 'Keydate 1990-02-19, On-sale date 1990-02-18')])
+def test_only_a_typed_key_date_stays_in_a_new_list(
+      adding_client, any_added_series, add_values, mark, boxes, key_date,
+      left_out):
+    """A key date typed by hand stays on its day when the form changes,
+    also one that is the same as that of the rule. One that the page wrote
+    is written anew, and is not named among the typed dates."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    page = _post(adding_client, page, action,
+                 _by_page(page, action, 1, mark, **boxes), button='preview')
+
+    page = _post(adding_client, page, action,
+                 {'date_pattern': '{day} {month} {year}'})
+    assert _texts(_rows(page, action))[1] == ('15 February 1990', key_date)
+    if mark == 'filled':
+        # The script fills it again.
         page = _post(adding_client, page, action,
-                     {'dates-1-on_sale_date': typed})
-        assert page.status_code == 200
-        assert _key_dates(page, action) == ['1990-01-20', key_date]
-        assert _on_sale(page, action)[1] == typed
-        assert _days_shown(page) == shown
-    assert _counts() == counts
+                     _by_page(page, action, 1, mark, **boxes),
+                     button='preview')
+    page = _post(adding_client, page, action, {'first_date': '1990-06-15'})
 
-    assert _post(adding_client, page, action, {}).status_code == 302
-    assert [key for text, key in _saved_dates(any_added_series)] == [
-      '1990-01-20', '1990-02-18']
-    assert _saved_on_sale(any_added_series) == [(1990, 1, 20), (1990, 2, 18)]
+    assert _left_out(page) == ['1990-02-15: ' + left_out]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('button', ['add', 'preview'])
+@pytest.mark.parametrize('boxes, field, error', [
+  ({'on_sale_date': 'abc'}, 'on_sale_date', 'Enter a valid date.'),
+  ({'publication_date': 'Year 1990', 'key_date': '19x0-00-00'}, 'key_date',
+   'Enter a valid value.')])
+def test_wrong_row_filled_by_the_page_has_its_error(
+      adding_client, any_added_series, add_values, boxes, field, error,
+      button):
+    """A wrong date in a row whose key date the page wrote has its error
+    there, a wrong key date too: nothing is saved without a word."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    before = _counts()
+
+    page = _post(adding_client, page, action,
+                 _by_page(page, action, 1, 'filled', **boxes), button=button)
+
+    assert page.context['dates_formset'][1].errors == {field: [error]}
+    assert ROW_ERROR % '1990-02' in _words(page)
+    assert _counts() == before
+
+
+@pytest.mark.django_db
+def test_boxes_are_saved_as_typed_without_the_script(
+      adding_client, any_added_series, add_values):
+    """Without JavaScript the key date stays that of the rule beside a
+    typed on-sale date: what the boxes show is saved."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='2')
+
+    response = _post(adding_client, page, action,
+                     {'dates-1-on_sale_date': '1990-2-18'})
+
+    assert response.status_code == 302
+    assert _saved_dates(any_added_series)[1] == (
+      'February 1990', '1990-02-00')
+    assert _saved_on_sale(any_added_series)[1] == (1990, 2, 18)
 
 
 @pytest.mark.django_db

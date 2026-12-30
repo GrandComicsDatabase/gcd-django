@@ -161,26 +161,6 @@ def test_month_names(code, january, with_day):
     assert (alone[0], after_a_day[0]) == (january, with_day)
 
 
-@pytest.mark.parametrize('key, on_sale, filled', [
-  ('1990-00-00', '1990-01-20', '1990-01-20'),
-  ('1990-00-00', '1990-01', '1990-01-00'),
-  ('1990-00-00', '1990', '1990-00-00'),
-  ('1990-00-00', '1989-12-28', '1990-00-00'),
-  ('1990-01-00', '1990-01-20', '1990-01-20'),
-  ('1990-01-00', '1990-01', '1990-01-00'),
-  ('1990-01-00', '1990', '1990-01-00'),
-  ('1990-03-00', '1990-01-20', '1990-03-00'),
-  ('1990-01-00', '1989-01-20', '1990-01-00'),
-  ('1990-01-03', '1990-01-20', '1990-01-03'),
-  ('1990-01-00', '', '1990-01-00'),
-  # Without a publication date.
-  ('', '1990-01-20', '1990-01-20'), ('', '1990-01', '1990-01-00')])
-def test_key_date_with_on_sale(key, on_sale, filled):
-    """An on-sale date fills only what the key date lacks, and only when
-    the two agree on the rest."""
-    assert gcddates.key_date_with_on_sale(key, on_sale) == filled
-
-
 @pytest.mark.parametrize('default', ['en_US', 'fr_FR'])
 @pytest.mark.parametrize('code', ['zxx', 'la', 'und', 'mul', 'XZZ', ''])
 def test_no_month_names_for_an_unknown_language(code, default):
