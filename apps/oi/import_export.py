@@ -28,6 +28,7 @@ from apps.oi.models import (
     Changeset, StoryRevision, IssueRevision, PreviewIssue, get_keywords,
     on_sale_date_as_string, CTYPES)
 from apps.oi import states
+from apps.oi.views import refuse_data_of_a_record
 MIN_ISSUE_FIELDS = 10
 # MAX_ISSUE_FIELDS is set to 19 to allow import of exported issue lines, but
 # the reprint notes are ignored on import.
@@ -732,6 +733,7 @@ def import_issue_from_file(request, issue_id, changeset_id, use_csv=False):
         # Process add form if this is a POST.
         if request.method == 'POST' and 'flatfile' in request.FILES:
             issue_revision = changeset.issuerevisions.get(issue=issue_id)
+            refuse_data_of_a_record(request, issue_revision)
             changeset_url = urlresolvers.reverse('edit',
                                                  kwargs={'id': changeset.id})
             if StoryRevision.objects.filter(changeset=changeset).count():
@@ -839,6 +841,7 @@ def import_sequences_from_file(request, issue_id, changeset_id, use_csv=False):
         # Process add form if this is a POST.
         if request.method == 'POST' and 'flatfile' in request.FILES:
             issue_revision = changeset.issuerevisions.get(issue=issue_id)
+            refuse_data_of_a_record(request, issue_revision)
             changeset_url = urlresolvers.reverse('edit',
                                                  kwargs={'id': changeset.id})
             use_csv = False

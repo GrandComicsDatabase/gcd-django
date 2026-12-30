@@ -1038,6 +1038,9 @@ def upload_image(request, model_name, id, image_type, image=None):
 
     display_obj = get_object_or_404(DISPLAY_CLASSES[model_name], id=id,
                                     deleted=False)
+    if model_name == 'issue':
+        # an also known as record stands for the issue it names (#1179)
+        display_obj = display_obj.indexed_issue
 
     kwargs = None
     # replacement

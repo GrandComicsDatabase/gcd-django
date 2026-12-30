@@ -687,17 +687,18 @@ def _do_reserve(indexer, display_obj, model_name, delete=False,
 
 @permission_required('indexer.can_reserve')
 def edit_two_issues(request, issue_id):
-    issue = get_object_or_404(Issue, id=issue_id, deleted=False)
+    # an also known as record stands for the issue it names (#1179)
+    issue = get_object_or_404(Issue, id=issue_id, deleted=False).indexed_issue
     if is_locked(issue):
         return render_error(request, 'Issue %s is reserved.' % issue,
                             redirect=False)
-    data = {'issue_id': issue_id,
+    data = {'issue_id': issue.id,
             'issue': True,
             'heading': 'Select issue to edit with %s' % esc(issue.full_name()),
             'target': 'an issue',
             'return': 'confirm_two_edits',
             'cancel': urlresolvers.reverse('show_issue',
-                                           kwargs={'issue_id': issue_id})}
+                                           kwargs={'issue_id': issue.id})}
     select_key = store_select_data(request, None, data)
     return HttpResponseRedirect(urlresolvers.reverse(
       'select_object', kwargs={'select_key': select_key}))
@@ -735,7 +736,8 @@ def reserve_two_issues(request, issue_one_id, issue_two_id):
     if 'cancel' in request.POST:
         return HttpResponseRedirect(urlresolvers.reverse(
           'show_issue', kwargs={'issue_id': issue_one_id}))
-    issue_one = get_object_or_404(Issue, id=issue_one_id, deleted=False)
+    issue_one = get_object_or_404(Issue, id=issue_one_id,
+                                  deleted=False).indexed_issue
     issue_two = get_object_or_404(Issue, id=issue_two_id,
                                   deleted=False).indexed_issue
 
@@ -944,12 +946,60 @@ thanks,
     return HttpResponseRedirect(urlresolvers.reverse('editing'))
 
 
-def show_error_with_return(request, text, changeset):
+def _error_with_return(request, text, changeset_id, redirect):
+    """Return the error page of text with a link to the changeset."""
     return render_error(
       request, '%s <a href="%s">Return to changeset.</a>'
       % (esc(text), urlresolvers.reverse('edit',
-                                         kwargs={'id': changeset.id})),
-      is_safe=True)
+                                         kwargs={'id': changeset_id})),
+      redirect=redirect, is_safe=True)
+
+
+def show_error_with_return(request, text, changeset):
+    """Go to the error page of text, which links to the changeset."""
+    return _error_with_return(request, text, changeset.id, redirect=True)
+
+
+def refuse_data_of_a_record(request, *issue_revisions):
+    """
+    Raise the page that refuses a request to write on issue_revisions if
+    one is an also known as record: it says why and leads back to the
+    changeset. The page is not a redirect, whose text is a row that the
+    raised error would roll back.
+    """
+    for issue_revision in issue_revisions:
+        if not issue_revision.has_own_data:
+            raise ViewTerminationError(_error_with_return(
+              request, issue_revision.own_data_refusal(),
+              issue_revision.changeset_id, redirect=False))
+
+
+def _refuse_reprint_links(request, changeset):
+    """
+    Raise the page that refuses to write a reprint link in a changeset
+    that adds or edits an also known as record: the links belong to the
+    issue it names, whose changeset holds no second issue.
+    """
+    if changeset.adds_an_also_known_as():
+        raise ViewTerminationError(_error_with_return(
+          request, 'Reprint links are edited while the changeset holds one '
+                   'issue.', changeset.id, redirect=False))
+    refuse_data_of_a_record(request, *changeset.issuerevisions.all())
+
+
+def _locked_issue_revision(issue_revision_id):
+    """
+    Return the issue revision as it is once its changeset is locked, or
+    404. A request of a second click or of another window on the same
+    changeset waits here, and then sees what the first one saved.
+    """
+    revisions = IssueRevision.objects.filter(deleted=False)
+    changeset_id = get_object_or_404(revisions,
+                                     id=issue_revision_id).changeset_id
+    changeset = Changeset.objects.select_for_update().get(id=changeset_id)
+    issue_revision = get_object_or_404(revisions, id=issue_revision_id)
+    issue_revision.changeset = changeset
+    return issue_revision
 
 
 def _save_data_source_revision(form, revision, field):
@@ -2885,23 +2935,31 @@ def add_variant_to_issue_revision(request, changeset_id, issue_revision_id):
         HttpResponse: On validation error, redisplays the form with errors.
 
     Raises:
-        Http404: If the changeset does not exist.
+        Http404: If the changeset or the issue revision does not exist.
+        ViewTerminationError: If the issue revision is an also known as
+            record.
 
     Notes:
         - Variants cannot be added to changesets of type 'variant_add' or
           'two_issues'.
+        - The changeset is locked before these checks: a second click on
+          the save button waits and then finds what the first one saved.
         - The changeset type is updated to 'variant_add' upon successful
           variant creation.
     """
 
-    changeset = get_object_or_404(Changeset, id=changeset_id)
+    changeset = get_object_or_404(Changeset.objects.select_for_update(),
+                                  id=changeset_id)
     if request.user != changeset.indexer:
         return render_error(
           request, 'Only the reservation holder may add variants.')
     if changeset.change_type in [CTYPES['variant_add'], CTYPES['two_issues']]:
-        return render_error(
-          request, 'You cannot add a variant to this changeset.')
-    issue_revision = changeset.issuerevisions.get(id=issue_revision_id)
+        return show_error_with_return(
+          request, 'You cannot add a variant to this changeset: it already '
+                   'holds a second issue.', changeset)
+    issue_revision = get_object_or_404(changeset.issuerevisions,
+                                       id=issue_revision_id)
+    refuse_data_of_a_record(request, issue_revision)
     series = issue_revision.series
 
     form_class = get_revision_form(model_name='issue',
@@ -3048,14 +3106,15 @@ def add_variant_issue(request, issue_id, cover_id=None, edit_with_base=False):
     Raises:
         Http404: If the issue or cover with the given ID does not exist.
     """
+    # an also known as record stands for the issue it names (#1179)
+    issue = get_object_or_404(Issue, id=issue_id).indexed_issue
     if cover_id:
         cover = get_object_or_404(Cover, id=cover_id)
-        if cover.issue.id != int(issue_id):
+        if cover.issue != issue:
             return render_error(
               request, 'Selected cover does not correspond to selected issue.')
     else:
         cover = None
-    issue = get_object_or_404(Issue, id=issue_id)
 
     if 'edit_with_base' in request.POST or edit_with_base:
         return add_issue(request, issue.series.id, variant_of=issue,
@@ -3367,6 +3426,7 @@ def _display_bulk_issue_form(request, series, form, credits_formset,
 @permission_required('indexer.can_reserve')
 def compare_issues_copy(request, issue_revision_id, issue_id):
     revision = get_object_or_404(IssueRevision, id=issue_revision_id)
+    refuse_data_of_a_record(request, revision)
     issue = get_object_or_404(Issue, id=issue_id)
     compare_revision = issue.revisions.filter(
       changeset__state=5,
@@ -3882,6 +3942,7 @@ def add_story(request, issue_revision_id, changeset_id):
           request, 'Only the reservation holder may add stories.')
     issue_revision = get_object_or_404(changeset.issuerevisions,
                                        id=issue_revision_id)
+    refuse_data_of_a_record(request, issue_revision)
     # check if this is a request to add a copy of a sequence
     if 'copy' in request.GET or 'copy_cover' in request.GET:
         seq = request.GET.get('added_sequence_number')
@@ -4088,6 +4149,7 @@ def copy_story_revision(request, issue_revision_id, changeset_id=None,
           render_error(request,
                        'Only the reservation holder may add stories.',
                        redirect=False))
+    refuse_data_of_a_record(request, issue_revision)
     if request.method != 'POST':
         # pick sequence to copy
         try:
@@ -4675,11 +4737,13 @@ def list_issue_reprints(request, id):
 
 @permission_required('indexer.can_reserve')
 def reserve_reprint(request, changeset_id, reprint_id):
-    changeset = get_object_or_404(Changeset, id=changeset_id)
+    changeset = get_object_or_404(Changeset.objects.select_for_update(),
+                                  id=changeset_id)
     if request.user != changeset.indexer:
         return render_error(
           request,
           'Only the reservation holder may access this page.')
+    _refuse_reprint_links(request, changeset)
     if 'edit_origin' in request.POST:
         which_side = 'origin'
     elif 'edit_origin_internal' in request.POST:
@@ -4990,6 +5054,7 @@ def add_reprint(request, changeset_id,
     else:
         issue = get_object_or_404(IssueRevision, id=issue_id,
                                   changeset__id=changeset_id)
+        refuse_data_of_a_record(request, issue)
         exclude_issue_id = issue.issue_id
     # the button of a sequence without notes sends a space
     note = unquote(reprint_note).strip()
@@ -5162,11 +5227,8 @@ def _about_comics_copy_error(request, stories, issue_revision):
 @transaction.atomic
 def copy_cached_sequences(request, data, select_key):
     """Preview or atomically copy selected covers and stories."""
-    issue_revision = get_object_or_404(
-        IssueRevision.objects.select_for_update(),
-        id=data['issue_revision_id'])
-    changeset = Changeset.objects.select_for_update().get(
-        id=issue_revision.changeset_id)
+    issue_revision = _locked_issue_revision(data['issue_revision_id'])
+    changeset = issue_revision.changeset
     if request.user != changeset.indexer:
         return render_error(
             request, 'Only the reservation holder may copy stories.')
@@ -5412,14 +5474,13 @@ def _selected_copy_sequence(request, data, object_type, selected_id):
 @transaction.atomic
 def copy_sequence(request, issue_revision_id, story_id=None,
                   sequence_number=None, cover=False):
-    issue_revision = get_object_or_404(
-        IssueRevision.objects.select_for_update(), id=issue_revision_id)
-    changeset = Changeset.objects.select_for_update().get(
-        id=issue_revision.changeset_id)
+    issue_revision = _locked_issue_revision(issue_revision_id)
+    changeset = issue_revision.changeset
     if request.user != changeset.indexer:
         return render_error(
           request,
           'Only the reservation holder may access this page.')
+    refuse_data_of_a_record(request, issue_revision)
 
     if cover:
         story = False
@@ -5572,7 +5633,9 @@ def create_matching_sequence(request, reprint_revision_id, story_id, issue_id,
     issue = get_object_or_404(Issue, id=issue_id)
     reprint_revision = get_object_or_404(ReprintRevision,
                                          id=reprint_revision_id)
-    changeset = reprint_revision.changeset
+    # the changeset first, then the issue: the order of the other views
+    changeset = Changeset.objects.select_for_update().get(
+      id=reprint_revision.changeset_id)
     changeset_issue = changeset.issuerevisions.select_for_update().get()
     if request.user != changeset.indexer:
         return render_error(
@@ -5732,7 +5795,8 @@ def save_reprint(request, reprint_revision_id, changeset_id,
     else:
         revision = None
 
-    changeset = get_object_or_404(Changeset, id=changeset_id)
+    changeset = get_object_or_404(Changeset.objects.select_for_update(),
+                                  id=changeset_id)
 
     origin = None
     origin_revision = None
@@ -5758,7 +5822,7 @@ def save_reprint(request, reprint_revision_id, changeset_id,
             target_revision = story_revision
             target_issue = target_revision.issue
         else:
-            target_issue = Issue.objects.get(id=issue_one_id)
+            target_issue = Issue.objects.get(id=issue_one_id).indexed_issue
         if story_two_id:
             origin = Story.objects.get(id=story_two_id)
         else:
@@ -5772,7 +5836,7 @@ def save_reprint(request, reprint_revision_id, changeset_id,
             origin_revision = story_revision
             origin_issue = origin_revision.issue
         else:
-            origin_issue = Issue.objects.get(id=issue_one_id)
+            origin_issue = Issue.objects.get(id=issue_one_id).indexed_issue
         if story_two_id:
             target = Story.objects.get(id=story_two_id)
         else:
@@ -5802,6 +5866,7 @@ def save_reprint(request, reprint_revision_id, changeset_id,
         revision.validate_reprint_link()
     except ValueError as error:
         return render_error(request, str(error), redirect=False)
+    _refuse_reprint_links(request, changeset)
 
     if 'matching_sequence' in request.POST or \
        'matching_sequence_with_qualifiers' in request.POST:
@@ -6075,11 +6140,11 @@ def _series_with_id(request, series_id, refusal):
 @permission_required('indexer.can_reserve')
 def move_issue(request, issue_revision_id, series_id):
     """ move issue to series """
-    issue_revision = get_object_or_404(IssueRevision, id=issue_revision_id,
-                                       deleted=False)
+    issue_revision = _locked_issue_revision(issue_revision_id)
     if request.user != issue_revision.changeset.indexer:
         return render_error(
           request, 'Only the reservation holder may move issues.')
+    refuse_data_of_a_record(request, issue_revision)
 
     series, error = _series_with_id(
       request, series_id,
@@ -6169,15 +6234,14 @@ def add_also_known_as(request, issue_revision_id, series_id):
     One record per issue: an issue with a record, or an edit that already
     adds one or a variant, gets none.
     """
-    issue_revision = get_object_or_404(IssueRevision, id=issue_revision_id,
-                                       deleted=False)
-    # lock before the check: a second click on the save button waits here
-    # and then finds the record of the first
-    changeset = Changeset.objects.select_for_update().get(
-      id=issue_revision.changeset_id)
+    issue_revision = _locked_issue_revision(issue_revision_id)
+    changeset = issue_revision.changeset
     if request.user != changeset.indexer:
         return render_error(
           request, 'Only the reservation holder may add issue names.')
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'edit', kwargs={'id': changeset.id}))
     issue = issue_revision.issue
     if not issue_revision.can_add_also_known_as():
         # name the true cause: the record the issue already has
@@ -6212,8 +6276,6 @@ def add_also_known_as(request, issue_revision_id, series_id):
           redirect=False)
 
     edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})
-    if 'cancel' in request.POST:
-        return HttpResponseRedirect(edit_url)
     form = AlsoKnownAsRevisionForm(request.POST or None, series=series)
     if request.method == 'POST' and form.is_valid():
         record = form.save(commit=False)
@@ -6373,6 +6435,7 @@ def move_cover(request, id, cover_id=None):
     if changeset.issuerevisions.count() != 2:
         return render_error(
           request, 'Covers can only be moved between two issues.')
+    refuse_data_of_a_record(request, *changeset.issuerevisions.all())
 
     if request.method != 'POST':
         covers = []

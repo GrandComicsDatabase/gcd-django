@@ -5087,6 +5087,17 @@ class IssueRevision(Revision):
         """
         return not self.is_also_known_as
 
+    def own_data_refusal(self):
+        """
+        Return why no data can be written on an also known as record, with
+        the name of the issue that takes it. Read by
+        refuse_data_of_a_record, for each view that writes on an issue
+        revision, or adds something to it.
+        """
+        return 'An "also known as" record holds only its series, its ' \
+               'number and its place. Make this change on the issue it ' \
+               'names, %s.' % self.variant_of
+
     @property
     def relation_name(self):
         """
