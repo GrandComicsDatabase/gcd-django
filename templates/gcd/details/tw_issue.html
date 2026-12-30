@@ -293,13 +293,13 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
 </div>
   {% endif %}
 
-  {% with no_show_sequence_types=request.user.indexer.no_show_sequences.all %}
+  {# The page leaves out the sequences of the types that its indexer hides. #}
     {% for story in stories %}
-      {% if not not_shown_types or not request.user.indexer or story.type not in no_show_sequence_types %}
+      {% if story.type_id not in hidden_types %}
         {% include "gcd/details/tw_single_story.html" %}
       {% endif %}
     {% endfor %}
-  {% endwith %}
+  {# The table of contents links them to the page with all details. #}
 {% endblock %}
 
 {% block content %}
