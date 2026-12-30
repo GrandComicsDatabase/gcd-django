@@ -375,6 +375,16 @@ def search_creator_credit(story, credit_type):
     return mark_safe(credit_value)
 
 
+def _has_loaded_names(credit):
+    """
+    Return whether the page loaded the names that display_credit reads
+    with its credits (CreatorNameDetail.credit_name_prefetches). To ask
+    for them again sends no query, but takes time for each sequence.
+    """
+    return type(credit).creator.is_cached(credit) and \
+        hasattr(credit.creator, 'prefetched_relations')
+
+
 def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     # We use .credits.all() to allow prefetching of the credits when the
     # story is fetched from the db, otherwise the filter would invalidated
@@ -393,9 +403,9 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     credits = [credit for credit in credits
                if credit.credit_type_id == CREDIT_TYPES[credit_type] and
                not credit.deleted]
-    if url:
+    if url and credits and not _has_loaded_names(credits[0]):
         # the names display_credit reads, in a few queries for all the
-        # credits; none for a page that loaded them with its sequences
+        # credits
         prefetch_related_objects(
           credits, 'creator__type',
           *CreatorNameDetail.credit_name_prefetches('creator'))
