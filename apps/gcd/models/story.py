@@ -1442,12 +1442,11 @@ def matched_credits_prefetches(target):
         return []
 
     creator_fields = ('creator__creator', 'creator__type')
-    active_names = CreatorNameDetail.active_names_prefetch(
-        'creator__creator')
+    names = CreatorNameDetail.credit_name_prefetches('creator')
     story_credits = StoryCredit.objects.filter(
         deleted=False, credit_type_id__in=credit_types,
     ).select_related(*creator_fields, 'signature').prefetch_related(
-        active_names,
+        *names,
     ).order_by('pk')
     # These filtered lists are only for the matched cell, not the
     # regular related manager used by other renderers.
@@ -1459,7 +1458,7 @@ def matched_credits_prefetches(target):
         issue_credits = IssueCredit.objects.filter(
             deleted=False, credit_type_id=CREDIT_TYPES['editing'],
         ).select_related(*creator_fields).prefetch_related(
-            active_names,
+            *names,
         ).order_by('pk')
         prefetches.append(models.Prefetch(
             'issue__credits', queryset=issue_credits,

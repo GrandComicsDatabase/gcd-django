@@ -1,4 +1,5 @@
 import calendar
+import icu
 import django.urls as urlresolvers
 from django.db import models
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -150,18 +151,69 @@ class CreatorNameDetail(GcdData):
       default=False, verbose_name='Official Name for Script')
 
     @classmethod
-    def active_names_prefetch(cls, creator_path):
+    def credit_name_prefetches(cls, name_path):
         """
-        Return the prefetch of the active names of the creators at
-        creator_path (for example 'credits__creator__creator'), for the
-        querysets of displayed credits: Creator.script_official_name and
-        Creator.official_creator_detail read them from there, one query
-        for all the credits of a page.
+        Return the prefetches of what display_credit reads of the names at
+        name_path (for example 'credits__creator'), for the querysets of
+        displayed credits: a few queries for all the credits of a page.
+        These are the active names of the creators, for
+        Creator.script_official_name and Creator.official_creator_detail,
+        and the active relations of the names with the related creators
+        and their active names, for _related_creator and the methods that
+        use it.
         """
-        return Prefetch(
-          creator_path + '__creator_names',
-          queryset=cls.objects.filter(deleted=False).order_by(),
-          to_attr='prefetched_active_names')
+        active_names = cls.objects.filter(deleted=False)
+        relations = CreatorRelation.objects.filter(deleted=False)\
+            .order_by().select_related('to_creator').prefetch_related(
+              # in the default order, for _matching_name
+              Prefetch('to_creator__creator_names', queryset=active_names,
+                       to_attr='prefetched_active_names'))
+        return (Prefetch(name_path + '__creator__creator_names',
+                         queryset=active_names.order_by(),
+                         to_attr='prefetched_active_names'),
+                Prefetch(name_path + '__creator_relation',
+                         queryset=relations,
+                         to_attr='prefetched_relations'))
+
+    def _related_creator(self):
+        """
+        Return the creator that the active relation of a studio, ghost,
+        house or joint name leads to, or None without one. A page that
+        loaded the relations with credit_name_prefetches reads it from
+        there. Two active relations are an error: get() raises.
+        """
+        if hasattr(self, 'prefetched_relations'):
+            if not self.prefetched_relations:
+                return None
+            if len(self.prefetched_relations) == 1:
+                return self.prefetched_relations[0].to_creator
+        elif not self.creator_relation.filter(deleted=False).exists():
+            return None
+        return self.creator_relation.get(deleted=False).to_creator
+
+    def _related_official_name(self, related):
+        """
+        Return the official name of related, the creator that
+        _related_creator gave, from the names loaded with it, if any.
+        """
+        if hasattr(self, 'prefetched_relations'):
+            return related.official_creator_detail
+        return related.active_names().get(is_official_name=True)
+
+    def _matching_name(self, related):
+        """
+        Return the first active name of related, the creator that
+        _related_creator gave, that equals this name, or None. Among the
+        names loaded with it, names are equal as the database holds them
+        equal, without regard to capitals and accents.
+        """
+        if hasattr(self, 'prefetched_relations'):
+            collator = icu.Collator.createInstance(icu.Locale.getRoot())
+            collator.setStrength(icu.Collator.PRIMARY)
+            return next((name for name in related.prefetched_active_names
+                         if collator.compare(name.name, self.name) == 0),
+                        None)
+        return related.active_names().filter(name=self.name).first()
 
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):
@@ -222,22 +274,13 @@ class CreatorNameDetail(GcdData):
                    self.creator.official_creator_detail.in_script_id):
                 as_name = self
             if self.type and self.type_id == NAME_TYPES['ghost']:
-                if self.creator_relation.filter(deleted=False).exists():
-                    as_name = self.creator_relation.get().to_creator
-                else:
-                    as_name = self
+                as_name = self._related_creator() or self
             elif self.type and self.type_id == NAME_TYPES['house']:
-                if self.creator_relation.filter(deleted=False).exists():
+                related = self._related_creator()
+                if related:
                     # point to both, creator and house name
-                    as_name = self.creator_relation.get().to_creator\
-                                  .active_names().get(is_official_name=True)
-                    if as_name != self.name:
-                        matching_name = (
-                            as_name.creator.active_names()
-                            .filter(name=self.name)
-                            .first())
-                        if matching_name:
-                            as_name = matching_name
+                    as_name = self._matching_name(related) or \
+                        self._related_official_name(related)
                 else:
                     # handles case of house name with different spellings,
                     # show only the name as entered, not also official name
@@ -250,18 +293,14 @@ class CreatorNameDetail(GcdData):
                     else:
                         credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
-                if self.creator_relation.filter(deleted=False).exists():
-                    as_name = self.creator_relation.get().to_creator\
-                                  .active_names().get(is_official_name=True)
-                else:
-                    as_name = self
+                related = self._related_creator()
+                as_name = self._related_official_name(related) \
+                    if related else self
             elif compare or search:
                 # for compare and search use uncredited non-official-name
                 as_name = self
-            if self.type and self.type_id == NAME_TYPES['studio'] \
-               and self.creator_relation.filter(deleted=False).count():
-                co_name = self.creator_relation.filter(deleted=False).get()\
-                              .to_creator
+            if self.type and self.type_id == NAME_TYPES['studio']:
+                co_name = self._related_creator()
 
         if reader_script_pks is not None and shown:
             bracket = self.creator.reader_bracket(self, shown,
@@ -308,7 +347,7 @@ class CreatorNameDetail(GcdData):
         if as_name:
             if self.type_id == NAME_TYPES['ghost']:
                 attribute = 'ghosted for '
-                if self.creator_relation.exists():
+                if as_name is not self:
                     display_as_name = as_name.gcd_official_name
                     if self.name != display_as_name:
                         extra_name = self.name
@@ -629,8 +668,8 @@ class Creator(GcdData):
     def _active_name_list(self):
         """
         Return the active names of the creator as a list, from
-        prefetched_active_names when CreatorNameDetail.active_names_prefetch
-        loaded them with the credits of a page, else from the database,
+        prefetched_active_names when a page loaded them with its credits
+        (CreatorNameDetail.credit_name_prefetches), else from the database,
         kept there for the next call on the same object (a credit shown
         reads them for its name and for its bracket).
         """

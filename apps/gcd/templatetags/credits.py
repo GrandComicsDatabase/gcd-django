@@ -398,7 +398,7 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
         # credits; none for a page that loaded them with its sequences
         prefetch_related_objects(
           credits, 'creator__type',
-          CreatorNameDetail.active_names_prefetch('creator__creator'))
+          *CreatorNameDetail.credit_name_prefetches('creator'))
     credit_value = ''
     for credit in credits:
         if prefetched is not None:

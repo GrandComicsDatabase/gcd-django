@@ -181,7 +181,7 @@ def _loaded_creator(creator):
     story = _story()
     _credit(creator.creator_names.first(), story)
     [credit] = StoryCredit.objects.filter(story=story).prefetch_related(
-        CreatorNameDetail.active_names_prefetch('creator__creator'))
+        *CreatorNameDetail.credit_name_prefetches('creator'))
     return credit.creator.creator
 
 

@@ -6607,8 +6607,8 @@ def show_story_modal(request, story_id):
                               'feature_name',
                               'feature_logo__feature',
                               'credits__creator__type',
-                              CreatorNameDetail.active_names_prefetch(
-                                'credits__creator__creator')),
+                              *CreatorNameDetail.credit_name_prefetches(
+                                'credits__creator')),
                               id=story_id)
 
     if story.deleted:

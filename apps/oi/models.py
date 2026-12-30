@@ -5500,8 +5500,8 @@ class PreviewIssue(Issue):
         # IssueRevision.story_set reads their credits with the creators, and
         # here the creators' names come with them, which display_credit reads
         shown = StoryRevision.many_to_many_prefetches(previous=False) + (
-            CreatorNameDetail.active_names_prefetch(
-              'story_credit_revisions__creator__creator'),)
+            CreatorNameDetail.credit_name_prefetches(
+              'story_credit_revisions__creator'))
         if self.variant_of:
             if self.issuerevisions.filter(issue=self.variant_of).exists():
                 # if base_issue is part of the changeset use the storyrevisions
