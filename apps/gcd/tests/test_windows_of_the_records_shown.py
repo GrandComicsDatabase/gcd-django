@@ -5,14 +5,16 @@ nothing. A sequence of a change and its credits have the ids of revisions:
 their labels and "(sourced)" are plain text, because a window with that id
 shows another record.
 """
+import polib
 import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import timezone, translation
 
 from apps.gcd.models import (
-    CreditType, Issue, Publisher, Series, Story, StoryCredit, StoryType)
+    CreditType, Issue, IssueCredit, Publisher, Series, Story, StoryCredit,
+    StoryType)
 from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.publisher import (
     Brand, BrandGroup, BrandUse, IndiciaPublisher)
@@ -101,6 +103,24 @@ def story_credit(story, creator):
         story=story, **sourced(creator, 'script'))
 
 
+@pytest.fixture
+def italian(settings, tmp_path):
+    """
+    A site whose Italian message file, a compiled test copy, translates the
+    menu "Editing", the credit "Editing" and "(sourced)".
+    """
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
+    catalog.append(polib.POEntry(msgid='Editing', msgstr='Modifica'))
+    catalog.append(polib.POEntry(
+        msgid='Editing', msgctxt='credit', msgstr='Redazione'))
+    catalog.append(polib.POEntry(msgid='(sourced)', msgstr='(con fonte)'))
+    folder = tmp_path / 'it' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+
+
 def page(client, url):
     """The HTML of a page that must open."""
     response = client.get(url)
@@ -159,6 +179,22 @@ def reprint(series, story_credit, creator, editor):
     return ReprintRevision.objects.create(
         changeset=changeset, origin=story_credit.story,
         target_revision=sequence)
+
+
+@pytest.fixture
+def new_issue(series, comic_type, creator, editor):
+    """The change that adds an issue with one sequence."""
+    changeset = Changeset.objects.create(
+        state=states.OPEN, indexer=editor, change_type=CTYPES['issue_add'])
+    revision = IssueRevision.objects.create(
+        changeset=changeset, series=series, number='1')
+    sequence = StoryRevision.objects.create(
+        changeset=changeset, type=comic_type, sequence_number=1,
+        title='Sequence of the change')
+    StoryCreditRevision.objects.create(
+        changeset=changeset, story_revision=sequence,
+        **sourced(creator, 'script'))
+    return revision
 
 
 def issue_window(issue):
@@ -286,25 +322,14 @@ def test_preview_of_a_changed_issue(client, reprint):
     check_plain(html, reprint.target_revision)
 
 
-def test_preview_of_a_new_issue(client, series, comic_type, creator, editor):
+def test_preview_of_a_new_issue(client, new_issue):
     """An issue that is not published has no history: no window opens."""
-    changeset = Changeset.objects.create(
-        state=states.OPEN, indexer=editor, change_type=CTYPES['issue_add'])
-    revision = IssueRevision.objects.create(
-        changeset=changeset, series=series, number='1')
-    sequence = StoryRevision.objects.create(
-        changeset=changeset, type=comic_type, sequence_number=1,
-        title='Sequence of the change')
-    StoryCreditRevision.objects.create(
-        changeset=changeset, story_revision=sequence,
-        **sourced(creator, 'script'))
-
     html = page(client, reverse('preview_revision', kwargs={
-        'model_name': 'issue', 'id': revision.id}))
+        'model_name': 'issue', 'id': new_issue.id}))
 
     assert opened_windows(html) == set()
     assert 'Editing:' in html
-    check_plain(html, sequence)
+    check_plain(html, new_issue.changeset.storyrevisions.get())
 
 
 @pytest.mark.parametrize('credit_type', ['script', 'editing'])
@@ -337,3 +362,37 @@ def test_credits_of_an_export_open_no_window(story, story_credit):
     """The API and the exports take the credits as text without markup."""
     assert show_creator_credit(story, 'script', url=False) == (
         'Test Person (sourced)')
+
+
+def test_issue_page_in_italian(client, italian, issue, story_credit, creator):
+    """
+    The buttons that open the windows are in Italian. "Editing" is the word
+    of the credit, never the one of the menu.
+    """
+    IssueCredit.objects.create(issue=issue, **sourced(creator, 'editing'))
+
+    html = page(client, '/issue/%d/?lang=it' % issue.id)
+
+    assert html.count('>Redazione:</button>') == 1
+    assert 'Modifica:' not in html
+    assert html.count('>(con fonte)</button>') == 2
+    assert '(sourced)' not in html
+
+
+def test_preview_of_a_new_issue_in_italian(client, italian, new_issue):
+    """The plain texts of a change are in Italian, as the buttons are."""
+    html = page(client, reverse('preview_revision', kwargs={
+        'model_name': 'issue', 'id': new_issue.id}) + '?lang=it')
+
+    assert 'Redazione:' in html
+    assert 'Modifica:' not in html
+    assert 'Test Person</a> (con fonte)' in html
+    assert '(sourced)' not in html
+
+
+def test_plain_credit_is_english_in_every_language(
+        italian, story, story_credit):
+    """The search index and the exports hold the same words as in English."""
+    with translation.override('it'):
+        assert show_creator_credit(story, 'script', url=False) == (
+            'Test Person (sourced)')
