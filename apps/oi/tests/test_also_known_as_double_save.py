@@ -369,6 +369,7 @@ def test_cancel_in_a_second_window_goes_back_to_the_change(
     changeset = _page_reserve(client, catalog.base)
     url, data = _save_record(client, changeset, catalog)
     assert client.post(url, data).status_code == 302
+    assert changeset.issuerevisions.filter(issue=None).count() == 1
 
     response = client.post(url, {'cancel': 'Cancel'})
 

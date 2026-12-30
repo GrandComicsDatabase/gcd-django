@@ -101,7 +101,11 @@ def test_key_date_order_puts_the_record_at_its_place(client, dated):
 @pytest.mark.django_db
 def test_committed_key_date_order_keeps_first_and_last(client, dated):
     """Commit To Database of that preview: the sort codes follow it, the
-    first issue is 12 and the last 35."""
+    first issue is 12 and the last 35. Before it the record is the last
+    issue, and no first or last issue is set."""
+    Issue.objects.filter(id=dated.record.id).update(sort_code=99)
+    Series.objects.filter(id=dated.second.id).update(first_issue=None,
+                                                     last_issue=None)
     preview = client.post(_order_url(dated.second, '_key_date'))
     form = _form_to(preview, _order_url(dated.second))
     button = next(s for s in form['submits'] if s[0] == 'commit')
@@ -231,14 +235,15 @@ def test_copy_from_a_preceding_record_takes_the_data_of_its_issue(
 
 @pytest.mark.django_db
 def test_copy_from_a_record_does_not_make_a_record(client, dated):
-    """A copy of the relation type from the record leaves 35 an issue
-    with data of its own."""
+    """A copy of the relation type and the price from the record gives 35
+    the price of #3 and leaves it an issue with data of its own."""
     revision, url = _copy_page(client, dated.numbers['35'])
 
     assert client.post(url, {
-        'field_to_copy': ['relation_type']}).status_code == 302
+        'field_to_copy': ['relation_type', 'price']}).status_code == 302
 
     revision.refresh_from_db()
+    assert revision.price == '3.00 EUR'
     assert revision.relation_type == VARIANT
     assert revision.has_own_data
 
