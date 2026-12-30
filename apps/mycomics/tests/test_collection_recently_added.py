@@ -799,6 +799,25 @@ def test_remove_without_a_sort_keeps_the_page(client, site, query, name,
     assert _shown(_get(client, target)) == expected
 
 
+@pytest.mark.parametrize('place, counts', [('card', 0), ('item', 1)])
+def test_remove_counts_the_items_only_for_the_item_page(client, site, place,
+                                                        counts):
+    """Remove on a card comes back to the shown page, so it does not count
+    the items before the removed one. Remove on the page of the item
+    counts them once and leads to the page where the item was."""
+    _per_page(site.owner, 2)
+    item = site.items['Delta']
+    response = _get(client, _address(_view(client, site.have)) + '?page=2')
+    current = {'card': None, 'item': 'http://testserver' + _item_url(
+      'view_item', item, site.have)}[place]
+    with CaptureQueriesContext(connection) as queries:
+        target = _remove(client, response, item, site.have, current)
+    count = 'SELECT COUNT(*) AS `__count` FROM `%s`' % (
+      CollectionItem._meta.db_table)
+    assert len([q for q in queries if q['sql'].startswith(count)]) == counts
+    assert target == _address(response)
+
+
 def _digits(client, site, *names):
     """Adds issues of series whose names start with a digit, which no
     letter leads to, to the want collection, on pages of two items."""
