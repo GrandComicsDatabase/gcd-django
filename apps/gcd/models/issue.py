@@ -975,6 +975,43 @@ class CollectionItemCoverTable(IssueCoverTable):
         if not self.csrf_token:
             self.columns.hide('remove_item')
 
+    @staticmethod
+    def name_lookups():
+        """
+        Returns the lookups that load for collection items what the full
+        names of their issues read: publisher and base issue, and the
+        active type 1 publisher codes as _publisher_code_suffix reads
+        them. Used for the rows of this table and for the deleted issues
+        that view_collection lists above it.
+        """
+        codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        return ['issue__series__publisher', 'issue__variant_of',
+                models.Prefetch('issue__code_number', queryset=codes,
+                                to_attr='_story_search_publisher_codes')]
+
+    def paginate(self, *args, **kwargs):
+        """
+        Chooses the page as every table does, then loads what its rows
+        show in a few queries, not per row: the names of the issues, and
+        the covers of the issues and of their base issues. This is done
+        on the rows, not with prefetch_related on the data: that makes a
+        new queryset, which sorts and reads the items again when the view
+        has already read them.
+        """
+        from apps.gcd.models.cover import Cover
+        super().paginate(*args, **kwargs)
+        covers = Cover.objects.filter(deleted=False).order_by(
+          'position', 'id')
+        # a variant can show the cover of its base issue
+        models.prefetch_related_objects(
+          [row.record for row in self.page.object_list],
+          *self.name_lookups(), 'issue__variant_of__series',
+          *[models.Prefetch(issue + 'cover_set', queryset=covers,
+                            to_attr='active_covers_list')
+            for issue in ['issue__', 'issue__variant_of__']])
+        return self
+
     class Meta:
         fields = ('cover', 'issue')
         exclude = ('publication_date', 'on_sale_date')
