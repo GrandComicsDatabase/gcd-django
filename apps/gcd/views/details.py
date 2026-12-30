@@ -107,7 +107,8 @@ from apps.gcd.models.series import SeriesTable, CreatorSeriesTable, \
                                    DailyChangesSeriesTable, \
                                    TypedSeriesPublisherTable
 from apps.gcd.models.story import CREDIT_TYPES, CORE_TYPES, AD_TYPES, \
-                                  STORY_TYPES, StoryTable
+                                  STORY_TYPES, StoryTable, \
+                                  ignored_reprint_types
 from apps.gcd.views import paginate_response, ORDER_CHRONO, \
                            ResponsePaginator
 from apps.gcd.views.covers import get_image_tag, get_generic_image_tag, \
@@ -6302,9 +6303,7 @@ def _mark_empty_public_character_panels(stories):
     skips the read of the rows when _public_empty_character_panel is set
     (Name text, but no linked character or group). Deleted rows do not
     count: a sequence that has no text and only deleted rows shows no
-    Characters label. stories are the displayed Stories of the shown
-    types; a Story whose type the indexer hides gets its marks too, as
-    tw_issue.html does not render it and the marks read no row.
+    Characters label. stories are the Stories whose details show.
     It reads no row: it uses the lists of appearances without the deleted
     ones that _load_public_story_characters set on the same Stories, so
     show_issue calls it after that loader.
@@ -6367,7 +6366,11 @@ def _load_public_story_reprints(stories):
     10, so the loader stops there; a level that links to no Story reads
     nothing. A Story already read in one direction is not read again in
     it, which also ends reprint cycles. Each level reads at most two
-    queries per 250 Stories, whatever the number of rows.
+    queries per 250 Stories, whatever the number of rows. The reprint
+    line of a displayed Story leaves out its reprints in ads
+    (ignored_reprint_types), so the page reads no further reprints of
+    these ads, unless the Story is itself a further reprint of another
+    one: there the ads show.
 
     Every instance of a read Story gets ``_public_reprint_rows`` as
     (from rows, in rows), None for a direction not read: show_reprints
@@ -6378,6 +6381,8 @@ def _load_public_story_reprints(stories):
     shows after the issue number.
     """
     loaded = ({}, {})
+    ignored = {story.pk: ignored_reprint_types(story) for story in stories}
+    left_out = {}
     linked = []
     issues = {}
     wanted = [[story.pk for story in stories]] * 2
@@ -6390,17 +6395,27 @@ def _load_public_story_reprints(stories):
                          if pk not in loaded[side]]
             for pk in story_ids:
                 loaded[side][pk] = []
+            shown = []
+            if source == 'origin':
+                for pk in wanted[side]:
+                    shown += left_out.pop(pk, ())
             # Bound the IN lists for issues with many sequences.
             for offset in range(0, len(story_ids), 250):
                 for reprint in _public_reprint_query(
                         source, story_ids[offset:offset + 250]):
                     pk = getattr(reprint, f'{source}_id')
                     loaded[side][pk].append(reprint)
-                    issue = getattr(reprint, f'{other}_issue')
-                    issues.setdefault(issue.pk, []).append(issue)
-                    story = getattr(reprint, other)
-                    if story is not None:
-                        reached[side].append(story)
+                    if source == 'origin' and reprint.target and \
+                       reprint.target.type_id in ignored.get(pk, ()):
+                        left_out.setdefault(pk, []).append(reprint)
+                    else:
+                        shown.append(reprint)
+            for reprint in shown:
+                issue = getattr(reprint, f'{other}_issue')
+                issues.setdefault(issue.pk, []).append(issue)
+                story = getattr(reprint, other)
+                if story is not None:
+                    reached[side].append(story)
         linked += reached[0] + reached[1]
         wanted = [[story.pk for story in reached[side]] for side in (0, 1)]
 
@@ -6411,12 +6426,10 @@ def _load_public_story_reprints(stories):
     for story in stories:
         from_rows = loaded[0][story.pk]
         to_rows = loaded[1][story.pk]
-        ignore = () if story.type_id in (
-            STORY_TYPES['preview'], STORY_TYPES['comics-form ad'],
-        ) else AD_TYPES
         story._public_reprint_count = len(from_rows) + len({
             row.target_issue_id for row in to_rows
-            if row.target is None or row.target.type_id not in ignore
+            if row.target is None or
+            row.target.type_id not in ignored[story.pk]
         })
         story._public_reprint_rows = (from_rows, to_rows)
 
@@ -6632,11 +6645,19 @@ def show_issue(request, issue, preview=False):
     cover_story, stories = issue.shown_stories()
     displayed_stories = [cover_story] + stories if cover_story else stories
     indexed_pages = sum_page_counts(displayed_stories)
+    # tw_issue.html leaves out the interior sequences of hidden_types and
+    # shows no details for not_shown_types.
+    indexer = getattr(request.user, 'indexer', None)
+    no_show_types = {
+        story_type.id for story_type in indexer.no_show_sequences.all()
+    } if indexer and stories else set()
+    hidden_types = no_show_types if not_shown_types else set()
     if not preview:
-        hidden_types = set(not_shown_types)
+        without_details = set(not_shown_types)
         public_stories = [
             story for story in displayed_stories
-            if story.type_id not in hidden_types
+            if story.type_id not in without_details and
+            (story is cover_story or story.type_id not in hidden_types)
         ]
         _load_public_story_reprints(public_stories)
         _load_public_story_arcs(public_stories)
@@ -6694,6 +6715,8 @@ def show_issue(request, issue, preview=False):
        'preview': preview,
        'list_or_face': list_or_face,
        'not_shown_types': not_shown_types,
+       'no_show_types': no_show_types,
+       'hidden_types': hidden_types,
        'show_sources': show_sources,
        'absolute': 'absolute',  # for small screen
        'among_others': issue.created and issue.created.year <=

@@ -25,7 +25,7 @@ from taggit.models import Tag
 from apps.gcd.models import (
     Award, Character, CharacterNameDetail, CharacterOrder,
     CharacterOrderType, Feature, FeatureNameDetail, FeatureType, Group,
-    GroupNameDetail, Issue, Publisher, ReceivedAward, Series, Story,
+    GroupNameDetail, Issue, Publisher, ReceivedAward, Reprint, Series, Story,
     StoryCharacter, StoryGroup, StoryType,
 )
 from apps.gcd.models.story import CharacterThroughOrder, STORY_TYPES
@@ -128,11 +128,11 @@ def catalog():
     return helpers
 
 
-def _published(client, issue):
+def _published(client, issue, detail=2):
     """Return the HTML of the public page and its queries."""
     with CaptureQueriesContext(connection) as queries:
         response = client.get(reverse('show_issue', args=[issue.pk]),
-                              {'issue_detail': 2})
+                              {'issue_detail': detail})
     assert response.status_code == 200
     html = re.sub(
         rb'(name="csrfmiddlewaretoken"\s+value="|"X-CSRFToken"\s*:\s*")[^"]+',
@@ -140,13 +140,13 @@ def _published(client, issue):
     return html, list(queries)
 
 
-def _legacy(client, issue):
+def _legacy(client, issue, detail=2):
     """Return the page as the reads per sequence give it."""
     with patch.object(details, '_load_public_story_details',
                       return_value=None, create=True), \
             patch.object(details, '_mark_empty_public_character_panels',
                          return_value=None):
-        return _published(client, issue)
+        return _published(client, issue, detail)
 
 
 def _detail_reads(queries):
@@ -629,3 +629,103 @@ def test_awards_of_one_year_show_in_the_order_they_were_added(
     positions = [html.index(f'href="{entry.get_absolute_url()}"'.encode())
                  for entry in awards]
     assert positions == sorted(positions)
+
+
+@pytest.fixture
+def indexer_hiding(client, catalog):
+    """Sign in an indexer who hides the covers and the letters pages."""
+    hidden = [StoryType.objects.get_or_create(
+        pk=STORY_TYPES[name],
+        defaults={'name': name, 'sort_code': 1000 + STORY_TYPES[name]})[0]
+        for name in ('cover', 'letters_page')]
+    user = get_user_model().objects.create_user('sequence-detail-reader')
+    indexer = Indexer.objects.create(
+        user=user, country=catalog['issue'].series.country,
+        seen_privacy_policy=True)
+    indexer.no_show_sequences.set(hidden)
+    client.force_login(user)
+    return hidden
+
+
+def _issue_with_hidden_sequences(catalog, hidden, number):
+    """
+    Give the issue a cover, a comic story and then number letters pages,
+    each with every detail, a group and a reprint; return the sequences.
+    """
+    cover, letters = hidden
+    other_issue = Issue.objects.create(
+        series=catalog['issue'].series, number='2', sort_code=2,
+        key_date='1960-01-00')
+    sequences = [catalog['story'](f'Sequence {name}')
+                 for name in ['zero', 'one'] + ['hidden'] * number]
+    for sequence, kind in zip(sequences, [cover, None] + [letters] * number):
+        if kind:
+            sequence.type = kind
+            sequence.save()
+        _group_appearance(sequence)
+        Reprint.objects.create(origin=sequence, notes='',
+                               target_issue=other_issue)
+    return sequences
+
+
+def test_nothing_is_read_for_the_sequences_that_the_indexer_hides(
+        client, catalog, indexer_hiding):
+    """
+    The page shows no details of the sequences whose type the signed-in
+    indexer hides, so it reads none; the table of contents lists them,
+    with a link to the page with all details. The cover shows with its
+    details although the indexer hides covers. The page with all details
+    reads and shows every sequence.
+    """
+    cover, comic, *pages = _issue_with_hidden_sequences(
+        catalog, indexer_hiding, 2)
+    issue = catalog['issue']
+
+    html, queries = _published(client, issue, detail=1)
+
+    assert html == _legacy(client, issue, detail=1)[0]
+    shown = re.findall(rb'id="character-tabs-(\d+)"', html)
+    assert [int(pk) for pk in shown] == [cover.pk, comic.pk]
+    for sequence in (cover, comic):
+        assert f'Active award of {sequence.title}'.encode() in html
+    links = dict(re.findall(
+        rb'<a name="toc_(\d+)" href="([^"]*)"', html))
+    for page in pages:
+        assert links[str(page.pk).encode()].startswith(b'?issue_detail=2#')
+    assert links[str(comic.pk).encode()] == f'#{comic.pk}'.encode()
+    # The table of contents shows the features of every sequence.
+    asked = [ids for query in queries
+             if '`gcd_story_feature_name`' not in query['sql']
+             for ids in re.findall(
+                 r'(?:`(?:story|object|origin|target)_id` '
+                 r'|`gcd_story`.`id` )IN \(([\d, ]+)\)', query['sql'])
+             if '`gcd_reprint`' in query['sql']
+             or '`gcd_universe`' in query['sql']
+             or '`gcd_story_arc`' in query['sql']
+             or any(f'`{table}`' in query['sql'] for table in DETAIL_TABLES)]
+    read = {int(pk) for ids in asked for pk in ids.split(',')}
+    assert {cover.pk, comic.pk} <= read
+    assert not read & {page.pk for page in pages}
+
+    everything, _ = _published(client, issue)
+    assert everything == _legacy(client, issue)[0]
+    for sequence in (cover, comic, *pages):
+        assert f'id="character-tabs-{sequence.pk}"'.encode() in everything
+
+
+def test_the_types_that_the_indexer_hides_are_read_once(
+        client, catalog, indexer_hiding):
+    """
+    The body and the table of contents use one read of the hidden types,
+    for any number of sequences and hidden ones; an issue without
+    sequences needs none.
+    """
+    def reads():
+        """Return how often the page reads the types the indexer hides."""
+        _, queries = _published(client, catalog['issue'], detail=1)
+        return sum('`gcd_indexer_no_show_sequences`' in query['sql']
+                   for query in queries)
+
+    assert reads() == 0
+    _issue_with_hidden_sequences(catalog, indexer_hiding, 3)
+    assert reads() == 1

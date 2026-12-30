@@ -686,3 +686,90 @@ def test_an_issue_reprinted_twice_reads_its_code_once(client, catalog):
     assert html.count(b'(Shown-code)') == 2
     assert b'Other-code' not in html
     assert _code_reads(queries) == _code_reads(bare_queries) + 1
+
+
+def _ids_asked(queries, source):
+    """Return the ids of the sequences whose reprints on one side are read."""
+    column = f'`gcd_reprint`.`{source}_id`'
+    found = []
+    for query in queries:
+        for ids in re.findall(re.escape(column) + r' (?:= |IN \()([\d, ]+)',
+                              query['sql']):
+            found += [int(pk) for pk in ids.split(',')]
+    return found
+
+
+def test_the_further_reprints_of_an_ad_that_is_not_shown_are_not_read(
+        client, catalog):
+    """
+    The reprint line of a comic story leaves out its reprint in an ad, so
+    the page does not read where that ad is reprinted. A preview lists
+    the ad, and the page reads the further reprints of it.
+    """
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    comic = story(issue, 'Comic story with an ad')
+    promo = story(issue, 'Preview with an ad', kind='preview')
+    left_out = story(make_issue('1951-01-00'), 'Ad left out', kind='ad')
+    listed = story(make_issue('1952-01-00'), 'Ad listed', kind='ad')
+    for origin, target, note in (
+        (comic, left_out, 'Comic story in the ad'),
+        (promo, listed, 'Preview in the ad'),
+        (left_out, story(make_issue('1953-01-00'), 'Further of left out'),
+         'Further reprint of the ad left out'),
+        (listed, story(make_issue('1954-01-00'), 'Further of listed'),
+         'Further reprint of the ad listed'),
+    ):
+        Reprint.objects.create(origin=origin, target=target, notes=note)
+
+    html, queries = _published(client, issue)
+
+    assert html == _without_batching(client, issue)[0]
+    assert b'Comic story in the ad' not in html
+    assert b'Further reprint of the ad left out' not in html
+    assert b'Preview in the ad' in html
+    assert b'Further reprint of the ad listed' in html
+    asked = _ids_asked(queries, 'origin')
+    assert left_out.pk not in asked
+    assert asked.count(listed.pk) == 1
+
+
+def test_an_ad_shown_only_as_a_further_reprint_is_read_with_its_level(
+        client, catalog):
+    """
+    The first sequence leaves out its reprint in an ad. The others are
+    reprinted in a sequence that is reprinted in the first one, so their
+    lines list that ad and its reprints as further reprints, with the
+    publisher code of its issue. The page reads them once for all.
+    """
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    code_type = CodeNumberType.objects.get_or_create(
+        id=1, defaults={'name': 'Public reprint test code'})[0]
+    first = story(issue, 'First sequence')
+    ad_issue = make_issue('1951-01-00', publication_date='1951')
+    PublisherCodeNumber.objects.create(
+        issue=ad_issue, number_type=code_type, number='C-ad')
+    ad = story(ad_issue, 'Ad cover', kind='ad')
+    last = story(make_issue('1952-01-00'), 'Last sequence')
+    middle = story(make_issue('1949-01-00'), 'Middle sequence')
+    others = [story(issue, f'Other sequence {number}')
+              for number in range(1, 4)]
+    _, bare_queries = _published(client, issue)
+    links = [(first, ad, 'First in the ad'), (ad, last, 'Ad in the last'),
+             (middle, first, 'Middle in the first')]
+    links += [(other, middle, f'{other.title} in the middle')
+              for other in others]
+    for origin, target, note in links:
+        Reprint.objects.create(origin=origin, target=target, notes=note)
+
+    html, queries = _published(client, issue)
+
+    assert html == _without_batching(client, issue)[0]
+    assert html.count(b'First in the ad') == len(others)
+    assert html.count(b'Ad in the last') == len(others)
+    asked = _ids_asked(queries, 'origin')
+    assert sorted(asked) == sorted(
+        [first.pk, middle.pk, ad.pk, last.pk] +
+        [other.pk for other in others])
+    assert _code_reads(queries) == _code_reads(bare_queries) + 1

@@ -337,6 +337,19 @@ def process_appearing_characters(story):
     return (group_list, character_list)
 
 
+def ignored_reprint_types(story):
+    """
+    Return the types of the sequences that the reprint line of a sequence
+    leaves out: the ads, except for a preview or a comics-form ad.
+    show_reprints (templatetags/credits.py) and the reprint loader of the
+    issue page (views/details.py) use it.
+    """
+    if story.type_id in (STORY_TYPES['preview'],
+                         STORY_TYPES['comics-form ad']):
+        return ()
+    return AD_TYPES
+
+
 def process_ordered_appearing_characters(character_order):
     """
     Return a properly formatted list of characters appearing in the story.

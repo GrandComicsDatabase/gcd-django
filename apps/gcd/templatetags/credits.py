@@ -12,7 +12,7 @@ from django.utils.html import conditional_escape as esc
 import django.urls as urlresolvers
 
 from apps.stddata.models import Country, Language
-from apps.gcd.models.story import AD_TYPES, Story
+from apps.gcd.models.story import AD_TYPES, Story, ignored_reprint_types
 from apps.gcd.models.support import GENRES
 from apps.gcd.models import STORY_TYPES, CREDIT_TYPES
 from apps.gcd.markdown_extension import render_markdown
@@ -903,11 +903,7 @@ def show_reprints(story, bare_value=False):
                                        'origin_issue__sort_code', 'id')
     reprint = generate_reprint_notes(from_reprints=from_reprints)
 
-    if story.type_id not in [STORY_TYPES['preview'],
-                             STORY_TYPES['comics-form ad']]:
-        no_promo = True
-    else:
-        no_promo = False
+    no_promo = bool(ignored_reprint_types(story))
     if to_reprints is None:
         to_reprints = story.to_all_reprints\
                            .select_related('target_issue__series__publisher',
