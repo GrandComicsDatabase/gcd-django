@@ -4195,6 +4195,30 @@ def _read_as_name(remainder):
     return '', remainder
 
 
+def _split_disambiguation(credit):
+    """
+    Return a text credit without its "[disambiguation]", and that text,
+    for the migrate_credits of an issue and of a sequence.
+
+    'Name [text] (signed)' gives 'Name (signed)' and 'text' when the text
+    is, ignoring case, the disambiguation of the creator of exactly one of
+    the names 'Name'. In all other cases, as for 'Name [as X]', the credit
+    comes back whole, with an empty text.
+    """
+    name, _, rest = credit.partition('[')
+    disambiguation, closed, rest = rest.partition(']')
+    name = name.strip()
+    disambiguation = disambiguation.strip()
+    if name and disambiguation and closed:
+        names = CreatorNameDetail.objects.filter(
+          name=name, deleted=False,
+          creator__disambiguation__iexact=disambiguation)
+        # exclude ghost names
+        if names.exclude(type=12).count() == 1:
+            return ('%s %s' % (name, rest.strip())).strip(), disambiguation
+    return credit, ''
+
+
 def _process_formset(self, formset, revision_type=None, generic=False):
     for form in formset:
         if form.is_valid() and form.cleaned_data \
@@ -4216,33 +4240,6 @@ def _process_formset(self, formset, revision_type=None, generic=False):
                                              **kwargs)
         elif (not form.is_valid() and form not in formset.deleted_forms):
             raise ValueError
-
-
-def _name_by_disambiguation(credit):
-    """
-    Return the creator name that a text credit 'Name [text]' points to.
-
-    The name before the bracket is looked up as for a credit without one,
-    and the text in the bracket must be, ignoring case, the disambiguation
-    of the creator of exactly one of those names. The result is that name
-    as a queryset, or None; with None the credit is read as before.
-    """
-    name, _, disambiguation = credit.partition('[')
-    disambiguation = disambiguation.strip()
-    if not disambiguation.endswith(']'):
-        return None
-    name = name.strip()
-    disambiguation = disambiguation[:-1].strip()
-    if not name or not disambiguation:
-        return None
-    names = CreatorNameDetail.objects.filter(
-      name=name, deleted=False,
-      creator__disambiguation__iexact=disambiguation)
-    # exclude ghost names
-    names = names.exclude(type=12)
-    if names.count() == 1:
-        return names
-    return None
 
 
 class IssueRevision(Revision):
@@ -4873,6 +4870,7 @@ class IssueRevision(Revision):
                     uncertain = True
                 else:
                     uncertain = False
+                credit, disambiguation = _split_disambiguation(credit)
                 is_credited = False
                 credited_as = ''
                 if credit.find('(') > 1:
@@ -4896,8 +4894,7 @@ class IssueRevision(Revision):
                         note = with_note[with_note.find('('):].strip()
                 else:
                     note = ''
-                disambiguated = _name_by_disambiguation(credit)
-                if credit.find('[') > 1 and disambiguated is None:
+                if credit.find('[') > 1:
                     value = credit[credit.find('[')+1:]
                     value = value[value.find(' ')+1:]
                     value = value.strip().strip(']')
@@ -4907,8 +4904,9 @@ class IssueRevision(Revision):
                                                            deleted=False)
                 # exclude ghost names
                 creator = creator.exclude(type=12)
-                if disambiguated is not None:
-                    creator = disambiguated
+                if disambiguation:
+                    creator = creator.filter(
+                      creator__disambiguation__iexact=disambiguation)
 
                 if creator.count() == 1:
                     creator = creator.get()
@@ -7008,6 +7006,7 @@ class StoryRevision(Revision):
                         uncertain = True
                     else:
                         uncertain = False
+                    credit, disambiguation = _split_disambiguation(credit)
                     is_credited = False
                     credited_as = ''
                     signed_as = ''
@@ -7065,8 +7064,7 @@ class StoryRevision(Revision):
                             note = with_note[with_note.find('('):].strip()
                     else:
                         note = ''
-                    disambiguated = _name_by_disambiguation(credit)
-                    if credit.find('[') > 1 and disambiguated is None:
+                    if credit.find('[') > 1:
                         value = credit[credit.find('[')+1:]
                         value = value[value.find(' ')+1:]
                         value = value.strip().strip(']')
@@ -7082,8 +7080,9 @@ class StoryRevision(Revision):
                     if not ghost_possible:
                         # exclude ghost names
                         creator = creator.exclude(type=12)
-                    if disambiguated is not None:
-                        creator = disambiguated
+                    if disambiguation:
+                        creator = creator.filter(
+                          creator__disambiguation__iexact=disambiguation)
 
                     if creator.count() == 1:
                         creator = creator.get()
