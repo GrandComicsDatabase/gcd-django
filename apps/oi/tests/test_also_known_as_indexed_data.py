@@ -55,6 +55,8 @@ def dated(catalog, indexer):
                   'price': '%d.00 EUR' % month}
         Issue.objects.filter(id=issue.id).update(**values)
         IssueRevision.objects.filter(issue=issue).update(**values)
+    catalog.second.has_barcode = True
+    catalog.second.save()
     return catalog
 
 

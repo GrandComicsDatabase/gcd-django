@@ -26,9 +26,10 @@ from apps.gcd.tests.test_also_known_as_pages import (
     ALSO_KNOWN_AS, NEXT, PREVIOUS, VARIANT, _details_rows, _path, _read,
     _series, catalog)
 from apps.mycomics.models import Collector, ConditionGradeScale
+from apps.oi.tests.test_also_known_as_chosen_issue import _scan, media_root
 
-# the fixture of the shared file, which pytest finds by its name
-__all__ = ['catalog']
+# the fixtures of the shared files, which pytest finds by their name
+__all__ = ['catalog', 'media_root']
 
 SORTS = ('publication_date', 'on_sale_date')
 
@@ -87,6 +88,15 @@ def _more_records(catalog, first, count):
         Issue.objects.create(
             series=catalog.second, number=str(place), sort_code=place,
             variant_of=issue, relation_type=ALSO_KNOWN_AS)
+
+
+def _make_ordinary():
+    """Turn every record into an ordinary issue that holds the covers of
+    the issue it named."""
+    for record in Issue.objects.filter(relation_type=ALSO_KNOWN_AS):
+        record.variant_of.cover_set.update(issue=record)
+        Issue.objects.filter(id=record.id).update(
+            variant_of=None, relation_type=VARIANT)
 
 
 def _queries(call):
@@ -151,12 +161,11 @@ def test_publisher_list_shows_the_data_of_the_issue(client, dated):
     assert '?' in _cells(response, dated.base)['indicia_publisher']
 
 
-def test_publisher_covers_show_the_cover_of_the_issue(client, dated):
+def test_publisher_covers_show_the_cover_of_the_issue(client, dated,
+                                                      settings):
     """The same issues as covers: the record shows the cover and the dates
     of #1; without a cover it shows none, as #1."""
-    without = _publisher_issues(client, dated, display='cover')
-    assert _cells(without, dated.record)['cover'] == \
-        _cells(without, dated.base)['cover']
+    settings.FAKE_IMAGES = False
     cover = Cover.objects.create(issue=dated.base)
 
     response = _publisher_issues(client, dated, display='cover',
@@ -169,6 +178,12 @@ def test_publisher_covers_show_the_cover_of_the_issue(client, dated):
     assert cells['cover'] == _cells(response, dated.base)['cover']
     assert (cells['publication_date'], cells['indicia_publisher']) == (
         'May 2026', '—')
+
+    cover.delete()
+    without = _publisher_issues(client, dated, display='cover')
+    cell = _cells(without, dated.record)['cover']
+    assert 'No image yet' in cell
+    assert cell == _cells(without, dated.base)['cover']
 
 
 @pytest.mark.parametrize('sort', SORTS)
@@ -198,22 +213,21 @@ def test_details_by_issue_sorts_the_record_with_empty_dates(client, dated,
         client, catalog, sort='publication_date')
 ], ids=['search', 'publisher'])
 def test_a_list_reads_its_records_at_once(client, dated, list_of):
-    """Two and six records on a page take the same queries."""
-    _more_records(dated, 100, 1)
-    two = _queries(lambda: list_of(client, dated))
-    _more_records(dated, 200, 4)
-
-    six = _queries(lambda: list_of(client, dated))
-
+    """Seven records on a page take one query more than the same rows as
+    ordinary issues: the one for the issues they name."""
+    _more_records(dated, 100, 6)
     rows = _order(list_of(client, dated))
-    assert sum(row.is_also_known_as for row in rows) == 6
-    assert six == two
+    assert sum(row.is_also_known_as for row in rows) == 7
+
+    records = _queries(lambda: list_of(client, dated))
+    _make_ordinary()
+
+    assert records <= _queries(lambda: list_of(client, dated)) + 1
 
 
 def test_a_cover_of_a_record_costs_what_a_cover_costs(client, dated):
-    """A grid of covers reads them row by row. The records add one query
-    for their issues and one for the series of these; the same rows as
-    ordinary issues with the same data are read without."""
+    """A grid of covers reads them row by row. The records add the one
+    query for the issues they name."""
     _more_records(dated, 100, 6)
 
     def grid():
@@ -221,12 +235,9 @@ def test_a_cover_of_a_record_costs_what_a_cover_costs(client, dated):
         return _publisher_issues(client, dated, display='cover')
 
     records = _queries(grid)
-    for record in Issue.objects.filter(relation_type=ALSO_KNOWN_AS):
-        record.variant_of.cover_set.update(issue=record)
-        Issue.objects.filter(id=record.id).update(
-            variant_of=None, relation_type=VARIANT)
+    _make_ordinary()
 
-    assert records <= _queries(grid) + 2
+    assert records <= _queries(grid) + 1
 
 
 # Lists without a record
@@ -317,7 +328,7 @@ def test_cover_page_without_a_cover_opens(client, dated):
     assert 'May 2026' in _read(response).text
 
 
-def test_scans_page_shows_the_scans_of_the_issue(client, dated):
+def test_scans_page_shows_the_scans_of_the_issue(client, dated, media_root):
     """/issue/<record>/image/ shows the indicia and the statement of
     ownership of #1, under the date of #1."""
     scans = [Image.objects.create(
@@ -326,6 +337,8 @@ def test_scans_page_shows_the_scans_of_the_issue(client, dated):
         type=ImageType.objects.get_or_create(
             id=type_id, defaults={'name': name, 'description': name})[0])
         for type_id, name in ((1, 'IndiciaScan'), (2, 'SoOScan'))]
+    for scan in scans:
+        scan.image_file.save('scan.jpg', _scan())
 
     response = client.get(reverse('issue_images', kwargs={
         'issue_id': dated.record.id}))
