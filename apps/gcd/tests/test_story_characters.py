@@ -38,6 +38,7 @@ from apps.oi.models import (CTYPES, Changeset, CharacterOrderRevision,
                             StoryCharacterRevision,
                             StoryGroupRevision, StoryRevision)
 from apps.oi.templatetags.compare import field_value
+from apps.stats.models import CountStats
 from apps.stddata.models import Country, Language
 
 # the ids in the links, which differ from one test database to the next
@@ -1122,8 +1123,12 @@ def test_approved_sequence_lists_its_appearances_as_the_preview(
     """
     The issue page lists the characters and the teams of an approved
     sequence in the order that the preview of the change showed, two
-    characters with the same sort name too.
+    characters with the same sort name too. The approval updates the
+    totals of the site, which the test makes anew: the test database has
+    them only after a test of apps/oi.
     """
+    CountStats.objects.all().delete()
+    CountStats.objects.init_stats()
     Story.objects.all().delete()
     revision = unsorted_change.storyrevisions.get()
     for name in (_twin(cast, 'Twin Beta'), _twin(cast, 'Twin Alpha')):
