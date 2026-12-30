@@ -297,6 +297,21 @@ def test_series_bond_dump_copy_refuses_unexpected_column_metadata():
     assert result.stdout == ''
 
 
+def test_publisher_dump_copy_fills_a_missing_sort_name():
+    """A dump made before publishers had a sort name gets their names."""
+    result = _run_catalog_copy_with_fake_metadata()
+    assert result.returncode == 0, result.stderr
+    query = ' '.join(result.stderr.split())
+    no_sort_name = ("IF(table_name = 'gcd_publisher' "
+                    "AND SUM(column_name = 'sort_name') = 0, ")
+    column = no_sort_name + "CONCAT(',', CHAR(96), 'sort_name', CHAR(96)), '')"
+    value = no_sort_name + "CONCAT(',', CHAR(96), 'name', CHAR(96)), '')"
+    assert column in query
+    assert value in query
+    assert query.index(column) < query.index("') SELECT '") \
+        < query.index(value)
+
+
 def test_dev_launcher_copies_catalog_keywords_by_content_type():
     """Dump keywords are linked through matching content types, not raw ids."""
     launcher = _read_project_file('bin/dev')
@@ -363,7 +378,7 @@ def test_development_search_settings_enable_existing_queue_backend():
     assert settings == {
         'enabled': True,
         'url': 'http://elasticsearch:9200/',
-        'signal': 'haystack_rqueue.signals.RQueueSignalProcessor',
+        'signal': 'apps.gcd.search_signals.RQueueSignalProcessor',
         'django_rq': True,
         'redis_host': 'redis',
         'redis_port': 6380,
@@ -384,6 +399,35 @@ def test_ci_exercises_native_setup_and_tests_as_a_scoped_user():
     assert not any('manage.py migrate' in step for step in steps[:smoke])
     assert any('./bin/dev --runtime native test' in step
                for step in steps[smoke + 1:])
+
+
+def test_ci_compatibility_job_builds_the_test_database_once():
+    """The compatibility job runs its tests in one pytest call.
+
+    Each ``./bin/dev --runtime native test`` call is a new pytest session
+    that builds the test database again (about 70 s on a GitHub runner).
+    One call builds it once, and pytest-django orders the transactional
+    tests last in that one session.
+    """
+    job = _load_dev_environment_workflow()['jobs']['compatibility']
+    commands = '\n'.join(str(step.get('run', '')) for step in job['steps'])
+    assert commands.count('./bin/dev --runtime native test') == 1
+
+
+def test_ci_compatibility_job_runs_all_modules_past_a_collection_error():
+    """One broken test module does not hide the results of the others.
+
+    Without ``--continue-on-collection-errors`` pytest stops the one
+    session of the compatibility job before any test when one module
+    fails to import. With it, the other modules run and the job still
+    fails on the collection error.
+    """
+    job = _load_dev_environment_workflow()['jobs']['compatibility']
+    test_step = next(str(step['run']) for step in job['steps']
+                     if './bin/dev --runtime native test' in
+                     str(step.get('run', '')))
+    test_call = test_step[test_step.index('./bin/dev --runtime native test'):]
+    assert '--continue-on-collection-errors' in test_call
 
 
 def test_ci_rebuilds_and_verifies_the_optional_search_environment():

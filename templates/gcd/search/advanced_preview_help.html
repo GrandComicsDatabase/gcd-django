@@ -1,0 +1,53 @@
+<section id="preview-search-help" class="scroll-mt-4 space-y-4 border-t pt-4"
+         aria-labelledby="preview-search-help-heading">
+  <h2 id="preview-search-help-heading" class="text-lg font-bold">How Query Preview works and its limits</h2>
+
+  <div class="space-y-2">
+    <h3 class="font-bold">What you can search</h3>
+    <p>Choose <strong>Issues</strong> to find individual issues of a publication or <strong>Stories</strong> to find individual contents within issues. Start in Essentials and open More filters as needed. Switching between Issues and Stories starts a fresh search.</p>
+    <p>Use Classic for other result types, such as Series, Publishers, or Covers, or for random results and CSV export. If a saved query uses a result type or filters the preview does not support, it opens in Classic instead of silently dropping filters.</p>
+  </div>
+
+  <div class="space-y-2">
+    <h3 class="font-bold">Text and combining filters</h3>
+    <ul class="list-disc space-y-2 ps-5">
+      <li>For text fields, choose Matches Exactly, Starts With, or Contains under Match and sort. Word order and punctuation matter. Only the options labeled case sensitive distinguish uppercase from lowercase.</li>
+      <li>Use <strong>AND all fields</strong> when you want to combine conditions. <strong>OR credits, AND other fields</strong> is mainly for alternative credits; it can also treat some other filters within a group as alternatives. It is not a way to build arbitrary AND/OR expressions.</li>
+      <li>Separate multiple keywords with semicolons. All entered keywords are required, even in OR mode. Updated Since needs another search term; it does not work on its own.</li>
+      <li>Search depends on what has been indexed. The Characters filter checks the story's Characters field, not characters implied by its Feature. Try Feature or the regular character search if an older index leaves that field blank.</li>
+    </ul>
+  </div>
+
+  <div class="space-y-2">
+    <h3 class="font-bold">Creator credits and same-story matching</h3>
+    <ul class="list-disc space-y-2 ps-5">
+      <li>Linked credits match the linked credited name or the creator's official name. Text credits match the name as entered in the catalog. For linked story credits, separate names in one role with semicolons: AND requires all those names, OR allows any. Text credits do not split names this way, and neither does Issue Editing.</li>
+      <li>When an Issue search includes story credits, the applicable story details and roles are checked on one non-deleted story. For example, with AND, a Script credit on one story and a Pencils credit on another do not qualify. Issue Editing still applies to the issue itself.</li>
+      <li>When both sources are selected, an Issue search can match a linked Script credit and a text Pencils credit on that same story. Story searches keep Classic matching: with AND and both sources, do not assume that a combination split between linked and text credits will match. Try the roles separately if needed.</li>
+    </ul>
+  </div>
+
+  <div class="space-y-2">
+    <h3 class="font-bold">Issue numbers, dates, and sorting</h3>
+    <ul class="list-disc space-y-2 ps-5">
+      <li>Issue numbers can be text. Try a single number, a comma-separated list, or a numeric range such as <code>1, 5-8, Annual 2</code>. Use a hyphen for a range. Page counts can be decimals or ranges, such as <code>7.5</code> or <code>5-10</code>.</li>
+      <li>Enter full dates, such as <code>1961-01-01</code>. You can leave either end blank. Date ranges use the issue's indexed cover date unless you choose on-sale dates; Story results use their parent issue's date. Partial or missing dates can affect matches and sorting. For example, a range starting on the first of a month can include issues dated only to that month. The separate Cover date text filter searches the displayed date as text.</li>
+      <li>A fresh form sorts by Series Name and then Date. Choose other fields under Match and sort, or use a sortable column on the results page.</li>
+    </ul>
+  </div>
+
+  <div class="space-y-2">
+    <h3 class="font-bold">Cover scans, collections, and results</h3>
+    <ul class="list-disc space-y-2 ps-5">
+      <li>The cover scan filter finds Issues with no active scan or with a scan marked for replacement. It is not a search for covers as a separate result type.</li>
+      <li>Sign in to filter by your own My Comics collections. Select collections and use the inclusion checkbox to search inside or outside them. For Stories this applies to the parent issue.</li>
+      <li>Use Edit search on the results page to revise the filters without retyping them. Removing a filter reruns the search without it.</li>
+      <li><strong>Bulk changes are available only in Classic.</strong> The preview does not show a bulk-change link. Open Classic and verify its result list before applying a change, since Classic matching rules can select different Issues.</li>
+    </ul>
+  </div>
+
+  <div class="space-y-2">
+    <h3 class="font-bold">When a search is too broad</h3>
+    <p>More than 50,000 matches are not displayed. A broad credit search can also ask you to narrow it before the preview knows how many Issues match. It keeps your filters and does not show a partial list. Add a series, publisher, or date range and try again.</p>
+  </div>
+</section>

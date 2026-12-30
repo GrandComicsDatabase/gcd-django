@@ -129,6 +129,35 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
 
 
 @pytest.mark.django_db
+def test_the_mentor_page_leads_to_the_changes_it_gave(any_country):
+    """
+    An editor who takes on a new indexer from the mentor page goes to
+    the changes under their review if they got changes of the indexer,
+    and back to the page they came from if there were none.
+    """
+    taking_on = _client(_editor('mentor', any_country))
+    mentee, changes = _new_indexer_with_pending('mentee', any_country)
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert response.status_code == 302
+    assert response.url == reverse('reviewing')
+    for change in changes:
+        change.refresh_from_db()
+        assert change.state == states.REVIEWING
+
+    mentee = User.objects.create_user('no_changes', password='no_changes')
+    Indexer.objects.create(user=mentee, country=any_country, is_new=True)
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert response.status_code == 302
+    assert response.url == page
+
+
+@pytest.mark.django_db
 def test_adding_points_leaves_the_other_columns(any_indexer):
     """
     Points are added to a row read earlier, which must not write back what
@@ -190,6 +219,29 @@ def test_the_queue_makes_no_mentor_once_not_new(any_added_publisher,
     assert Indexer.objects.get(user=mentee).mentor is None
     changes[0].refresh_from_db()
     assert changes[0].state == states.PENDING
+
+
+@pytest.mark.django_db
+def test_the_mentor_page_makes_no_mentor_once_not_new(any_country):
+    """
+    An indexer who is no longer new when an editor sends the mentor
+    page, shown while they were new, gets no mentor, their changes stay
+    pending, and the page says that they need no mentor.
+    """
+    mentee, changes = _new_indexer_with_pending('mentee', any_country)
+    taking_on = _client(_editor('editor', any_country))
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+    assert b'Mentor this Indexer' in taking_on.get(page).content
+    Indexer.objects.filter(user=mentee).update(is_new=False)
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert Indexer.objects.get(user=mentee).mentor is None
+    for change in changes:
+        change.refresh_from_db()
+        assert change.state == states.PENDING
+    assert response.status_code == 200
+    assert b'This Indexer does not require a Mentor' in response.content
 
 
 @pytest.mark.django_db

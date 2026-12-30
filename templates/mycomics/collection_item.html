@@ -32,6 +32,10 @@
 </nav>
 {% endblock %}
 
+{% block body_attrs %}
+  hx-on-htmx-after-swap="htmx.find(htmx.find('.modal-content'), 'select, textarea, input:not([type=hidden]), checkbox').focus()"
+{% endblock %}
+
 {% block view_body %}
 {% if messages %}
 <ul class="bg-red-100 rounded px-1 mt-1">

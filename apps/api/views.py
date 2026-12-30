@@ -119,7 +119,8 @@ class SeriesOverviewList(generics.ListAPIView):
             .prefetch_related(
                 Prefetch(
                     'cover_set',
-                    queryset=Cover.objects.filter(deleted=False),
+                    queryset=Cover.objects.filter(deleted=False)
+                                          .order_by('position', 'id'),
                     to_attr='active_covers_list'
                 ),
                 Prefetch(
