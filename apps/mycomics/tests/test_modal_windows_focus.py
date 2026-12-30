@@ -253,27 +253,35 @@ def test_keyboard_reaches_what_opens_a_window(client, ids, page, windows):
         opened_windows(response.content.decode()))
 
 
-def test_keyboard_reaches_the_previews_of_a_search(ids):
-    """The same for "[ISSUE]" and "[STORY]" in the results of a search, and
-    for the preview in the table of the sequences that a search found."""
-    story = StoryCredit.objects.get(pk=ids['credit']).story
+def shown_by_a_search(story):
+    """The results of a search that found the story and its issue, and the
+    entry of the issue in the table of the sequences that a search found."""
     request = RequestFactory().get('/searchNew/', {'q': 'x'})
     request.user = AnonymousUser()
     results = [SimpleNamespace(model_name='issue', object=story.issue),
                SimpleNamespace(model_name='story', object=story)]
     page = SimpleNamespace(object_list=results)
+    story_row = {'record': SimpleNamespace(
+        object=SimpleNamespace(issue=story.issue))}
+    return (
+        render_to_string('search/tw_search.html', {
+            'query': 'q=x', 'paginator': SimpleNamespace(count=2),
+            'page': page, 'facets': {}, 'selected': [], 'sort': '',
+            'facet_page': ''}, request=request),
+        render_to_string('gcd/bits/hs_sortable_issue_entry.html', story_row,
+                         request=request))
+
+
+def test_keyboard_reaches_the_previews_of_a_search(ids):
+    """The same for "[ISSUE]" and "[STORY]" in the results of a search, and
+    for the preview in the table of the sequences that a search found."""
     issue, sequence = [
         WINDOWS[name][0].format(**ids)
         for name in ('preview of an issue', 'preview of a sequence')]
-    assert opened_windows(render_to_string('search/tw_search.html', {
-        'query': 'q=x', 'paginator': SimpleNamespace(count=2), 'page': page,
-        'facets': {}, 'selected': [], 'sort': '', 'facet_page': ''},
-        request=request)) == {issue, sequence}
-    story_row = {'record': SimpleNamespace(
-        object=SimpleNamespace(issue=story.issue))}
-    assert opened_windows(
-        render_to_string('gcd/bits/hs_sortable_issue_entry.html', story_row,
-                         request=request), whole_page=False) == {issue}
+    results, entry = shown_by_a_search(
+        StoryCredit.objects.get(pk=ids['credit']).story)
+    assert opened_windows(results) == {issue, sequence}
+    assert opened_windows(entry, whole_page=False) == {issue}
 
 
 @pytest.mark.parametrize('address', [

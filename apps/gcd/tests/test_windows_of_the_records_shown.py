@@ -5,6 +5,8 @@ nothing. A sequence of a change and its credits have the ids of revisions:
 their labels and "(sourced)" are plain text, because a window with that id
 shows another record.
 """
+import re
+
 import polib
 import pytest
 from django.conf import settings
@@ -21,7 +23,8 @@ from apps.gcd.models.publisher import (
 from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
 from apps.gcd.templatetags.credits import show_creator_credit
 from apps.indexer.models import Indexer
-from apps.mycomics.tests.test_modal_windows_focus import opened_windows
+from apps.mycomics.tests.test_modal_windows_focus import (
+    opened_windows, shown_by_a_search)
 from apps.oi import states
 from apps.oi.models import (
     CTYPES, Changeset, IssueCreditRevision, IssueRevision, ReprintRevision,
@@ -29,6 +32,11 @@ from apps.oi.models import (
 from apps.stddata.models import Country, Date, Language, Script
 
 SOURCE = 'Letter of the test publisher'
+
+# The labels of the credits of a sequence, in the order of the page.
+CREDITS_IN_ITALIAN = {
+    'Script': 'Sceneggiatura', 'Pencils': 'Matite', 'Inks': 'Chine',
+    'Colors': 'Colori', 'Letters': 'Lettere', 'Editing': 'Redazione'}
 
 pytestmark = pytest.mark.django_db
 
@@ -107,14 +115,18 @@ def story_credit(story, creator):
 def italian(settings, tmp_path):
     """
     A site whose Italian message file, a compiled test copy, translates the
-    menu "Editing", the credit "Editing" and "(sourced)".
+    texts that open a window. The name of a credit has another translation
+    outside the credits, as "Editing" in the menu has.
     """
     catalog = polib.POFile()
     catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
-    catalog.append(polib.POEntry(msgid='Editing', msgstr='Modifica'))
-    catalog.append(polib.POEntry(
-        msgid='Editing', msgctxt='credit', msgstr='Redazione'))
-    catalog.append(polib.POEntry(msgid='(sourced)', msgstr='(con fonte)'))
+    for english, credit in CREDITS_IN_ITALIAN.items():
+        catalog.append(polib.POEntry(msgid=english, msgstr='Modifica'))
+        catalog.append(polib.POEntry(
+            msgid=english, msgctxt='credit', msgstr=credit))
+    for english, text in (('(sourced)', '(con fonte)'), ('ISSUE', 'ALBO'),
+                          ('preview', 'anteprima'), ('STORY', 'STORIA')):
+        catalog.append(polib.POEntry(msgid=english, msgstr=text))
     folder = tmp_path / 'it' / 'LC_MESSAGES'
     folder.mkdir(parents=True)
     catalog.save_as_mofile(str(folder / 'django.mo'))
@@ -385,9 +397,64 @@ def test_preview_of_a_new_issue_in_italian(client, italian, new_issue):
         'model_name': 'issue', 'id': new_issue.id}) + '?lang=it')
 
     assert 'Redazione:' in html
+    assert 'Sceneggiatura:' in html
+    assert 'Script:' not in html
     assert 'Modifica:' not in html
     assert 'Test Person</a> (con fonte)' in html
     assert '(sourced)' not in html
+
+
+@pytest.mark.parametrize('address, before', [
+    ('/issue/{issue}/', ['Redazione']), ('/story/{story}/modal/', [])])
+def test_credits_of_a_sequence_in_italian(
+        client, italian, story, creator, address, before):
+    """
+    Each label opens the history of its own credit and is in Italian, with
+    the word of the credit. The issue page has the one of the issue first.
+    """
+    for name in CREDITS_IN_ITALIAN:
+        StoryCredit.objects.create(
+            story=story, **sourced(creator, name.lower()))
+
+    html = page(client, address.format(
+        issue=story.issue_id, story=story.id) + '?lang=it')
+
+    assert re.findall(r'"beforeend">([^<]*):</button>', html) == (
+        before + list(CREDITS_IN_ITALIAN.values()))
+    assert re.findall(r'/story/%d/(.*)/history/' % story.id, html) == [
+        name.lower() for name in CREDITS_IN_ITALIAN]
+
+
+def check_previews_in_italian(html, icons):
+    """The page has the icons, with their title and text in Italian."""
+    assert html.count('/preview-search.svg') == icons
+    assert html.count('alt="anteprima"') == icons
+    assert html.count('title="anteprima"') >= icons
+    assert '"preview"' not in html
+
+
+@pytest.mark.parametrize('address, icons', [
+    ('/series/{series}/overview/', 2), ('/creator/{creator}/issues/', 1),
+    ('/creator/{creator}/sequences/', 2)])
+def test_previews_of_a_list_in_italian(
+        client, italian, story_credit, address, icons):
+    """The icons of an issue and of a sequence, one of each at most."""
+    check_previews_in_italian(page(client, address.format(
+        series=story_credit.story.issue.series_id,
+        creator=story_credit.creator.creator_id) + '?lang=it'), icons)
+
+
+def test_previews_of_a_search_in_italian(italian, story):
+    """The buttons of the results, and the entry of the table."""
+    with translation.override('it'):
+        results, entry = shown_by_a_search(story)
+
+    check_previews_in_italian(results, 2)
+    # The title of each button besides the one of its icon.
+    assert results.count('title="anteprima"') == 4
+    assert '[ALBO]</button>' in results
+    assert '[STORIA]</button>' in results
+    check_previews_in_italian(entry, 1)
 
 
 def test_plain_credit_is_english_in_every_language(
