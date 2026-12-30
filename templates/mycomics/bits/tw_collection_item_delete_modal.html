@@ -15,7 +15,8 @@
         {% endblocktrans %}
       {% endwith %}
     </h2>
-    <form method="POST" action="{% url "delete_item" item.id collection.id %}">
+    {% url "delete_item" item.id collection.id as delete %}
+    <form method="POST" action="{{ delete }}{% querystring %}">
       {% csrf_token %}
       <input class="btn-blue-editing inline w-24" type="submit"
              value="{% trans "Delete" %}">

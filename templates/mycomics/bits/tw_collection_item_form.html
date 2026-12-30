@@ -1,5 +1,6 @@
 {% load i18n %}
-<form action="{% url 'edit_item' item.id collection.id %}" method="POST">
+{% url 'edit_item' item.id collection.id as edit %}
+<form action="{{ edit }}{% querystring %}" method="POST">
   {% csrf_token %}
   <table class="editing">
     {{ item_form.as_table }}

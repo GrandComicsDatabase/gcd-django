@@ -7,7 +7,8 @@
 <h1>{{ item.issue.full_name }}</h1>
 <p>
   {% trans "Editing item in collection" %}
-  <a href="{% url 'view_item' item_id=item.id collection_id=collection.id %}">
+  {% url 'view_item' item_id=item.id collection_id=collection.id as view %}
+  <a href="{{ view }}{% querystring %}">
     {{ collection.name }}</a>
 </p>
 {% if messages %}

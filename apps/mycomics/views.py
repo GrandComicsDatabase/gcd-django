@@ -210,6 +210,9 @@ def view_collection(request, collection_id):
         extra_query_string = ''
     vars['extra_query_string'] = extra_query_string
     vars['query_string'] = get_copy.urlencode()
+    # a sorted or filtered page is kept in the links to its items, for the
+    # way back; without them the item page finds the page of the item
+    vars['item_query'] = '?' + request.GET.urlencode() if get_copy else ''
     vars['search_inside_url'] = urlresolvers.reverse(
         "advanced_search") + \
         "?target=issue&in_collection=%s" \
@@ -217,7 +220,8 @@ def view_collection(request, collection_id):
     table = CollectionItemCoverTable(f.qs,
                                      template_name=COLLECTION_GRID_TEMPLATE,
                                      collection=collection,
-                                     csrf_token=csrf_token)
+                                     csrf_token=csrf_token,
+                                     item_query=vars['item_query'])
     configure_table(request, table, page)
     vars['table'] = table
 
@@ -436,15 +440,17 @@ def remove_items_from_collection(items, collection):
 
 def shown_collection_url(request, collection):
     """
-    The address, on this site, of the page of the collection that sent the
-    request with htmx, with its sort, filters and page; empty when another
-    page sent it.
+    The address, on this site, of the page of the collection that the reader
+    removes an item from, with its sort, filters and page: the page that
+    sent the request with htmx, or the one that the query from the page of
+    the item names; empty without them.
     """
     shown = urlsplit(request.headers.get('HX-Current-URL', ''))
-    if shown.path != urlresolvers.reverse(
-       'view_collection', kwargs={'collection_id': collection.id}):
-        return ''
-    return shown._replace(scheme='', netloc='', fragment='').geturl()
+    kwargs = {'collection_id': collection.id}
+    if shown.path == urlresolvers.reverse('view_collection', kwargs=kwargs):
+        return shown._replace(scheme='', netloc='', fragment='').geturl()
+    return urlresolvers.reverse('view_collection', kwargs=kwargs,
+                                query=request.GET) if request.GET else ''
 
 
 @login_required
@@ -576,7 +582,8 @@ def move_item(request, item_id, collection_id):
 
     return HttpResponseRedirect(urlresolvers.reverse('view_item',
                                 kwargs={'item_id': item_id,
-                                        'collection_id': collection_id}))
+                                        'collection_id': collection_id},
+                                query=request.GET))
 
 
 @login_required
@@ -695,11 +702,13 @@ def view_item(request, item_id, collection_id):
     if item_after:
         item_after = item_after[0]
 
+    # the page that the reader left, else the one where the item is
+    page_query = '?' + (request.GET.urlencode() or 'page=%d' % page)
     return render(request, COLLECTION_ITEM_TEMPLATE,
                   {'item': item,
                    'item_before': item_before,
                    'item_after': item_after,
-                   'page': page,
+                   'page_query': page_query,
                    'collection': collection,
                    'other_collections': other_collections,
                    'collection_form': collection_form})
@@ -741,7 +750,8 @@ def edit_item(request, item_id, collection_id):
     check_item_is_in_collection(request, item, collection)
     item_url = urlresolvers.reverse('view_item',
                                     kwargs={'item_id': item_id,
-                                            'collection_id': collection_id})
+                                            'collection_id': collection_id},
+                                    query=request.GET)
     if 'cancel' in request.POST:
         return HttpResponseRedirect(item_url)
 

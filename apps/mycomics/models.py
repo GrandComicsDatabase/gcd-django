@@ -591,9 +591,11 @@ class CollectionItemCoverTable(IssueCoverTable):
 
     def __init__(self, *args, **kwargs):
         """
-        Takes the collection and the CSRF token of its owner; without the
-        token the column of the boxes and remove buttons is hidden.
+        Takes the collection, the CSRF token of its owner and the query of
+        the links to the items; without the token the column of the boxes
+        and remove buttons is hidden.
         """
+        self.item_query = kwargs.pop('item_query')
         self.csrf_token = kwargs.pop('csrf_token')
         self.collection = kwargs.pop('collection')
         super().__init__(*args, **kwargs)
@@ -666,10 +668,14 @@ class CollectionItemCoverTable(IssueCoverTable):
                                    else link_id.asc()), True)
 
     def item_url(self, record):
-        """Returns the address of the page of the item in the collection."""
+        """
+        Returns the address of the page of the item in the collection, with
+        the query that leads from there back to the shown page.
+        """
         return urlresolvers.reverse(
           'view_item', kwargs={'item_id': record.id,
-                               'collection_id': self.collection.id})
+                               'collection_id': self.collection.id}) + \
+            self.item_query
 
     def render_cover(self, record):
         """
