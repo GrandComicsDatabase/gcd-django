@@ -729,7 +729,7 @@ def test_the_types_that_the_indexer_hides_are_read_once(
     """
     The body and the table of contents use one read of the hidden types,
     for any number of sequences and hidden ones; an issue without
-    sequences needs none.
+    sequences, or a reader who is not signed in, needs none.
     """
     def reads():
         """Return how often the page reads the types the indexer hides."""
@@ -740,3 +740,5 @@ def test_the_types_that_the_indexer_hides_are_read_once(
     assert reads() == 0
     _issue_with_hidden_sequences(catalog, indexer_hiding, 3)
     assert reads() == 1
+    client.logout()
+    assert reads() == 0
