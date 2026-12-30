@@ -603,6 +603,49 @@ def test_disambiguation_of_two_creators_before_as_stays_as_text(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('field', ['editing', 'script'])
+def test_as_name_of_another_creator_with_the_disambiguation_stays_as_text(
+  any_edit_story_rev, issue_revision, any_indexer, same_name_creators,
+  credit_types, field):
+    """The creator in the bracket and the one in [as ...] must be the same."""
+    _creator('S. Colorist', any_indexer, 'colorist')
+    text = 'Some Editor [colorist] [as S. Colorist]'
+    if field == 'editing':
+        revision, credits = issue_revision, 'issue_credit_revisions'
+    else:
+        revision, credits = any_edit_story_rev, 'story_credit_revisions'
+    setattr(revision, field, text)
+
+    revision.migrate_credits()
+
+    assert getattr(revision, field) == text
+    assert not getattr(revision, credits).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', ['editing', 'script'])
+def test_as_name_of_the_creator_with_the_disambiguation_is_migrated(
+  any_edit_story_rev, issue_revision, any_indexer, same_name_creators,
+  credit_types, field):
+    """A disambiguation leaves [as ...] to be read as without it."""
+    inker = _creator('Some Editor', any_indexer, 'inker')
+    CreatorNameDetail.objects.create(creator=inker, name='S. Inker',
+                                     sort_name='Inker, S.')
+    if field == 'editing':
+        revision, credits = issue_revision, 'issue_credit_revisions'
+    else:
+        revision, credits = any_edit_story_rev, 'story_credit_revisions'
+    setattr(revision, field, 'Some Editor [inker] [as S. Inker]')
+
+    revision.migrate_credits()
+
+    assert getattr(revision, field) == ''
+    credit = getattr(revision, credits).get()
+    assert credit.creator.name == 'S. Inker'
+    assert credit.creator.creator == inker
+
+
+@pytest.mark.django_db
 def test_credit_with_as_in_brackets_is_migrated_as_before(
   any_edit_story_rev, issue_revision, same_name_creators, credit_types):
     """A name in [as ...] is still the one credited."""
