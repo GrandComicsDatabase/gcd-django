@@ -17,7 +17,8 @@ The rule (S1039 design, first and second architects):
   Script", without a mark one of the type of the official name, else a
   Common Alternative Name (wiki page Creator_Names), and of several such
   names the one entered first (issue #1240, "I'd recommend the 'earliest'
-  one"); else none;
+  one"), but no unmarked pen name beside an official name that is none
+  (wiki page Name_Type); else none;
 - the visitor's scripts come from the Accept-Language header of the
   browser (ISO 15924 codes, the codes of the catalog's scripts);
 - a credit set to the official name, or to the official name of its own

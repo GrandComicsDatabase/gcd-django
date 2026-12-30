@@ -231,6 +231,14 @@ CREATORS = {
     'pen name first': (JAPANESE, 'Jpan', [
         (OTHER_LATIN, 'Latn', PEN_NAME),
         (OFFICIAL, 'Latn', COMMON_ALTERNATIVE)]),
+    # a pen name as the only Latin name: unmarked, marked, and beside an
+    # official name that is a pen name too
+    'only a pen name': (JAPANESE, 'Jpan', [
+        (OTHER_LATIN, 'Latn', PEN_NAME)]),
+    'only a marked pen name': (JAPANESE, 'Jpan', [
+        (OTHER_LATIN, 'Latn', PEN_NAME)], None, (OTHER_LATIN,)),
+    'two pen names': (JAPANESE, 'Jpan', [
+        (OTHER_LATIN, 'Latn', PEN_NAME)], PEN_NAME),
     # a ghost, house and joint name beside the only own Latin name
     'person of a ghost': (JAPANESE, 'Jpan', [
         (OFFICIAL, 'Latn', None), (STUDIO, 'Latn', NAME_TYPES['ghost'])]),
@@ -301,6 +309,15 @@ CREATORS = {
     ('pen name first', OFFICIAL, 'en', True, f'{OFFICIAL} (credited)'),
     ('pen name first', OTHER_LATIN, 'en', True,
      f'{JAPANESE} (credited as {OTHER_LATIN})'),
+    ('only a pen name', OTHER_LATIN, 'en', True,
+     f'{JAPANESE} (credited as {OTHER_LATIN})'),
+    ('only a pen name', JAPANESE, 'en', False, JAPANESE),
+    ('only a marked pen name', OTHER_LATIN, 'en', True,
+     f'{OTHER_LATIN} (credited)'),
+    ('only a marked pen name', JAPANESE, 'en', False,
+     f'{JAPANESE} [{OTHER_LATIN}]'),
+    ('two pen names', OTHER_LATIN, 'en', True, f'{OTHER_LATIN} (credited)'),
+    ('two pen names', JAPANESE, 'en', False, f'{JAPANESE} [{OTHER_LATIN}]'),
     ('person of a ghost', STUDIO, 'en', False,
      f'{JAPANESE} [{OFFICIAL}] (ghosted for {STUDIO})'),
     ('person of a house', STUDIO, 'en', False, f'{STUDIO} (house name)'),
@@ -356,9 +373,13 @@ def test_a_credit_reads_as_the_rule_says(scripts, client, creator, name,
     (PEN_NAME, (None, PEN_NAME), None, 1),
     # a Common Alternative Name wins over a pen name entered before
     (None, (PEN_NAME, COMMON_ALTERNATIVE), None, 1),
+    # a name at birth counts, a pen name entered before does not
+    (None, (PEN_NAME, 10), None, 1),
+    # beside an official name of another type no pen name counts
+    (None, (PEN_NAME, PEN_NAME), None, None),
     # of two of the same type the first entered
-    (None, (PEN_NAME, PEN_NAME), None, 0),
     (None, (COMMON_ALTERNATIVE, COMMON_ALTERNATIVE), None, 0),
+    (PEN_NAME, (PEN_NAME, PEN_NAME), None, 0),
     # the mark wins over both
     (None, (None, PEN_NAME), 1, 1),
     (None, (COMMON_ALTERNATIVE, PEN_NAME), 1, 1),
@@ -368,10 +389,13 @@ def test_the_official_name_of_a_script_by_the_name_types(
     """
     Of two names of one script the one marked is its official name; else
     one of the type of the official name, else a Common Alternative Name,
-    else the one entered first, in whatever order the names are loaded.
-    Sources: the wiki page Creator_Names, "we shall require a Romanized
-    transcription of the name as a Common Alternative Name for all
-    non-Latin names"; issue #1240, "I'd recommend the 'earliest' one".
+    else the one of the lowest id, in whatever order the names are loaded.
+    An unmarked pen name counts only beside an official name that is a pen
+    name. Sources: the wiki page Name_Type, "Pen Name - any known
+    signature, alias, abbreviation, or collaboration"; the wiki page
+    Creator_Names, "we shall require a Romanized transcription of the name
+    as a Common Alternative Name for all non-Latin names"; issue #1240,
+    "I'd recommend the 'earliest' one".
     """
     names = (OFFICIAL, OTHER_LATIN)
     creator = _creator(
@@ -384,7 +408,8 @@ def test_the_official_name_of_a_script_by_the_name_types(
 
     found = creator.script_official_name(Script.LATIN_PK)
 
-    assert found.name == names[expected]
+    assert (found and found.name) == (
+        None if expected is None else names[expected])
 
 
 @pytest.mark.parametrize('name_type', ['ghost', 'house', 'joint', 'studio',

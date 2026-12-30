@@ -15,7 +15,10 @@ Latin"), else one of the type of the official name, else a Common
 Alternative Name (wiki page Creator_Names: "we shall require a Romanized
 transcription of the name as a Common Alternative Name for all non-Latin
 names"), and of several such names the one entered first (issue #1240:
-"I'd recommend the 'earliest' one"). The column Matched Search of the
+"I'd recommend the 'earliest' one"). An unmarked pen name counts only
+beside an official name that is a pen name (wiki page Name_Type: "any known
+signature, alias, abbreviation, or collaboration").
+The column Matched Search of the
 search results shows the credits with links, so with the bracket too. The
 search index, API v1, the issue export and the compare stay as stored, with
 no bracket (S1039 design, first architect). The visitor's scripts and
@@ -168,11 +171,11 @@ def test_one_latin_name_follows_the_native_official_name():
     assert _shown(official).startswith('%s [%s]' % (NATIVE, LATIN))
 
 
-@pytest.mark.parametrize('type_id', [PEN_NAME, COMMON_ALTERNATIVE, 10])
-def test_a_single_latin_pen_alternative_or_birth_name_counts(type_id):
-    """A single name in Latin script is the Latin name, as a pen name, a
-    common alternative name or a name at birth. Source: the maintainer
-    on PR #1293, the bracket shows on the pages by the visitor's browser
+@pytest.mark.parametrize('type_id', [COMMON_ALTERNATIVE, 10])
+def test_a_single_latin_alternative_or_birth_name_counts(type_id):
+    """A single name in Latin script is the Latin name, as a common
+    alternative name or a name at birth. Source: the maintainer on PR
+    #1293, the bracket shows on the pages by the visitor's browser
     languages (S1039 design)."""
     official = _creator(names=[(LATIN, _latin(), type_id, False)])
 
@@ -238,8 +241,8 @@ def test_a_deleted_latin_name_is_not_counted():
     Source: the maintainer on PR #1293, the bracket shows on the pages
     by the visitor's browser languages (S1039 design)."""
     official = _creator(names=[
-        ('Deleted Example', _latin(), PEN_NAME, True),
-        (LATIN, _latin(), PEN_NAME, False)])
+        ('Deleted Example', _latin(), COMMON_ALTERNATIVE, True),
+        (LATIN, _latin(), COMMON_ALTERNATIVE, False)])
 
     text = _shown(official)
 
@@ -329,7 +332,8 @@ def test_a_credit_under_the_latin_name_shows_it_first():
     credit set to the official name of its script like one set to the
     official name.
     """
-    official = _creator(names=[(LATIN, _latin(), PEN_NAME, False)])
+    official = _creator(names=[
+        (LATIN, _latin(), COMMON_ALTERNATIVE, False)])
 
     text = _shown(_name(official, LATIN))
 
@@ -378,14 +382,15 @@ def test_a_native_name_of_a_latin_official_creator_on_a_page_and_as_text():
     <Cyrillic name> [Stan Lee]"); without links, as in the search index,
     it reads as stored."""
     official = _creator(official='Some Writer', official_script=_latin(),
-                        names=[('別名', _japanese(), PEN_NAME, False)])
-    pen_name = _name(official, '別名')
-    credit = _credit(pen_name, is_credited=True)
+                        names=[('別名', _japanese(), COMMON_ALTERNATIVE,
+                                False)])
+    japanese = _name(official, '別名')
+    credit = _credit(japanese, is_credited=True)
 
-    text = str(pen_name.display_credit(credit, url=False))
+    text = str(japanese.display_credit(credit, url=False))
 
     assert text == 'Some Writer (credited as 別名)'
-    assert _shown(pen_name, is_credited=True) == \
+    assert _shown(japanese, is_credited=True) == \
         '別名 [Some Writer] (credited)'
 
 
