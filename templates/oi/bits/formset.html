@@ -1,5 +1,6 @@
 {% load crispy_forms_tags %}
 {% load static %}
+{% load i18n %}
 {{ formset.management_form|crispy }}
 {% comment %} // is we use crispy for the individual forms as well use:
 {% crispy formset.management_form formset.form.formset_helper  %}
@@ -32,10 +33,12 @@
 
 <script src="{% static 'js/jquery.formset.js' %}"></script>
 
+{% trans "Add Another" as add_text %}
+{% trans "Remove Above" as delete_text %}
 <script type="text/javascript">
     $('.formset_row-{{ formset.prefix }}').formset({
-        addText: 'Add Another',
-        deleteText: 'Remove Above',
+        addText: '{{ add_text|escapejs }}',
+        deleteText: '{{ delete_text|escapejs }}',
         prefix: '{{ formset.prefix }}',
         addCssClass: 'btn-blue-editing inline-block',
         deleteCssClass: 'btn-blue-editing inline',

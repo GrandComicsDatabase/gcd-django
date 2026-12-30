@@ -1,19 +1,20 @@
 {% extends "oi/queues/paginated_queue.html" %}
 
+{% load i18n %}
 {% load static %}
 {% load display %}
 {% load humanize %}
 
 {% block title %}
-GCD :: {{ user.indexer }} :: Editor Log
+GCD :: {{ user.indexer }} :: {% trans "Editor Log" %}
 {% endblock %}
 
 {% block queue_description %}
-Reviewed Changes
+{% trans "Reviewed Changes" %}
 {% endblock %}
 
 {% block queue_title %}
-Editor Log
+{% trans "Editor Log" %}
 {% endblock %}
 
 {% block queue_content %}

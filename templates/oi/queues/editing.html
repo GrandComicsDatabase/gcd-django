@@ -1,14 +1,15 @@
 {% extends "oi/base_view.html" %}
+{% load i18n %}
 {% load static %}
 
 {% block title %}
-GCD :: {{ user.indexer }} :: Editing Queue
+GCD :: {{ user.indexer }} :: {% trans "Editing Queue" %}
 {% endblock %}
 
 {% block view_body %}
 <div class="flex gap-1 flex-col sm:flex-row">
   <div>
-    <h1> Records You Are Editing </h1>
+    <h1> {% trans "Records You Are Editing" %} </h1>
   {% with 'oi/bits/editing_actions.html' as actions %}
     {% with 'edit' as link_target %}
       {% include 'oi/bits/standard_queues.html' %}

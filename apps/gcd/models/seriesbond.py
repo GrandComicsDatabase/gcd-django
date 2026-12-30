@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from django.db import models
+from django.utils.translation import gettext as _
 from functools import total_ordering
 
 from .gcddata import GcdLink
@@ -60,15 +61,9 @@ class SeriesBond(GcdLink):
                                 .order_by('-modified')
 
     def __str__(self):
-        if self.origin_issue:
-            object_string = '%s' % self.origin_issue
-        else:
-            object_string = '%s' % self.origin
-        if self.target_issue:
-            object_string += ' continues at %s' % self.target_issue
-        else:
-            object_string += ' continues at %s' % self.target
-        return object_string
+        return _('%(origin)s continues at %(target)s') % {
+          'origin': self.origin_issue or self.origin,
+          'target': self.target_issue or self.target}
 
 
 @total_ordering

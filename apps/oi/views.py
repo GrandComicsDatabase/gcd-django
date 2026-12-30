@@ -24,7 +24,8 @@ from django.db.models import Min, Max, Count, F, Prefetch, Q
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
-from django.utils.translation import gettext as _, gettext_lazy
+from django.utils.translation import (gettext as _, gettext_lazy,
+                                      gettext_noop)
 
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required, permission_required
@@ -75,7 +76,7 @@ from apps.oi.models import (
     PublisherRevision, ReprintRevision, SeriesBondRevision, SeriesRevision,
     StoryRevision, BiblioEntryRevision, CharacterOrderRevision,
     OngoingReservation, RevisionLock,
-    _get_revision_lock, _free_revision_lock, CTYPES,
+    _get_revision_lock, _free_revision_lock, CTYPES, in_english,
     get_issue_field_list, set_series_first_last,
     AwardRevision, ReceivedAwardRevision, IssueCreditRevision,
     StoryCreditRevision, StoryCharacterRevision, StoryGroupRevision,
@@ -139,7 +140,7 @@ from apps.oi.covers import get_preview_image_tag, \
                            get_preview_generic_image_tag, \
                            get_preview_image_tags_per_page, UPLOAD_WIDTH
 from apps.oi import states
-from apps.oi.templatetags.editing import is_locked
+from apps.oi.templatetags.editing import is_locked, CHANGE_TYPE_NAMES
 
 REVISION_CLASSES = {
     'publisher': PublisherRevision,
@@ -894,7 +895,7 @@ thanks,
 -the %s team
 %s
 """ % (settings.SITE_NAME,
-                     str(changeset),
+                     in_english(str, changeset),
                      str(changeset.indexer.indexer),
                      comment,
                      compare_url,
@@ -1190,7 +1191,7 @@ thanks,
 -the %s team
 %s
 """ % (settings.SITE_NAME,
-                         str(changeset),
+                         in_english(str, changeset),
                          str(changeset.indexer.indexer),
                          comment,
                          settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1267,7 +1268,7 @@ thanks,
 -the %s team
 %s
 """ % (settings.SITE_NAME,
-                     str(changeset),
+                     in_english(str, changeset),
                      str(changeset.approver.indexer),
                      comment_text,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1353,7 +1354,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
                      str(request.user.indexer),
-                     str(changeset),
+                     in_english(str, changeset),
                      comment_text,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
                        'compare', kwargs={'id': changeset.id}),
@@ -1404,7 +1405,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
                      str(request.user.indexer),
-                     str(changeset),
+                     in_english(str, changeset),
                      comment_text,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
                        'compare', kwargs={'id': changeset.id}),
@@ -1478,7 +1479,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
        start_comment,
-       str(changeset),
+       in_english(str, changeset),
        action_by,
        email_comments,
        settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1567,7 +1568,7 @@ thanks,
 %s
 %s
 """ % (settings.SITE_NAME,
-                     str(changeset),
+                     in_english(str, changeset),
                      str(changeset.approver.indexer),
                      email_comments,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1748,7 +1749,7 @@ thanks,
 -the %s team
 %s
 """ % (settings.SITE_NAME,
-       str(changeset),
+       in_english(str, changeset),
        str(changeset.approver.indexer),
        comment_text,
        settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1786,7 +1787,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
        str(request.user.indexer),
-       str(changeset),
+       in_english(str, changeset),
        comments,
        settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
          'compare', kwargs={'id': changeset.id}),
@@ -1835,7 +1836,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
                      str(request.user.indexer),
-                     str(changeset),
+                     in_english(str, changeset),
                      comment_text,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
                        'compare', kwargs={'id': changeset.id}),
@@ -5875,7 +5876,8 @@ def remove_reprint_revision(request, id):
     if reprint.comments.count():
         comment = reprint.comments.latest('created')
         comment.text += '\nThe ReprintRevision "%s" for which this comment '\
-                        'was entered was removed.' % reprint
+                        'was entered was removed.' % in_english(
+                          str, reprint)
         comment.revision_id = None
         comment.save()
     elif reprint.changeset.approver:
@@ -5884,7 +5886,7 @@ def remove_reprint_revision(request, id):
         reprint.changeset.comments.create(
           commenter=reprint.changeset.indexer,
           text='The ReprintRevision "%s" was removed.'
-               % reprint,
+               % in_english(str, reprint),
           old_state=reprint.changeset.state,
           new_state=reprint.changeset.state)
     reprint.delete()
@@ -6334,8 +6336,8 @@ def remove_story_revision(request, id):
         if not story.page_count:
             story.page_count_uncertain = True
         comment.text += '\nThe StoryRevision "%s" for which this comment was'\
-                        ' entered was removed.' % show_revision_short(
-                          story, markup=False)
+                        ' entered was removed.' % in_english(
+                          show_revision_short, story, markup=False)
         comment.revision_id = None
         comment.save()
     elif story.changeset.approver:
@@ -6344,7 +6346,7 @@ def remove_story_revision(request, id):
         story.changeset.comments.create(
           commenter=story.changeset.indexer,
           text='The StoryRevision "%s" was removed.'
-               % show_revision_short(story, markup=False),
+               % in_english(show_revision_short, story, markup=False),
           old_state=story.changeset.state,
           new_state=story.changeset.state)
     story.delete()
@@ -6364,7 +6366,8 @@ def _detach_comments(revision):
         comment.text += '\nThe %s "%s" for which this comment was entered ' \
                         'was removed.' % (
                           type(revision).__name__,
-                          show_revision_short(revision, markup=False))
+                          in_english(show_revision_short, revision,
+                                     markup=False))
         comment.revision_id = None
         comment.save()
     return len(comments)
@@ -6934,6 +6937,7 @@ def show_queue(request, queue_name):
             rows = rows.annotate(country=Max(country_path))
         result = {
             'object_name': name,
+            'title': _(name),
             'object_type': object_type or change_type,
             'changesets': rows,
         }
@@ -6958,85 +6962,94 @@ def show_queue(request, queue_name):
         'queue_empty': (not pending_counts if pending_counts is not None
                         else not changes.exists()),
         'data': [
-          section('Awards', 'award'),
-          section('Creators', 'creator',
+          section(gettext_noop('Awards'), 'award'),
+          section(gettext_noop('Creators'), 'creator',
                   country_path='creatorrevisions__birth_country__id'),
-          section('Creator Signatures', 'creator_signature',
+          section(gettext_noop('Creator Signatures'), 'creator_signature',
                   country_path=(
                       'creatorsignaturerevisions__creator__birth_country__id'
                   )),
-          section('Publishers', 'publisher',
+          section(gettext_noop('Publishers'), 'publisher',
                   country_path='publisherrevisions__country__id',
                   prefetch=('publisherrevisions__previous_revision',
                             'publisherrevisions__country')),
-          section('Indicia / Colophon Publishers', 'indicia_publisher',
+          section(gettext_noop('Indicia / Colophon Publishers'),
+                  'indicia_publisher',
                   country_path='indiciapublisherrevisions__country__id'),
-          section('Brand Groups', 'brand_group', object_type='brand_groups',
+          section(gettext_noop('Brand Groups'),
+                  'brand_group', object_type='brand_groups',
                   country_path='brandgrouprevisions__parent__country__id'),
-          section('Brand Emblems', 'brand', object_type='brands',
+          section(gettext_noop('Brand Emblems'), 'brand', object_type='brands',
                   country_path='brandrevisions__group__parent__country__id'),
-          section('Brand Uses', 'brand_use', object_type='brand_uses',
+          section(gettext_noop('Brand Uses'),
+                  'brand_use', object_type='brand_uses',
                   country_path='branduserevisions__publisher__country__id'),
-          section('Printers', 'printer',
+          section(gettext_noop('Printers'), 'printer',
                   country_path='printerrevisions__country__id',
                   prefetch=('printerrevisions__previous_revision',
                             'printerrevisions__country')),
-          section('Indicia Printers', 'indicia_printer',
+          section(gettext_noop('Indicia Printers'), 'indicia_printer',
                   country_path='indiciaprinterrevisions__country__id'),
-          section('Series', 'series', country_path='seriesrevisions__country__id',
+          section(gettext_noop('Series'),
+                  'series', country_path='seriesrevisions__country__id',
                   prefetch=('seriesrevisions__series',
                             'seriesrevisions__previous_revision',
                             'seriesrevisions__publication_type')),
-          section('Features', 'feature'),
-          section('Feature Logos', 'feature_logo'),
-          section('Story Arcs', 'story_arc'),
-          section('Universes', 'universe'),
-          section('Characters', 'character'),
-          section('Groups', 'group'),
-          section('Issue Skeletons', 'issue_add', object_type='issue',
+          section(gettext_noop('Features'), 'feature'),
+          section(gettext_noop('Feature Logos'), 'feature_logo'),
+          section(gettext_noop('Story Arcs'), 'story_arc'),
+          section(gettext_noop('Universes'), 'universe'),
+          section(gettext_noop('Characters'), 'character'),
+          section(gettext_noop('Groups'), 'group'),
+          section(gettext_noop('Issue Skeletons'),
+                  'issue_add', object_type='issue',
                   country_path=issue_country,
                   prefetch=('issuerevisions__issue', 'issuerevisions__series')),
-          section('Issue Bulk Changes', 'issue_bulk', object_type='issue',
+          section(gettext_noop('Issue Bulk Changes'),
+                  'issue_bulk', object_type='issue',
                   country_path=issue_country, state_first=True),
-          section('Issues', 'issue', extra_types=('variant_add', 'two_issues'),
+          section(gettext_noop('Issues'),
+                  'issue', extra_types=('variant_add', 'two_issues'),
                   country_path=issue_country, state_first=True,
                   prefetch=('issuerevisions__issue',
                             'issuerevisions__variant_of',
                             'issuerevisions__series',
                             'issuerevisions__previous_revision')),
-          section('Received Awards', 'received_award'),
-          section('Creator Art Influences', 'creator_art_influence',
+          section(gettext_noop('Received Awards'), 'received_award'),
+          section(gettext_noop('Creator Art Influences'),
+                  'creator_art_influence',
                   country_path=(
                       'creatorartinfluencerevisions__creator__birth_country__id'
                   )),
-          section('Creator Degrees', 'creator_degree',
+          section(gettext_noop('Creator Degrees'), 'creator_degree',
                   country_path='creatordegreerevisions__creator__birth_country__id'),
-          section('Creator Memberships', 'creator_membership',
+          section(gettext_noop('Creator Memberships'), 'creator_membership',
                   country_path=(
                       'creatormembershiprevisions__creator__birth_country__id'
                   )),
-          section('Creator Non Comic Works', 'creator_non_comic_work',
+          section(gettext_noop('Creator Non Comic Works'),
+                  'creator_non_comic_work',
                   country_path=(
                       'creatornoncomicworkrevisions__creator__birth_country__id'
                   )),
-          section('Creator Relations', 'creator_relation',
+          section(gettext_noop('Creator Relations'), 'creator_relation',
                   country_path=(
                       'creatorrelationrevisions__from_creator__birth_country__id'
                   )),
-          section('Creator Schools', 'creator_school',
+          section(gettext_noop('Creator Schools'), 'creator_school',
                   country_path='creatorschoolrevisions__creator__birth_country__id'),
-          section('Series Bonds', 'series_bond',
+          section(gettext_noop('Series Bonds'), 'series_bond',
                   country_path='seriesbondrevisions__origin__country__id'),
-          section('Feature Relations', 'feature_relation'),
-          section('Story Arc Relations', 'story_arc_relation'),
-          section('Character Relations', 'character_relation'),
-          section('Group Relations', 'group_relation'),
-          section('Group Memberships', 'group_membership'),
-          section('Covers', 'cover', state_first=True,
+          section(gettext_noop('Feature Relations'), 'feature_relation'),
+          section(gettext_noop('Story Arc Relations'), 'story_arc_relation'),
+          section(gettext_noop('Character Relations'), 'character_relation'),
+          section(gettext_noop('Group Relations'), 'group_relation'),
+          section(gettext_noop('Group Memberships'), 'group_membership'),
+          section(gettext_noop('Covers'), 'cover', state_first=True,
                   country_path='coverrevisions__issue__series__country__id',
                   prefetch=('coverrevisions__previous_revision',
                             'coverrevisions__cover')),
-          section('Images', 'image', state_first=True),
+          section(gettext_noop('Images'), 'image', state_first=True),
         ],
       }
     )
@@ -7046,9 +7059,10 @@ def show_queue(request, queue_name):
 
 
 class ChangesetTypeFilter(FilterSet):
-    choices = [[v, k] for k, v in CTYPES.items() if k not in ['unknown',]]
+    choices = [[v, CHANGE_TYPE_NAMES[k]] for k, v in CTYPES.items()
+               if k not in ['unknown',]]
     change_type = MultipleChoiceFilter(choices=choices,
-                                       label='Change Type')
+                                       label=gettext_lazy('Change Type'))
 
     class Meta:
         model = Changeset
@@ -7056,7 +7070,8 @@ class ChangesetTypeFilter(FilterSet):
 
 
 class EditorLogFilter(ChangesetTypeFilter):
-    indexer = ChoiceFilter(label='Indexer', empty_label='All indexers')
+    indexer = ChoiceFilter(label=gettext_lazy('Indexer'),
+                           empty_label=gettext_lazy('All indexers'))
 
     def __init__(self, *args, editor, **kwargs):
         """
@@ -7075,7 +7090,8 @@ class EditorLogFilter(ChangesetTypeFilter):
                                                     str(user.indexer)))
         choices = others
         if mentees:
-            choices = [('Your mentees', mentees), ('Other indexers', others)]
+            choices = [(_('Your mentees'), mentees),
+                       (_('Other indexers'), others)]
         self.filters['indexer'].extra['choices'] = choices
 
 

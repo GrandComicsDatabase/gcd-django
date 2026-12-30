@@ -1,5 +1,6 @@
 {% extends "oi/base_view.html" %}
 
+{% load i18n %}
 {% load static %}
 {% load display %}
 {% load humanize %}
@@ -10,7 +11,13 @@
   <div class="flex-1 font-bold">
   {% block queue_description %}
   {% endblock %}
-  {{ page.start_index }} to {{ page.end_index }} of {{ page.paginator.count }}
+  {% with start=page.start_index end=page.end_index %}
+    {% with total=page.paginator.count %}
+      {% blocktrans trimmed %}
+        {{ start }} to {{ end }} of {{ total }}
+      {% endblocktrans %}
+    {% endwith %}
+  {% endwith %}
   </div>
   {% include "gcd/bits/tw_pagination_bar.html" %}
 </nav>
@@ -40,7 +47,8 @@
       {% endif %}
     {% endfor %}
     <button class="btn btn-blue ml-1 mb-1 h-8">
-      <input type="submit" name="submit" value="Filter Changes">
+      <input type="submit" name="submit"
+             value="{% trans 'Filter Changes' %}">
     </button>
   </form>
   {% block queue_content %}

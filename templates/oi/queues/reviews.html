@@ -1,13 +1,14 @@
 {% extends "oi/base_view.html" %}
+{% load i18n %}
 {% load static %}
 
 {% block title %}
-GCD :: {{ user.indexer }} :: Changes Under Review
+GCD :: {{ user.indexer }} :: {% trans "Changes Under Review" %}
 {% endblock %}
 
 {% block view_body %}
 <div class="queues">
-  <h1> Changes Under Review </h1>
+  <h1> {% trans "Changes Under Review" %} </h1>
 
   {% with 'oi/bits/approval_actions.html' as actions %}
     {% with 'preview' as link_target %}

@@ -4,10 +4,10 @@
 {% load display %}
 {% load l10n %}
 
-{% block title %} GCD :: Covers Pending Review {% endblock %}
+{% block title %} GCD :: {% trans "Covers Pending Review" %} {% endblock %}
 
 {% block queue_description %}
-Covers Pending for Approval
+{% trans "Covers Pending for Approval" %}
 {% endblock %}
 
 {% block view_body %}
@@ -29,21 +29,27 @@ Covers Pending for Approval
     <div>{{ cover.changeset.indexer.indexer|absolute_url }}</div>
     <div class="mt-auto">
     {% if cover.changeset.state == states.REVIEWING or cover.changeset.state == states.DISCUSSED %}
-      reviewed by {{ cover.changeset.approver.indexer|absolute_url }}
+      {% with approver=cover.changeset.approver.indexer|absolute_url %}
+        {% blocktrans trimmed %}
+          reviewed by {{ approver }}
+        {% endblocktrans %}
+      {% endwith %}
     {% else %}
       {% if perms.indexer.can_approve %}
         {% if cover.changeset.indexer != user %}
       <form action="{% url 'process' id=cover.changeset.id %}" method="POST">
           {% csrf_token %}
-        <button class="w-full btn-blue-editing mx-0" type="submit" id="assign_{{ cover.changeset.id }}" name="assign">Assign
+        <button class="w-full btn-blue-editing mx-0" type="submit"
+                id="assign_{{ cover.changeset.id }}"
+                name="assign">{% trans "Assign" %}
         </button>
         <input type="hidden" name="comments" value=""/>
       </form>
         {% else %}
-          No actions available
+          {% trans "No actions available" %}
         {% endif %}
       {% else %}
-        No actions available
+        {% trans "No actions available" %}
       {% endif %}
     {% endif %}
     </div>
