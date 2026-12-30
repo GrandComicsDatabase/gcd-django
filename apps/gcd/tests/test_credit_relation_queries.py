@@ -20,9 +20,10 @@ from django.db.models import prefetch_related_objects
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Issue, Story, StoryCredit
-from apps.gcd.models.creator import (NAME_TYPES, CreatorRelation,
-                                     RelationType)
+from apps.gcd.models import CreditType, Issue, Story, StoryCredit
+from apps.gcd.models.creator import (NAME_TYPES, CreatorNameDetail,
+                                     CreatorRelation, RelationType)
+from apps.gcd.models.story import CREDIT_TYPES
 from apps.gcd.tests.test_cover_checklist_queries import _group_covers
 from apps.gcd.tests.test_creator_latin_name import (_creator, _credit,
                                                     _editing_credit, _latin,
@@ -145,6 +146,30 @@ def test_the_sequence_modal_reads_the_relations_at_once(client):
                     lambda name: _credit(name, story=story))
 
 
+def test_the_sequence_modal_reads_the_relations_of_all_roles_at_once(client):
+    """The window of a sequence runs as many queries when its credits to
+    names with a relation have four roles as when they have one."""
+    counts = []
+    for roles in (['pencils'], ['script', 'pencils', 'inks', 'colors']):
+        story = _story()
+        texts = []
+        for number, role in enumerate(roles):
+            credit_type, _ = CreditType.objects.get_or_create(
+                id=CREDIT_TYPES[role],
+                defaults={'name': role, 'sort_code': CREDIT_TYPES[role]})
+            for name, text in related_names(number + 10 * len(roles)):
+                StoryCredit.objects.create(creator=name, story=story,
+                                           credit_type=credit_type)
+                texts.append(text)
+        content, count = page_and_count(
+            client, reverse('show_story_modal', args=[story.pk]))
+        counts.append(count)
+        for text in texts:
+            assert text in content
+
+    assert counts[1] == counts[0]
+
+
 def test_a_cover_checklist_reads_the_relations_at_once(
         client, catalog):  # noqa: F811
     """The cover checklist of a group runs as many queries for covers of
@@ -195,6 +220,22 @@ def test_the_matched_search_reads_the_relations_at_once(target):
                 assert text in page_text(cells[pk])
 
     assert counts[1] == counts[0]
+
+
+def test_the_names_of_credits_load_in_three_queries(
+        django_assert_num_queries):
+    """The names of the credits load in three queries: the active names of
+    the creators, the relations with the creators they lead to, and the
+    active names of these creators."""
+    story = _story()
+    for name, _ in related_names(1) + related_names(2):
+        _credit(name, story=story)
+    credits = list(StoryCredit.objects.filter(story=story)
+                   .select_related('creator__creator'))
+
+    with django_assert_num_queries(3):
+        prefetch_related_objects(
+            credits, *CreatorNameDetail.credit_name_prefetches('creator'))
 
 
 def _shown(name, load):
