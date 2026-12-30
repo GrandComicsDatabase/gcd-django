@@ -200,6 +200,7 @@ def test_details_by_issue_sorts_the_record_with_empty_dates(client, dated,
     [row] = [row for row in _details_rows(client, dated.second)
              if row['Issue'].endswith('34')]
     assert 'May 2026' not in row.values()
+    assert '2026-05-15' not in row.values()
     assert _cells(response, dated.thirteen)['publication_date'] == \
         'April 2026'
 
