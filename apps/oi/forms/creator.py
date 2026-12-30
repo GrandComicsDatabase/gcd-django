@@ -87,9 +87,11 @@ def _check_death_not_before_birth(data):
 
 SCRIPT_OFFICIAL_NAME_HELP_TEXT = \
   "The name shown for the creator in this script, when the official name " \
-  "is in another script. At most one name per script. Without a mark, the " \
-  "name entered first counts. Not for ghost, house, joint, studio and " \
-  "misspelled names, unless the official name has the same type."
+  "is in another script. At most one name per script. Without a mark, a " \
+  "name of the type of the official name counts, else a Common " \
+  "Alternative Name, else the name entered first. Not for ghost, house, " \
+  "joint, studio and misspelled names, unless the official name has the " \
+  "same type."
 SAME_SCRIPT_MESSAGE = \
   "'Official Name for Script' cannot be marked on a name in the script " \
   "of the official name."

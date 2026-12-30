@@ -1027,7 +1027,7 @@ class Story(GcdData):
         Return the active credits of the story by creator, for the grid
         view of the issue page and of its preview (tw_single_story.html).
 
-        It reads the credits that shown_stories loaded with the story,
+        It reads the credits that the page loaded with the story,
         with their creators and names, and works on copies of them, since
         it writes credit_name and credit_type_name and the rest of the
         page reads the same credits.

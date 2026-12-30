@@ -28,6 +28,8 @@ NAME_TYPES = {
     'joint': 13,
     'misspelled': 14,
 }
+# the type of the romanized name that the wiki asks for (Creator_Names)
+COMMON_ALTERNATIVE_NAME = 11
 
 
 def names_creator_itself(type_id, official_type_id):
@@ -684,9 +686,11 @@ class Creator(GcdData):
         script_id, or None. It is the official name when that is in the
         script; else, of the active names of the creator itself in the
         script (names_creator_itself), the one marked 'Official Name for
-        Script', or the one entered first when none is marked (the
-        maintainer on PR #1293: "a corresponding official name per
-        script"; issue #1240: the "earliest").
+        Script' (the maintainer on PR #1293: "a corresponding official
+        name per script"). Without a mark it is one of the type of the
+        official name, else a Common Alternative Name (wiki page
+        Creator_Names), and of several the one entered first (issue
+        #1240: the "earliest").
         """
         official = self.official_creator_detail
         if official.in_script_id == script_id:
@@ -695,19 +699,25 @@ class Creator(GcdData):
                if name.in_script_id == script_id and
                names_creator_itself(name.type_id, official.type_id)]
         return min(own, default=None, key=lambda name: (
-          not name.is_script_official_name, name.id))
+          not name.is_script_official_name,
+          name.type_id != official.type_id,
+          name.type_id != COMMON_ALTERNATIVE_NAME, name.id))
 
     def reader_bracket(self, name, shown, reader_script_pks):
         """
         Return the name to show in brackets to a visitor who reads the
         scripts of the ids reader_script_pks, or None, for a credit set to
         name that shows the name shown first. A visitor who reads the
-        script of one of the two needs none. The bracket is the first
-        official name in a script the credit does not show yet, among
-        those of the visitor's scripts, in the order of the browser, of
-        Latin script, and the creator's official name.
+        script of one of the two needs none; a name that names somebody
+        else (names_creator_itself), as a studio, does not count. The
+        bracket is the first official name in a script the credit does
+        not show yet, among those of the visitor's scripts, in the order
+        of the browser, of Latin script, and the creator's official name.
         """
-        present = {name.in_script_id, shown.in_script_id}
+        present = {shown.in_script_id}
+        if names_creator_itself(name.type_id,
+                                self.official_creator_detail.type_id):
+            present.add(name.in_script_id)
         if present.intersection(reader_script_pks):
             return None
         script_pks = reader_script_pks + [

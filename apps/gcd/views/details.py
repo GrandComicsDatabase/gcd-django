@@ -6504,6 +6504,8 @@ def show_issue(request, issue, preview=False):
         if story.type_id not in hidden_types
     ]
     if not preview:
+        prefetch_related_objects(public_stories,
+                                 *Issue.story_credit_prefetches())
         _load_public_story_reprints(public_stories)
         _load_public_story_arcs(public_stories)
         _load_public_story_universes(public_stories)

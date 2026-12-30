@@ -385,11 +385,27 @@ def _has_loaded_names(credit):
         hasattr(credit.creator, 'prefetched_relations')
 
 
+def _load_story_credits(credits):
+    """
+    Load the credits of a sequence or an issue, given as its manager of
+    them, with the names that display_credit reads, once for all roles
+    that a page shows.
+    """
+    name = credits.field.remote_field.get_accessor_name()
+    loaded = getattr(credits.instance, '_prefetched_objects_cache',
+                     {}).get(name)
+    if loaded is None or loaded and not _has_loaded_names(loaded[0]):
+        prefetch_related_objects(
+          [credits.instance], name + '__creator__type',
+          *CreatorNameDetail.credit_name_prefetches(name + '__creator'))
+
+
 def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     # We use .credits.all() to allow prefetching of the credits when the
     # story is fetched from the db, otherwise the filter would invalidated
     # the prefetched data. Prefetching is done by
-    # - issue.shown_stories for show_issue
+    # - show_issue for the issue page
+    # - _load_story_credits for a page that did not prefetch them
     # - the name-value export script
     #
     # For results from elasticsearch we need to go to the object.
@@ -399,7 +415,10 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     elif '_object' in story.__dict__:
         credits = story.objects.credits.all()
     else:
-        credits = story.credits.all()
+        credits = story.credits
+        if url and hasattr(credits, 'instance'):
+            _load_story_credits(credits)
+        credits = credits.all()
     credits = [credit for credit in credits
                if credit.credit_type_id == CREDIT_TYPES[credit_type] and
                not credit.deleted]
