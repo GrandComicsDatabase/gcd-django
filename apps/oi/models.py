@@ -59,6 +59,7 @@ from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
                                   _build_character_identity_cache, \
                                   AD_TYPES, CharacterThroughOrder
+from apps.gcd.models.support_tables import _display_year
 from apps.gcd.models.image import CropToFace
 from apps.indexer.views import ErrorWithMessage
 
@@ -2810,7 +2811,9 @@ class PublisherRevision(PublisherRevisionBase):
     # TODO old methods, t.b.c
 
     def _queue_name(self):
-        return '%s (%s, %s)' % (self.name, self.year_began,
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
+        return '%s (%s, %s)' % (self.name, year,
                                 self.country.code.upper())
 
     def _field_list(self):
@@ -2925,9 +2928,11 @@ class IndiciaPublisherRevision(PublisherRevisionBase):
         return PublisherRevisionBase._imps_for(self, field_name)
 
     def _queue_name(self):
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
         return '%s: %s (%s, %s)' % (self.parent.name,
                                     self.name,
-                                    self.year_began,
+                                    year,
                                     self.country.code.upper())
 
 
@@ -2999,7 +3004,9 @@ class BrandGroupRevision(PublisherRevisionBase):
         return PublisherRevisionBase._imps_for(self, field_name)
 
     def _queue_name(self):
-        return '%s: %s (%s)' % (self.parent.name, self.name, self.year_began)
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
+        return '%s: %s (%s)' % (self.parent.name, self.name, year)
 
 
 class BrandRevision(PublisherRevisionBase):
@@ -3098,8 +3105,10 @@ class BrandRevision(PublisherRevisionBase):
         return PublisherRevisionBase._imps_for(self, field_name)
 
     def _queue_name(self):
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
         return '%s: %s (%s)' % (self.group.all()[0].name, self.name,
-                                self.year_began)
+                                year)
 
     def full_name(self):
         return self.__str__()
@@ -3203,8 +3212,10 @@ class BrandUseRevision(Revision):
         return 0
 
     def _queue_name(self):
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
         return '%s at %s (%s)' % (self.emblem.name, self.publisher.name,
-                                  self.year_began)
+                                  year)
 
 
 class PrinterRevision(PublisherRevisionBase):
@@ -3257,7 +3268,9 @@ class PrinterRevision(PublisherRevisionBase):
     # TODO old methods, t.b.c
 
     def _queue_name(self):
-        return '%s (%s, %s)' % (self.name, self.year_began,
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
+        return '%s (%s, %s)' % (self.name, year,
                                 self.country.code.upper())
 
     def _field_list(self):
@@ -3339,9 +3352,11 @@ class IndiciaPrinterRevision(PublisherRevisionBase):
         return PublisherRevisionBase._imps_for(self, field_name)
 
     def _queue_name(self):
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
         return '%s: %s (%s, %s)' % (self.parent.name,
                                     self.name,
-                                    self.year_began,
+                                    year,
                                     self.country.code.upper())
 
 
@@ -3767,7 +3782,9 @@ class SeriesRevision(Revision):
 
     def __str__(self):
         if self.series is None:
-            return '%s (%s series)' % (self.name, self.year_began)
+            return '%s (%s series)' % (
+              self.name,
+              _display_year(self.year_began, self.year_began_uncertain))
         return str(self.series)
 
     def _queue_name(self):
@@ -8121,7 +8138,9 @@ class FeatureRevision(Revision):
         return 0
 
     def _queue_name(self):
-        return '%s (%s, %s)' % (self.name, self.year_first_published,
+        year = _display_year(self.year_first_published,
+                             self.year_first_published_uncertain)
+        return '%s (%s, %s)' % (self.name, year,
                                 self.language.code.upper())
 
 
@@ -8241,7 +8260,9 @@ class FeatureLogoRevision(Revision):
         return 0
 
     def _queue_name(self):
-        return '%s (%s)' % (self.name, self.year_began)
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
+        return '%s (%s)' % (self.name, year)
 
 
 class FeatureNameDetailRevision(Revision):
@@ -8461,9 +8482,11 @@ class UniverseRevision(Revision):
         return 0
 
     def _queue_name(self):
+        year = _display_year(self.year_first_published,
+                             self.year_first_published_uncertain)
         return '%s: %s - %s (%s)' % (self.multiverse, self.name,
                                      self.designation,
-                                     self.year_first_published)
+                                     year)
 
     def get_absolute_url(self):
         if self.universe is None:
@@ -8541,7 +8564,9 @@ class CharacterGroupRevisionBase(Revision):
         return 0
 
     def _queue_name(self):
-        return '%s (%s, %s)' % (self.name, self.year_first_published,
+        year = _display_year(self.year_first_published,
+                             self.year_first_published_uncertain)
+        return '%s (%s, %s)' % (self.name, year,
                                 self.language.code.upper())
 
 
@@ -9781,7 +9806,9 @@ class ReceivedAwardRevision(Revision):
         else:
             name = '%s' % (self.award_name)
         if self.award_year:
-            return '%s: %s (%d)' % (self.recipient, name, self.award_year)
+            return '%s: %s (%s)' % (
+              self.recipient, name,
+              _display_year(self.award_year, self.award_year_uncertain))
         else:
             return '%s: %s' % (self.recipient, name)
 

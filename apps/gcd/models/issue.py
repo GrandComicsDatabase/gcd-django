@@ -28,7 +28,7 @@ from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
-                            TW_COLUMN_ALIGN_RIGHT
+                            TW_COLUMN_ALIGN_RIGHT, UncertainColumn
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -718,7 +718,7 @@ class Issue(GcdData):
         return mark_safe('<a href="%s">%s</a> (%s series) %s' %
                          (self.series.get_absolute_url(),
                           esc(self.series.name),
-                          esc(self.series.year_began),
+                          esc(self.series.display_year_began()),
                           issue_number))
 
     def short_name(self):
@@ -805,7 +805,7 @@ class IssueTable(tables.Table):
                         template_name='gcd/bits/sortable_issue_entry.html',
                         )
     publication_date = tables.Column(verbose_name='Publication Date')
-    on_sale_date = tables.Column(verbose_name='On-sale')
+    on_sale_date = UncertainColumn(verbose_name='On-sale')
 
     class Meta:
         model = Issue
@@ -876,11 +876,11 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
     issue = tables.Column(orderable=False)
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
     story = tables.Column(orderable=False)
-    publication_date = tables.Column(accessor='issue__key_date',
+    publication_date = tables.Column(accessor='issue__publication_date',
                                      verbose_name='Publication Date',
                                      orderable=False)
-    on_sale_date = tables.Column(accessor='issue__on_sale_date',
-                                 verbose_name='On-sale', orderable=False)
+    on_sale_date = UncertainColumn(accessor='issue__on_sale_date',
+                                   verbose_name='On-sale', orderable=False)
     was_read = tables.Column(verbose_name='Read', orderable=False)
     edit_item = tables.Column(accessor='id',
                               attrs={"div": {"class": "mt-auto"}},
