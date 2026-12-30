@@ -1088,8 +1088,7 @@ def test_edit_of_an_item_leads_back_to_the_sorted_page(client, site, way):
     item = site.items['Alpha']
     page = _to_item(client, response, item)
     if way == 'dialog':
-        page = _submit(client, _edit_dialog(client, page),
-                       'csrfmiddlewaretoken')
+        page = _submit(client, _edit_dialog(client, page), 'keywords')
     else:
         page = _link_to(client, page, _item_url('edit_item', item,
                                                 site.have))
@@ -1097,7 +1096,7 @@ def test_edit_of_an_item_leads_back_to_the_sorted_page(client, site, way):
             page = _link_to(client, page, _item_url('view_item', item,
                                                     site.have))
         else:
-            page = _submit(client, page, 'csrfmiddlewaretoken',
+            page = _submit(client, page, 'keywords',
                            way if way == 'cancel' else None)
     assert ('Item saved.' in page.content.decode()) == (
       way in ('dialog', 'page'))
