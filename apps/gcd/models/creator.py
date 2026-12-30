@@ -1,5 +1,4 @@
 import calendar
-import unicodedata
 import django.urls as urlresolvers
 from django.db import models
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -91,18 +90,6 @@ def _display_place(self, type, table=False):
     return display
 
 
-# if we want/need to have more specific control, we can use
-# str.maketrans with a map that encodes our needs (Stack Overflow
-# question 65833714, how to remove accents from a string in python)
-def remove_diacritics(input_str):
-    """
-    Return input_str without accents and umlauts. Creator names are
-    compared with it: the names of a creator edit, Creator.has_name.
-    """
-    nfkd_form = unicodedata.normalize('NFKD', input_str)
-    return u"".join([c for c in nfkd_form if not unicodedata.combining(c)])
-
-
 class NameType(models.Model):
     """
     Indicates the various types of names
@@ -146,64 +133,30 @@ class CreatorNameDetail(GcdData):
     in_script = models.ForeignKey(Script, on_delete=models.CASCADE,
                                   default=Script.LATIN_PK)
 
-    def can_move_to_other_creator(self):
+    def is_plain_other_name(self):
         """
-        Only a plain other name can go to another creator. House, studio,
-        ghost and joint names stand for a relation between creators, and the
-        signature on a credit belongs to the creator who has the name now.
-        The same goes for relations and signatures still in the queue.
+        Say whether the name is neither the official one nor one that
+        stands for a relation between creators: a house, studio, ghost or
+        joint name.
         """
         relation_types = [NAME_TYPES[name] for name in ('house', 'studio',
                                                         'ghost', 'joint')]
-        if self.is_official_name or self.type_id in relation_types:
-            return False
-        move_ties = getattr(self, 'move_ties', None)
-        if move_ties is None:
-            # a name read without with_move_ties: one query of its own
-            move_ties = CreatorNameDetail.with_move_ties(
-              CreatorNameDetail.objects.filter(id=self.id)).values_list(
-              'move_ties', flat=True).get()
-        return not move_ties
+        return not self.is_official_name and \
+            self.type_id not in relation_types
 
-    @staticmethod
-    def with_move_ties(names, relations=None):
+    def can_move_to_other_creator(self):
         """
-        Add to each name of the queryset names the value move_ties: whether
-        a relation or a signed credit, approved or still in the queue, ties
-        the name to its creator. can_move_to_other_creator reads it; the
-        creator page asks it for all its other names in their one query, not
-        in queries for each name.
-
-        A relation names only names of its first creator, so the relations
-        of the creator hold every relation of its names. The creator page
-        passes them as relations, already read with their names, and the
-        query then does not read the relations again.
+        Only a plain other name can go to another creator, and only when no
+        relation and no credit with a signature of its creator uses it, in
+        the data or in a change in the queue.
         """
-        # imported here, as these modules import this one
-        from apps.oi.models import (CreatorRelationRevision,
-                                    StoryCreditRevision)
-        from .story import StoryCredit
-        name = models.OuterRef('pk')
-        if relations is None:
-            relation_ties = models.Q(models.Exists(
-              CreatorRelation.objects.filter(creator_name=name,
-                                             deleted=False)))
-        else:
-            relation_ties = models.Q(pk__in=[
-              creator_name.id for relation in relations
-              for creator_name in relation.creator_name.all()])
-        ties = (
-          relation_ties |
-          models.Q(models.Exists(
-            CreatorRelationRevision.objects.active_set().filter(
-              creator_name=name))) |
-          models.Q(models.Exists(StoryCredit.objects.filter(
-            creator=name, deleted=False, signature__isnull=False))) |
-          models.Q(models.Exists(
-            StoryCreditRevision.objects.active_set().filter(
-              creator=name).exclude(signature__isnull=True, signed_as=''))))
-        return names.annotate(move_ties=models.ExpressionWrapper(
-          ties, output_field=models.BooleanField()))
+        return self.is_plain_other_name() and not (
+          self.creator_relation.filter(deleted=False).exists() or
+          self.creator_relation_revisions.active_set().exists() or
+          self.storycredit_set.filter(
+            deleted=False, signature__creator=self.creator_id).exists() or
+          self.storycreditrevision_set.active_set().exclude(
+            signature__isnull=True, signed_as='').exists())
 
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):
@@ -576,10 +529,6 @@ class Creator(GcdData):
         if self.creator_names.filter(
           issuecreditrevision__changeset__state__in=states.ACTIVE).exists():
             return True
-        # a name of another creator on its way to this one
-        if self.name_revisions.active_set().exclude(
-          creator_name_detail__creator=self).exists():
-            return True
         if self.art_influence_revisions.active_set().exists():
             return True
         # TODO how to handle GenericRelation for ReceivedAward
@@ -602,29 +551,6 @@ class Creator(GcdData):
 
     def active_names(self):
         return self.creator_names.exclude(deleted=True)
-
-    def has_name(self, name, leave_out=None):
-        """
-        Say whether the creator has name, or gets it from a change in the
-        queue, accents and umlauts aside. The move form and the approval of
-        a move ask it; leave_out is the revision of the move itself, which
-        the approval leaves out.
-
-        A change in the queue is a move, or an edit of the creator. A name
-        that such an edit adds has no creator until the approval, only the
-        revision of the creator. One query each keeps every query on an
-        index.
-        """
-        names = list(self.active_names().values_list('name', flat=True))
-        pending = self.name_revisions.active_set()
-        if leave_out is not None:
-            pending = pending.exclude(id=leave_out.id)
-        names += pending.values_list('name', flat=True)
-        names += self.name_revisions.model.objects.active_set().filter(
-          creator=None, creator_revision__creator=self) \
-          .values_list('name', flat=True)
-        name = remove_diacritics(name)
-        return any(remove_diacritics(other) == name for other in names)
 
     def _official_creator_detail(self):
         """

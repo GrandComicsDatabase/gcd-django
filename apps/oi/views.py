@@ -5979,40 +5979,72 @@ def move_series(request, series_revision_id, publisher_id):
             return submit(request, series_revision.changeset.id)
 
 
+def _reserve_for_move(indexer, form, creator, new_creator):
+    """
+    Reserve both creators for a move of a name, or none of them. Return the
+    changeset, or None with the reason among the errors of the form.
+    """
+    lock = _lock_current(new_creator)
+    if not lock:
+        form.add_error('creator',
+                       _('This creator is reserved by another change.'))
+        return None
+    # An approval may have given the name to the new creator before the lock.
+    form.full_clean()
+    changeset = None
+    if form.is_valid():
+        changeset = _do_reserve(indexer, creator, 'creator')
+        if changeset is False:
+            form.add_error(None, REACHED_CHANGE_LIMIT)
+        elif changeset is None:
+            form.add_error(None, _('%(creator)s is reserved by another '
+                                   'change.') % {'creator': creator})
+    if not changeset:
+        lock.delete()
+        return None
+    lock.changeset = changeset
+    lock.save()
+    return changeset
+
+
 @permission_required('indexer.can_approve')
 def move_creator_name(request, creator_name_id):
     """
     Give a name to another creator. The credits point to the row of the name
-    and so follow it. The change goes straight to the approval queue.
+    and so follow it. The change goes straight to the approval queue, and
+    holds the locks of both creators until it is approved or discarded.
     The form is a modal on the creator page: every answer but the last one
     is that modal, and the last one sends the browser to the queue.
     """
     name = get_object_or_404(CreatorNameDetail, id=creator_name_id,
                              deleted=False)
     creator = name.creator
+    refusal = None
     if not name.can_move_to_other_creator():
-        return oi_render(
-          request, 'oi/edit/move_creator_name.html',
-          {'name': name, 'refusal': 'The name "%s" cannot be moved to '
-           'another creator: it is the official name, stands for a relation '
-           'between creators, or has credits with a signature of this '
-           'creator.' % name.name})
+        refusal = _('The name "%(name)s" cannot be moved to another creator: '
+                    'it is the official name, stands for a relation between '
+                    'creators, or has credits with a signature of this '
+                    'creator.') % {'name': name.name}
+    elif is_locked(creator):
+        refusal = _('%(creator)s is reserved by another change.') % {
+          'creator': creator}
+    if refusal:
+        return oi_render(request, 'oi/edit/move_creator_name.html',
+                         {'name': name, 'refusal': refusal})
 
     credit_count = name.storycredit_set.filter(deleted=False).count() + \
         name.issuecredit_set.filter(deleted=False).count()
     form = MoveCreatorNameForm(request.POST or None, name=name)
     changeset = None
     if form.is_valid():
-        changeset = _do_reserve(request.user, creator, 'creator')
-        if not changeset:
-            form.add_error(None, '%s is reserved, or you cannot reserve '
-                           'another change.' % creator)
+        new_creator = form.cleaned_data['creator']
+        changeset = _reserve_for_move(request.user, form, creator,
+                                      new_creator)
     if not changeset:
         return oi_render(request, 'oi/edit/move_creator_name.html',
                          {'name': name, 'credit_count': credit_count,
                           'form': form})
 
-    new_creator = form.cleaned_data['creator']
     name_revision = changeset.creatornamedetailrevisions.get(
       creator_name_detail=name)
     name_revision.creator = new_creator

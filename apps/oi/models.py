@@ -21,6 +21,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey, \
 from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext as _
 from django.core.validators import RegexValidator, URLValidator
 from django.core.exceptions import ValidationError, FieldDoesNotExist
 
@@ -10348,8 +10349,14 @@ class PreviewCreator(Creator):
         proxy = True
 
     def active_names(self):
-        return self.revision.changeset.creatornamedetailrevisions\
-                                      .filter(deleted=False)
+        """
+        Return the names after the approval: those of the creator and the
+        added ones, which have no creator yet. A name that the change gives
+        to another creator is not among them.
+        """
+        return self.revision.changeset.creatornamedetailrevisions.filter(
+          models.Q(creator=None) | models.Q(creator=self.revision.creator),
+          deleted=False)
 
     @property
     def data_source(self):
@@ -10532,33 +10539,28 @@ class CreatorNameDetailRevision(Revision):
         """
         Refuse a move when the name may no longer go to another creator:
         a signed credit, or a relation, may have come since it was asked for.
-        Refuse it too when the new creator has the name now, or gets it from
-        another change in the queue, accents and umlauts aside: the form
-        refuses that, but the new creator is not reserved by the move.
         """
-        if not self._moves_to_other_creator():
-            return
-        if not self.creator_name_detail.can_move_to_other_creator():
+        if self._moves_to_other_creator() and not self.deleted and \
+           not self.creator_name_detail.can_move_to_other_creator():
             raise ErrorWithMessage(
-              'The name "%s" can no longer be moved to another creator: it '
-              'stands for a relation between creators, or has credits with a '
-              'signature of its creator. Please discard this change.'
-              % self.creator_name_detail.name)
-        if self.creator.has_name(self.name, leave_out=self):
-            raise ErrorWithMessage(
-              'The name "%s" can no longer be moved to %s: that creator has '
-              'this name now, or gets it from another change in the queue. '
-              'Please discard this change.'
-              % (self.name, self.creator.search_result_name()))
+              _('The name "%(name)s" can no longer be moved to another '
+                'creator: it stands for a relation between creators, or has '
+                'credits with a signature of its creator. Please discard '
+                'this change.') % {'name': self.creator_name_detail.name})
 
     def _post_save_object(self, changes):
-        """Mark the new creator as changed.
+        """
+        After a move, free the new creator and mark it as changed.
 
-        Its search entry lists its names. Only the time of the change is
-        written, so that a change of the creator approved meanwhile stays.
+        The approval frees only what has a revision in the change, and the
+        new creator has only the lock. Its search entry lists its names.
+        Only the time of the change is written, so that a change of the
+        creator approved meanwhile stays.
         """
         if self._moves_to_other_creator():
-            self.creator.save(update_fields=['modified'])
+            _free_revision_lock(self.creator)
+            if not self.deleted:
+                self.creator.save(update_fields=['modified'])
 
     def _field_list(self):
         field_list = ['name', 'sort_name', 'is_official_name', 'given_name',

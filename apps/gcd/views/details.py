@@ -128,6 +128,7 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
                            RevisionLock, CTYPES
+from apps.oi.templatetags.editing import is_locked
 from apps.select.views import KeywordUsedFilter, filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
@@ -395,21 +396,19 @@ def show_creator(request, creator, preview=False):
     # the page shows the type of each other name
     other_names = creator.active_names().filter(is_official_name=False)\
                          .select_related('type')
-    # read once: the page lists them, and the move links look at them
-    relations = list(creator.active_relations())
-    if not preview:
-        # the link to move each name asks whether it can move
-        other_names = CreatorNameDetail.with_move_ties(other_names,
-                                                       relations)
+    can_move_names = not preview and \
+        request.user.has_perm('indexer.can_approve') and \
+        not is_locked(creator)
     vars = {'creator': creator,
-            'relations': relations,
             'gcd_name': gcd_name,
             'other_names': other_names,
             'error_subject': creator,
             'preview': preview,
             'studio_types': [2, 3],
-            # scripts of the modal that gives a name to another creator
-            'move_name_media': MoveCreatorNameForm(name=None).media}
+            'can_move_names': can_move_names}
+    if can_move_names:
+        # scripts of the modal that gives a name to another creator
+        vars['move_name_media'] = MoveCreatorNameForm(name=None).media
     return render(request, 'gcd/details/tw_creator.html', vars)
 
 
@@ -2990,8 +2989,14 @@ def change_history(request, model_name, id):
           REVISION_CLASSES[model_name].__name__.lower(), model_name)
 
     kwargs = {str(filter_string): object, 'state': states.APPROVED}
-    changesets = Changeset.objects.filter(**kwargs).order_by('-modified',
-                                                             '-id')
+    changesets = Changeset.objects.filter(**kwargs)
+    if model_name == 'creator':
+        # A move of a name to this creator has only a revision of the name.
+        changesets = changesets.union(Changeset.objects.filter(
+          creatornamedetailrevisions__creator=object,
+          creatornamedetailrevisions__deleted=False,
+          state=states.APPROVED))
+    changesets = changesets.order_by('-modified', '-id')
 
     if model_name == 'issue':
         [prev_issue, next_issue] = object.get_prev_next_issue()

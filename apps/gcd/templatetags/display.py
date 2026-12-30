@@ -415,7 +415,11 @@ def changed_fields(changeset, object):
         revision = changeset.receivedawardrevisions\
                             .get(received_award=object.id)
     elif object_class is Creator:
-        revision = changeset.creatorrevisions.get(creator=object.id)
+        revision = changeset.creatorrevisions.filter(creator=object.id)\
+                            .first()
+        if revision is None:
+            # the change gave the creator a name of another creator
+            return field_name('cr_creator_names')
     elif object_class is CreatorMembership:
         revision = changeset.creatormembershiprevisions\
                             .get(creator_membership=object.id)

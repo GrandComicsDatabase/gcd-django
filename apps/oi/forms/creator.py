@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
+import unicodedata as ucd
 from collections import OrderedDict
 from django import forms
 from django.forms.models import inlineformset_factory
 from django.forms.widgets import HiddenInput
+from django.utils.translation import gettext as _, gettext_lazy
 
 from dal import autocomplete, forward
 
@@ -19,7 +21,6 @@ from apps.oi.models import CreatorRevision, CreatorNameDetailRevision, \
                            CreatorSignatureRevision, get_creator_field_list, \
                            _get_creator_sourced_fields, _check_year
 from apps.gcd.models import Creator, NameType, CreatorNameDetail, School
-from apps.gcd.models.creator import remove_diacritics
 from apps.stddata.forms import DateForm
 from apps.stddata.models import Country
 
@@ -39,6 +40,23 @@ from .support import (GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
                       _create_embedded_image_revision,
                       _save_runtime_embedded_image_revision, _strip_list,
                       BaseForm, HiddenInputWithHelp, ModifiedPagedownWidget)
+
+
+# if we want/need to have more specific control, we can use
+# str.maketrans with a map that encodes our needs
+# https://stackoverflow.com/questions/65833714/how-to-remove-accents-from-a-string-in-python
+def remove_diacritics(input_str):
+    nfkd_form = ucd.normalize('NFKD', input_str)
+    return u"".join([c for c in nfkd_form if not ucd.combining(c)])
+
+
+def _has_name(creator, name):
+    """
+    Say whether the creator has the name, accents and umlauts aside.
+    """
+    name = remove_diacritics(name)
+    return any(remove_diacritics(other) == name for other in
+               creator.active_names().values_list('name', flat=True))
 
 
 def _generic_data_source_clean(form, cd, field=''):
@@ -81,12 +99,14 @@ class MoveCreatorNameForm(forms.Form):
 
     creator = forms.ModelChoiceField(
         queryset=Creator.objects.filter(deleted=False),
-        label='New creator',
-        # The form is in a modal: the list of choices opens inside it.
+        label=gettext_lazy('New creator'),
+        # The form is in a modal that scrolls: the list of choices opens in
+        # the part that scrolls, next to its field.
         widget=autocomplete.ModelSelect2(
           url='creator_autocomplete',
-          attrs={'data-dropdown-parent': '#modal'}))
-    comments = forms.CharField(widget=forms.Textarea, required=False)
+          attrs={'data-dropdown-parent': '#move-creator-name'}))
+    comments = forms.CharField(label=gettext_lazy('Comments'),
+                               widget=forms.Textarea, required=False)
 
     def __init__(self, *args, name, **kwargs):
         """Keep the name that the form moves, for the checks."""
@@ -103,18 +123,14 @@ class MoveCreatorNameForm(forms.Form):
               forward.Const(name.creator_id, 'exclude_creator')]
 
     def clean_creator(self):
-        """Refuse the present creator, one being deleted, one with the name."""
+        """Refuse the present creator, and one that has the name."""
         creator = self.cleaned_data['creator']
         if creator == self.name.creator:
             raise forms.ValidationError(
-              'The name already belongs to this creator.')
-        if creator.pending_deletion():
+              _('The name already belongs to this creator.'))
+        if _has_name(creator, self.name.name):
             raise forms.ValidationError(
-              'This creator has a pending deletion.')
-        # a move or an edit still in the queue brings its name as well
-        if creator.has_name(self.name.name):
-            raise forms.ValidationError(
-              'This creator already has this name.')
+              _('This creator already has this name.'))
         return creator
 
 
@@ -197,41 +213,28 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
 
     def clean(self):
         """
-        Check the names of the add and edit pages of a creator: exactly
-        one official name, and no new name twice, accents and umlauts
-        aside. The names that a move gave the creator after the edit
-        opened have no revision in the edit, and so no form. A new name
-        and a name that the creator had are both compared with them. One
-        query, for any number of names.
+        Check the names of a creator: exactly one official name, and no new
+        name twice, accents and umlauts aside. A name on its way to another
+        creator is compared with the names of that creator instead.
         """
         super(CustomInlineFormSet, self).clean()
         gcd_official_count = 0
-        received = []
-        if self.instance.creator_id:
-            # by the id of the creator: reading the creator itself would
-            # be one more query. A name that the edit removed has no form
-            # either, but it has its revision, and is free again.
-            received = [remove_diacritics(other) for other in
-                        CreatorNameDetail.objects.filter(
-                          creator_id=self.instance.creator_id, deleted=False)
-                        .exclude(revisions__creator_revision=self.instance)
-                        .values_list('name', flat=True)]
-        names = list(received)
+        names = []
         for form in self.forms:
             cd = form.cleaned_data
             if 'is_official_name' in cd and cd['is_official_name'] and \
                not cd['DELETE']:
                 gcd_official_count += 1
-            if 'name' in cd and not cd['DELETE']:
-                if cd['id'] is None or cd['id'].creator is None:
-                    others = names
-                elif cd['id'].creator_id == self.instance.creator_id:
-                    others = received
-                else:
-                    # on its way to another creator, whose names the
-                    # approval of the move compares
-                    others = []
-                if remove_diacritics(cd['name']) in others:
+            if 'name' in cd and not cd['DELETE'] and cd['id'] and \
+               cd['id'].creator_id not in (None, self.instance.creator_id):
+                if _has_name(cd['id'].creator, cd['name']):
+                    raise forms.ValidationError(
+                      "Name %s is entered twice, or already exists "
+                      "with/without accents or umlauts." % cd['name'])
+                continue
+            if 'name' in cd and not cd['DELETE'] and (
+              cd['id'] is None or cd['id'].creator is None):
+                if remove_diacritics(cd['name']) in names:
                     raise forms.ValidationError(
                       "Name %s is entered twice, or already exists "
                       "with/without accents or umlauts." % cd['name'])
