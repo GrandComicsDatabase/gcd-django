@@ -27,10 +27,11 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (Creator, CreatorNameDetail, CreditType,
-                             IssueCredit, Story, StoryCredit, StoryType)
+                             Story, StoryCredit, StoryType)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
-from apps.oi.models import (Changeset, CTYPES, IssueRevision, PreviewIssue,
+from apps.oi.models import (Changeset, CTYPES, IssueCreditRevision,
+                            IssueRevision, PreviewIssue,
                             StoryCreditRevision, StoryRevision)
 from apps.oi.tests.test_compare_added_row import _approve
 from apps.oi.tests.test_sequence_credit_queries import (CREDIT_TABLES,
@@ -386,7 +387,8 @@ def test_the_editing_history_starts_with_what_the_first_change_held(
     """
     The history of the editing credits of an issue whose first approved
     change is a bulk change without credits starts with the editing text
-    of that change alone, not with a credit added to the issue later.
+    of that change alone, not with the credit nor the editing text of the
+    second approved change.
     """
     issue = any_added_issue
     first = issue.revisions.get()
@@ -394,15 +396,23 @@ def test_the_editing_history_starts_with_what_the_first_change_held(
     first.save()
     Changeset.objects.filter(id=first.changeset_id).update(
       change_type=CTYPES['issue_bulk'], state=states.APPROVED)
-    IssueCredit.objects.create(
-      issue=issue, creator=_cyrillic_name(1), is_credited=True,
+    second = _reserve(client, editor, issue)
+    second.issuerevisions.update(editing='Second Editor')
+    IssueCreditRevision.objects.create(
+      changeset=second, issue_revision=second.issuerevisions.get(),
+      creator=_cyrillic_name(1), is_credited=True,
       credit_type=CreditType.objects.get(id=CREDIT_TYPES['editing']))
+    _approve(second)
+    assert issue.active_credits.filter(
+      creator__name='%s 1' % CYRILLIC).exists()
 
     content = client.get(reverse('issue_credit_type_history', kwargs={
         'issue_id': issue.id, 'credit_type': 'editing'})).content.decode()
 
-    first_row = content.split('</th>')[-1].split('</tr>')[1]
-    assert '<td>Text Editor</td>' in first_row
+    rows = content.split('</th>')[-1].split('</tr>')
+    assert '<td>Text Editor</td>' in rows[1]
+    assert reverse('compare', kwargs={'id': second.id}) in rows[2]
+    assert 'Second' in rows[2]
 
 
 @pytest.mark.django_db
