@@ -115,9 +115,12 @@ def test_server_error_page_states_english(rf):
     assert _page_language(response.content) == 'en'
 
 
-def test_site_down_page_states_english():
-    """The page shown while the site is down is written in English only."""
-    with translation.override('de'):
-        content = render_to_string('site_down.html', {'settings': settings})
+@pytest.mark.parametrize('active, language', [('en', 'en'), ('it', 'it'),
+                                              ('fr', 'en')])
+def test_site_down_page_states_its_language(rf, active, language):
+    """The page shown while the site is down states the active language."""
+    with translation.override(active):
+        content = render_to_string('site_down.html', {'settings': settings},
+                                   request=rf.get('/site-down/'))
 
-    assert _page_language(content) == 'en'
+    assert _page_language(content) == language
