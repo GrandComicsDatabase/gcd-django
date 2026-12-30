@@ -235,9 +235,10 @@ def _base_revision(changeset, issue):
     return changeset.issuerevisions.get(issue=issue)
 
 
-def _add_variant(client, changeset, issue):
+def _filled_variant_form(client, changeset, issue):
     """Click Add Variant Issue of the changeset page for the revision of
-    `issue` and save the variant form as rendered, named "Cover B"."""
+    `issue`; return the address of the variant form and its data as
+    rendered, named "Cover B", with the button that saves it."""
     revision = _base_revision(changeset, issue)
     url = reverse('add_variant_to_issue_revision',
                   kwargs={'issue_revision_id': revision.id,
@@ -250,8 +251,15 @@ def _add_variant(client, changeset, issue):
                         for name, _ in form['fields'])), None)
     assert form is not None, 'no variant form'
     submit = next(s for s in form['submits'] if s[0] == 'add')
-    response = client.post(form['action'], _data(
-        form, submit=submit, variant_name='Cover B'))
+    return form['action'], _data(form, submit=submit,
+                                 variant_name='Cover B')
+
+
+def _add_variant(client, changeset, issue):
+    """Add the variant "Cover B" of `issue` through the changeset page;
+    return the changeset read again."""
+    url, data = _filled_variant_form(client, changeset, issue)
+    response = client.post(url, data)
     assert response.status_code == 302
     changeset = Changeset.objects.get(id=changeset.id)
     assert changeset.issuerevisions.get(issue=None).variant_name == \
