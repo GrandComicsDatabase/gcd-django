@@ -16,6 +16,7 @@ from .issue import Issue, IssueTable, IssuePublisherTable, IssueColumn, \
 # TODO: should not be importing oi app into gcd app, dependency should be
 # the other way around.  Probably.
 from apps.oi import states
+from .support_tables import UncertainColumn
 
 ZOOM_SMALL = 1
 ZOOM_MEDIUM = 2
@@ -159,8 +160,8 @@ class CoverIssuePublisherEditTable(IssuePublisherTable):
     issue = IssueColumn(accessor='issue', verbose_name='Issue',
                         template_name='gcd/bits/sortable_issue_entry.html',
                         )
-    on_sale_date = tables.Column(accessor='issue__on_sale_date',
-                                 verbose_name='On-sale')
+    on_sale_date = UncertainColumn(accessor='issue__on_sale_date',
+                                   verbose_name='On-sale')
     publication_date = tables.Column(accessor='issue__publication_date',
                                      verbose_name='Publication Date')
     edit_cover = tables.Column(accessor='issue', attrs={"div":{"class": "mt-auto"}},
@@ -191,7 +192,7 @@ class CoverIssuePublisherEditTable(IssuePublisherTable):
         return mark_safe('<a href="%s">%s (%s series)</a>' % (
           value.get_absolute_url(),
           value.short_name(),
-          value.series.year_began))
+          value.series.display_year_began()))
 
     def order_issue(self, query_set, is_descending):
         direction = '-' if is_descending else ''
