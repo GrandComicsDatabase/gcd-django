@@ -160,10 +160,12 @@ def _links(*variants):
 
 def test_without_a_date_the_page_names_no_variant(client, site):
     """The collection page as it opens shows all the items and names no
-    new variant; the filters have an empty date field, below Publication
-    Date.
+    new variant; the filters have an empty text field, below Publication
+    Date, that says how to write the date.
     Source: the maintainer, "showing all added variants for all item by
-    default is too much"."""
+    default is too much", and "the date selector doesn't work for me. ...
+    On firefox" (comment 8230358040): the page asks for no calendar of
+    the browser."""
     base = _issue(site)
     items = [_item(site, base), _item(site, _issue(site, number='2'))]
     _variant(site, base, 'Newsstand',
@@ -177,7 +179,9 @@ def test_without_a_date_the_page_names_no_variant(client, site):
         assert page.index('Publication Date') < page.index(
           'Variants Added Since')
         field = re.search(r'<input[^>]*name="variants_since"[^>]*>', page)
-        assert 'type="date"' in field.group()
+        assert 'type="text"' in field.group()
+        hint = re.search(r'aria-describedby="([^"]*)"', field.group())
+        assert re.search(r'id="%s"[^>]*>YYYY-MM-DD<' % hint.group(1), page)
         assert not re.search(r'value="[^"]', field.group())
 
 
@@ -412,15 +416,33 @@ def test_the_date_goes_with_the_other_filters_and_pages(client, site):
     assert len(_named(page, site, items[1])) == 1
 
 
-def test_a_wrong_date_gives_an_error_and_the_whole_list(client, site):
-    """A value that is no date is reported at the field, and the page
-    shows the whole collection, as with the other filters."""
+@pytest.mark.parametrize('blanks', ['  %s', '%s  ', ' %s '])
+def test_blanks_around_the_date_do_not_count(client, site, blanks):
+    """A date typed or pasted with blanks around it finds the same items
+    as the date alone."""
+    base = _issue(site)
+    variant = _variant(site, base, 'Newsstand')
+    items = [_item(site, base), _item(site, _issue(site, number='2'))]
+
+    page = _since(client, site, date=blanks % DAY)
+    assert _shown(page, site, items) == items[:1]
+    assert _named(page, site, items[0]) == _links(
+      (variant, '#1 [Newsstand]'))
+
+
+@pytest.mark.parametrize('date', ['abc', '2026-06-31', '2026-10'])
+def test_a_wrong_date_gives_an_error_and_the_whole_list(client, site, date):
+    """A value that is no date (a word, 31 June, a month without a day) is
+    reported at the field, which keeps what was typed, and the page shows
+    the whole collection, as with the other filters."""
     base = _issue(site)
     _variant(site, base, 'Newsstand')
     items = [_item(site, base), _item(site, _issue(site, number='2'))]
 
-    page = _since(client, site, date='abc')
+    page = _since(client, site, date=date)
     assert 'Enter a valid date.' in page
+    field = re.search(r'<input[^>]*name="variants_since"[^>]*>', page)
+    assert 'value="%s"' % date in field.group()
     assert _shown(page, site, items) == items
     assert VARIANTS not in page
 
