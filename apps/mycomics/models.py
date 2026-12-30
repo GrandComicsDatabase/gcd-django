@@ -581,8 +581,8 @@ class CollectionItemCoverTable(IssueCoverTable):
     when they were added to the collection.
     """
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
-    issue = tables.Column()
-    added = tables.Column(accessor='id', verbose_name='Added',
+    issue = tables.Column(verbose_name=_('Issue'))
+    added = tables.Column(accessor='id', verbose_name=_('Added'),
                           initial_sort_descending=True)
     remove_item = tables.Column(accessor='id',
                                 attrs={"div": {"class": "mt-auto"}},
