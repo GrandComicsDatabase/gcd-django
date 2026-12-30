@@ -18,11 +18,12 @@ from apps.gcd.models import (Brand, BrandGroup, Issue, Printer, Publisher,
                              Series, StoryType, Universe)
 from apps.gcd.models.award import Award
 from apps.gcd.models.character import CharacterNameDetail
-from apps.gcd.models.creator import Creator
+from apps.gcd.models.creator import Creator, NonComicWorkType
 from apps.gcd.models.feature import FeatureType
 from apps.oi import models as oi_models
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset, CoverRevision,
+                            CreatorNonComicWorkRevision,
                             ReceivedAwardRevision, SeriesRevision,
                             StoryRevision)
 from apps.oi.templatetags.compare import cell_value, field_value
@@ -325,3 +326,33 @@ def test_flag_of_a_missing_year_keeps_its_cell():
     assert cell_value(revision, 'year_first_published') == ''
     flag = 'year_first_published_uncertain'
     assert cell_value(revision, flag) == field_value(revision, flag) != ''
+
+
+def test_change_of_a_non_comic_work_keeps_its_years(editor, client):
+    """
+    The form of a change holds the years as an editor types them, so that
+    the compare page shows no change. The preview shows them as the page.
+    """
+    def changeset(state):
+        """A change of the work in the given state."""
+        return Changeset.objects.create(
+          state=state, indexer=editor,
+          change_type=CTYPES['creator_non_comic_work'])
+
+    added = CreatorNonComicWorkRevision.objects.create(
+      changeset=changeset(states.APPROVED), work_years='1976?; 1980',
+      creator=Creator.objects.create(
+        gcd_official_name='Test Person', sort_name='Person, Test',
+        birth_date=Date.objects.create(), death_date=Date.objects.create()),
+      publication_title='Test Work',
+      work_type=NonComicWorkType.objects.create(type='some kind'))
+    added.commit_to_display()
+
+    revision = CreatorNonComicWorkRevision.clone(
+      added.creator_non_comic_work, changeset(states.OPEN))
+
+    assert revision.work_years == '1976?; 1980'
+    client.force_login(editor)
+    page = client.get(
+      '/creator_non_comic_work/revision/%d/preview/' % revision.id)
+    assert '1976 ?; 1980' in page.content.decode()

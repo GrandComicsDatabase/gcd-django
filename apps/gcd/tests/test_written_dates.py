@@ -42,8 +42,9 @@ from apps.gcd.models.character import (CharacterRelation, GroupMembership,
                                        GroupMembershipType, GroupRelation)
 from apps.gcd.models.creator import (Creator, CreatorArtInfluence,
                                      CreatorDegree, CreatorMembership,
-                                     CreatorNameDetail, CreatorSchool,
-                                     Degree, School)
+                                     CreatorNameDetail, CreatorNonComicWork,
+                                     CreatorSchool, Degree, NonComicWorkType,
+                                     School)
 from apps.gcd.models.feature import FeatureNameDetail, FeatureType
 from apps.gcd.models.story import STORY_TYPES, CreditType
 from apps.oi import states
@@ -381,7 +382,7 @@ def test_first_published_lists(client, place, feature, name, year, flag,
   (1990, False, '1990', '1990'), (1991, True, '1991 ?', '1991 ?'),
   (None, True, '?', ''), (None, False, '?', '')))
 def test_universe(client, year, flag, shown, in_list):
-    """The page of a universe and its row on that of the multiverse."""
+    """The page of a universe, its row in the multiverse and in a search."""
     universe = Universe.objects.create(
       name='Test Universe', designation='Test-1', multiverse='Test',
       year_first_published=year, year_first_published_uncertain=flag)
@@ -397,6 +398,11 @@ def test_universe(client, year, flag, shown, in_list):
     row = row[:row.index('</tr>')]
     assert 'Test-1' in row
     assert _text(re.findall(r'<td>(.*?)</td>', row)[-1]) == in_list
+    page = _get(client, '/universe/name/Test-1/')
+    row = page[page.index('<tbody class="sortable_listing">'):]
+    row = row[:row.index('</tr>')]
+    assert 'Test Universe' in row
+    assert _text(re.findall(r'<td>([^<]*)</td>', row)[-1]) == in_list
 
 
 @pytest.mark.parametrize('year, flag, key_date, noted', (
@@ -750,6 +756,26 @@ def test_membership_of_a_creator(client, creator, began, ended, flag, shown):
         assert 'Duration:' not in page
 
 
+@pytest.mark.parametrize('years, shown', (
+  ('1990', '1990'), ('1991?', '1991 ?'), ('1990 1991 1992', '1990 - 1992'),
+  ('1990? 1991?', '1990 ?; 1991 ?'), ('1990 1992?', '1990; 1992 ?'),
+  ('1990 1991 1993?', '1990 - 1991; 1993 ?')))
+def test_years_of_a_non_comic_work(client, creator, years, shown):
+    """The years of a work: at the creator and on its own page."""
+    work = CreatorNonComicWork.objects.create(
+      creator=creator, publication_title='Test Work',
+      work_type=NonComicWorkType.objects.create(type='some kind'))
+    for year in years.split():
+        work.noncomicworkyears.create(work_year=int(year[:4]),
+                                      work_year_uncertain='?' in year)
+
+    for url in ('/creator/%d/' % creator.id,
+                '/creator_non_comic_work/%d/' % work.id):
+        page = _text(_get(client, url))
+        line = re.search(r'Years?: ([-;? \d]*)', page).group(1)
+        assert line.strip() == shown, url
+
+
 @pytest.mark.parametrize('began, ended, flag, shown', (
   (1990, 1995, False, '1990 - 1995'), (1990, 1995, True, '1990 ? - 1995 ?'),
   (1990, None, False, '1990 - present'), (1990, None, True, '1990 ? - ?'),
@@ -791,7 +817,8 @@ def test_years_of_a_feature_logo(client, began, ended, flag, shown):
 def test_download_of_a_birth(client, reader, creator, year, city, cells):
     """
     A download of creators holds the birth with its marks, one of which can
-    be a digit, and an empty cell for a missing date or place.
+    be a digit, no space at the end, and an empty cell for a missing date
+    or place.
     """
     Date.objects.filter(id=creator.birth_date_id).update(year=year)
     Creator.objects.filter(id=creator.id).update(
@@ -801,8 +828,7 @@ def test_download_of_a_birth(client, reader, creator, year, city, cells):
     response = client.get('/creator/name/Person/', {'_export': 'csv'})
 
     row, = csv.DictReader(io.StringIO(response.content.decode()))
-    assert [row['Date of Birth'].strip(),
-            row['Place of Birth'].strip()] == cells
+    assert [row['Date of Birth'], row['Place of Birth']] == cells
 
 
 def test_award_years(client, creator, issues):
