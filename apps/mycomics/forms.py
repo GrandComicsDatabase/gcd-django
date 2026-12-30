@@ -1,10 +1,9 @@
 import secrets
 
-from django.forms import BooleanField, DateTimeField, HiddenInput
+from django.forms import BooleanField
 from django.forms import ModelForm, Form, ChoiceField, Select, RadioSelect, \
                          ValidationError, ModelChoiceField
 from django.db.models import Q
-from django.utils import timezone
 
 from apps.gcd.models import Issue
 from apps.mycomics.models import Collector, Collection, CollectionItem, \
@@ -41,8 +40,8 @@ class CollectionForm(ModelForm):
     shared = BooleanField(
       required=False,
       label="Collection can be viewed by anyone with its secret link",
-      help_text="Unchecking it withdraws the link, checking it again makes "
-                "a new link.")
+      help_text="The link is at the bottom of the collection page. Unchecking "
+                "it withdraws the link, checking it again makes a new link.")
     field_order = ['name', 'description', 'keywords', 'public', 'shared']
 
     def __init__(self, *args, **kwargs):
@@ -130,12 +129,6 @@ class CollectionItemForm(ModelForm):
                    'own': Select(choices=((None, "---"),
                                           (True, "I own this comic."),
                                           (False, "I want this comic."))), }
-
-    # The time the form was shown with its Issue list, sent back with the
-    # form; edit_item saves it as the variants_checked of the item, so a
-    # variant added to the GCD while the form is open stays in the notices.
-    shown = DateTimeField(widget=HiddenInput, initial=timezone.now,
-                          required=False)
 
     def __init__(self, user, *args, **kwargs):
         super(CollectionItemForm, self).__init__(*args, **kwargs)

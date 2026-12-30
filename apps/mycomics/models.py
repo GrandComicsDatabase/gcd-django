@@ -4,15 +4,14 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Exists, OuterRef, Prefetch
 from django.db.models.functions import Coalesce
-from django.utils import timezone
+from django.forms import DateInput
 import django.urls as urlresolvers
 
 import django_filters
 
 from model_utils import Choices
 
-from apps.gcd.models import Issue, Series, Publisher, Story, \
-                            PublisherCodeNumber
+from apps.gcd.models import Issue, Series, Publisher, Story
 from apps.stddata.models import Currency, Date, Language
 from taggit.managers import TaggableManager
 
@@ -272,13 +271,6 @@ class CollectionItem(models.Model):
                                             null=True, blank=True)
     rating = models.IntegerField(choices=RATINGS, blank=True, null=True)
     is_digital = models.BooleanField(default=False)
-    # Set when the item is added and when its owner saves its Edit form;
-    # read by the collection page and the item page, whose notice names
-    # the variants of the issue added to the GCD after this time.
-    variants_checked = models.DateTimeField(
-      default=timezone.now, editable=False,
-      help_text='Time up to which the collector knows the variants of '
-                'the issue.')
 
     def show_rating(self):
         if self.rating:
@@ -290,48 +282,15 @@ class CollectionItem(models.Model):
         return urlresolvers.reverse('view_item', kwargs={'item_id': self.id,
                                     'collection_id': collection.id})
 
-    @staticmethod
-    def with_new_variants(items):
-        """Those of the items whose issue has new variants (see
-        new_variants_of), for the notice of the collection page, with
-        what the names of their issues read; the same queries whatever
-        the number of items."""
-        items = items.filter(Exists(new_variants_of(
-          Coalesce(OuterRef('issue__variant_of_id'), OuterRef('issue_id')),
-          OuterRef('issue_id'), OuterRef('variants_checked'))))
-        return items.select_related(
-          'issue__series__publisher', 'issue__variant_of').prefetch_related(
-          publisher_codes('issue__code_number'))
-
-    def new_variants(self):
-        """The new variants of the issue of the item (see
-        new_variants_of), for the notice of the item page, with what
-        their names read; the same queries whatever their number."""
-        variants = new_variants_of(
-          self.issue.variant_of_id or self.issue_id, self.issue_id,
-          self.variants_checked)
-        return variants.select_related(
-          'series__publisher', 'variant_of').prefetch_related(
-          publisher_codes('code_number')).order_by('sort_code', 'id')
-
-
-def publisher_codes(lookup):
-    """The publisher code numbers that Issue.full_name reads, fetched
-    for all the issues at once, as on the story search pages."""
-    return Prefetch(lookup,
-                    queryset=PublisherCodeNumber.objects.filter(
-                      number_type_id=1, deleted=False)
-                    .only('issue_id', 'number'),
-                    to_attr='_story_search_publisher_codes')
-
-
-def new_variants_of(base_id, issue_id, checked):
-    """The live variants of the base issue added to the GCD after the
-    time checked, other than the issue of the item: those its collector
-    does not know yet. Used by CollectionItem.with_new_variants and
-    CollectionItem.new_variants."""
-    return Issue.objects.filter(variant_of_id=base_id, deleted=False,
-                                created__gt=checked).exclude(id=issue_id)
+    def added_variants(self):
+        """The variants that the "Variants Added Since" filter of the
+        collection page found for the issue of the item, without the issue
+        itself; none on a page without that filter, and never a query."""
+        if not hasattr(self.issue, 'added_variants'):
+            return []
+        base_issue = self.issue.variant_of or self.issue
+        return [variant for variant in base_issue.added_variants
+                if variant.id != self.issue_id]
 
 
 class ReadingOrder(models.Model):
@@ -415,6 +374,10 @@ class CollectionItemFilter(django_filters.FilterSet):
     publication_date = django_filters.DateTimeFromToRangeFilter(
       field_name='issue__key_date',
       label="Publication Date")
+    variants_since = django_filters.DateFilter(
+      method='filter_variants_since',
+      label="Variants Added Since",
+      widget=DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
     own = django_filters.ChoiceFilter(choices=OWN_CHOICES)
     signed = django_filters.ChoiceFilter(choices=YES_NO_CHOICES)
     is_digital = django_filters.ChoiceFilter(choices=YES_NO_CHOICES)
@@ -485,6 +448,23 @@ class CollectionItemFilter(django_filters.FilterSet):
            'purchase_location' in self.filters:
             qs = PurchaseLocation.objects.filter(id__in=purchase_locations)
             self.filters['purchase_location'].queryset = qs
+
+    def filter_variants_since(self, queryset, name, value):
+        """The items whose issue has another variant added to the GCD on or
+        after the day, with these variants for CollectionItem.added_variants;
+        the variants of an issue are those of its base issue."""
+        variants = Issue.objects.filter(deleted=False,
+                                        created__date__gte=value)
+        base_id = Coalesce(OuterRef('issue__variant_of_id'),
+                           OuterRef('issue_id'))
+        shown = variants.select_related('series').order_by('sort_code', 'id')
+        return queryset.filter(
+          Exists(variants.filter(variant_of_id=base_id)
+                 .exclude(id=OuterRef('issue_id')))).prefetch_related(
+          Prefetch('issue__variant_set', queryset=shown,
+                   to_attr='added_variants'),
+          Prefetch('issue__variant_of__variant_set', queryset=shown,
+                   to_attr='added_variants'))
 
     class Meta:
         model = CollectionItem

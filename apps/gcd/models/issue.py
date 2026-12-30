@@ -10,7 +10,7 @@ from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
-from django.utils.html import escape, format_html
+from django.utils.html import escape, format_html, format_html_join
 from django.utils.translation import gettext as _
 import django.urls as urlresolvers
 
@@ -1011,9 +1011,22 @@ class CollectionItemCoverTable(IssueCoverTable):
                            image)
 
     def render_issue(self, record):
-        """Shows the name of the issue, linked to the item page."""
-        return format_html('<a href="{}">{}</a>', self.item_url(record),
+        """
+        Shows the name of the issue, linked to the item page. Below it come
+        the variants that the "Variants Added Since" filter of the page
+        found, each linked to its own page.
+        """
+        name = format_html('<a href="{}">{}</a>', self.item_url(record),
                            record.issue.full_name())
+        variants = record.added_variants()
+        if not variants:
+            return name
+        links = format_html_join(
+          '', '<br><a href="{}">{}</a>',
+          ((variant.get_absolute_url(), variant.issue_page_descriptor)
+           for variant in variants))
+        return format_html('<div>{}<br>{}{}</div>', name,
+                           _('New variants:'), links)
 
     def render_remove_item(self, record):
         """

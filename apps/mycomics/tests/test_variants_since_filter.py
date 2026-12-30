@@ -180,7 +180,7 @@ def test_without_a_date_the_page_names_no_variant(client, site):
           'Variants Added Since')
         field = re.search(r'<input[^>]*name="variants_since"[^>]*>', page)
         assert 'type="date"' in field.group()
-        assert 'value=' not in field.group()
+        assert not re.search(r'value="[^"]', field.group())
 
 
 def test_the_item_page_names_no_new_variant(client, site):
@@ -461,16 +461,19 @@ def test_the_plain_page_has_no_query_for_the_variants(client, site):
 
 @pytest.mark.parametrize('name', ['Newsstand', ''],
                          ids=['named', 'unnamed'])
-def test_a_date_adds_three_queries_whatever_it_finds(client, site, name):
+def test_the_queries_of_a_date_are_the_same_whatever_it_finds(
+  client, site, name):
     """A date adds three queries to those of the same page without a
     date: the variants of the issues, the base issues of the items on
-    variants, and the variants of these. The number stays the same for
-    one variant of each issue and for three; the name of an unnamed
-    variant reads its base issue ("[unnamed variant]")."""
+    variants, and the variants of these. It saves one for each item on a
+    variant, whose cover otherwise reads its base issue alone. The number
+    stays the same for one variant of each issue and for three; the name
+    of an unnamed variant reads its base issue ("[unnamed variant]")."""
     bases = [_issue(site, number=str(number)) for number in range(1, 5)]
     items = [_item(site, base) for base in bases[:2]]
     items += [_item(site, _variant(site, base, 'Own', created=BEFORE))
               for base in bases[2:]]
+    on_variants = 2
     urls = (_url(site), _url(site, variants_since=DAY))
     text = '[%s]' % (name or 'unnamed variant')
     for new in (1, 3):
@@ -486,7 +489,7 @@ def test_a_date_adds_three_queries_whatever_it_finds(client, site, name):
         for item in items:
             assert [text in label for _, label in _named(
               page, site, item)] == [True] * new
-        assert count == plain + 3
+        assert count == plain + 3 - on_variants
 
 
 def test_the_queries_do_not_grow_with_the_items(client, site):
