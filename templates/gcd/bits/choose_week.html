@@ -1,26 +1,34 @@
 {% load i18n %}
 {% with no=None %}
-{% querystring page=no date=no year=no month=no week=no day=no as kept_query %}
+{% querystring page=no year=no month=no week=no day=no as kept_query %}
 
-<div class="h-8 flex">
-  <a class="rounded-s-lg flex items-center justify-center h-8
+<div class="sm:h-8 flex">
+  <a class="rounded-s-lg flex items-center justify-center sm:h-8
             navigation-bar-box-link"
      href="{{ choose_url_before }}{{ kept_query }}">&#5176;
 {% trans "week before" %}</a>
-    <form class="items-center flex px-1" method="GET"
+    <form class="items-center flex flex-wrap px-1" method="GET"
           action="{{ choose_url }}"
           >
       {% include "gcd/bits/tw_hidden_query.html" %}
-      <span class="flex items-center h-8 justify-center navigation-bar-box-link">year:</span>
-      <input type="number" name="year" class="w-20" required
-             min="1001" max="9998" value="{{ shown_year }}">
-      <span class="flex items-center h-8 justify-center navigation-bar-box-link">week:</span>
-      <input type="number" name="week" class="w-16" required
-             min="1" max="53" value="{{ shown_week }}">
+      <label class="flex">
+        <span class="flex items-center h-8 justify-center
+                     navigation-bar-box-link">{% trans "year:" %}</span>
+        {% with name="year" numbers=years shown=shown_year %}
+          {% include "gcd/bits/choose_number.html" %}
+        {% endwith %}
+      </label>
+      <label class="flex">
+        <span class="flex items-center h-8 justify-center
+                     navigation-bar-box-link">{% trans "week:" %}</span>
+        {% with name="week" numbers=weeks shown=shown_week %}
+          {% include "gcd/bits/choose_number.html" %}
+        {% endwith %}
+      </label>
       <input class="px-2 py-0 h-7 bg-blue-100 border border-gray-400 hover:bg-blue-300 rounded" type="submit" value="{% trans 'Go' %}">
     </form>
   {% if choose_url_after %}
-  <a class="rounded-e-lg flex items-center justify-center h-8
+  <a class="rounded-e-lg flex items-center justify-center sm:h-8
             navigation-bar-box-link"
      href="{{ choose_url_after }}{{ kept_query }}">
     {% trans "week after" %} &#5171;</a>

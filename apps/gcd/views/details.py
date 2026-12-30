@@ -5,6 +5,7 @@
 import re
 from math import ceil
 from urllib.parse import urlencode, quote
+from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 from operator import attrgetter
 from random import randint, choice
@@ -22,6 +23,7 @@ from django.http import HttpResponseRedirect, Http404, JsonResponse, \
                         HttpResponse
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.utils.dates import MONTHS
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.template.defaultfilters import pluralize
@@ -274,22 +276,48 @@ def generic_sortable_list(request, items, table, template, context,
 
 def _years_to_choose(first_year, shown_year):
     """
-    Return the years of the list in bits/choose_date.html, newest first:
-    from first_year to today, and as far as shown_year if that is outside,
-    as on the months after December of this year.
+    Return the years of the list in bits/choose_date.html and
+    bits/choose_week.html, newest first: from first_year to today, and as
+    far as shown_year if that is outside, as on the months after December
+    of this year.
     """
     return range(max(date.today().year, shown_year),
                  min(first_year, shown_year) - 1, -1)
 
 
+def _date_to_choose(first_year, shown_date):
+    """
+    Return the context of bits/choose_date.html: the entries of its lists
+    and the date on which they open.
+    """
+    return {'years': _years_to_choose(first_year, shown_date.year),
+            'months': MONTHS.items(),
+            'days': range(1, 32),
+            'shown_date': shown_date}
+
+
+def _oldest_on_sale_year():
+    """
+    Return the first year of the on-sale weekly and monthly lists, this
+    year if no issue has an on-sale date. The dates with a '?' are left
+    out, as the publisher pages do for the latest on-sale date: their year
+    can be unknown or partial.
+    """
+    oldest = Issue.objects.filter(deleted=False) \
+                          .exclude(on_sale_date='') \
+                          .exclude(on_sale_date__contains='?') \
+                          .order_by('on_sale_date') \
+                          .values_list('on_sale_date', flat=True).first()
+    return int(oldest[:4]) if oldest else date.today().year
+
+
 def _redirect_to_date(request, url_name, **kwargs):
     """
     Redirect to the list of another date with the filters and the order of
-    the list; the date is in the path and the page number was of the old
-    list, so their names leave the query.
+    the list; the date is in the path, so its names leave the query.
     """
-    query = request.GET.copy()
-    for name in ('page', 'date', 'year', 'month', 'week', 'day'):
+    query = _query_to_keep(request)
+    for name in ('year', 'month', 'week', 'day'):
         query.pop(name, None)
     return HttpResponseRedirect(
       urlresolvers.reverse(url_name, kwargs=kwargs, query=query))
@@ -305,7 +333,7 @@ def _form_with_chosen_values(filter):
     form = filter.form
     for name in ('country', 'language', 'publisher'):
         chosen = form.cleaned_data.get(name)
-        if chosen and name not in form.fields:
+        if chosen:
             form.fields[name] = filter.filters[name].field
             field = form[name].field
             field.queryset = field.queryset.filter(
@@ -317,18 +345,13 @@ def _handle_date_picker(request, url_reverse,
                         show_date=None, monthly=False, kwargs={}):
     try:
         daily = not monthly
-        if daily and 'date' in request.GET:
-            # The date field of bits/choose_date.html; the links with
-            # year, month and day are read below.
-            requested_date = date.fromisoformat(request.GET['date'])
-            return _redirect_to_date(
-              request, url_reverse,
-              show_date=requested_date.isoformat()), False
-        elif 'year' in request.GET:
+        if 'year' in request.GET:
             year = int(request.GET['year'])
             month = int(request.GET['month'])
             if daily:
-                day = int(request.GET['day'])
+                # The list of days has 31 of them, for every month.
+                day = min(int(request.GET['day']),
+                          monthrange(year, month)[1])
                 # Do a redirect, otherwise pagination links point to today
                 requested_date = date(year, month, day)
                 show_date = requested_date.strftime('%Y-%m-%d')
@@ -1754,9 +1777,7 @@ def publisher_monthly_covers(request,
           'item_name': 'issue',
           'plural_suffix': 's',
           'heading': heading,
-          'years': _years_to_choose(publisher.year_began or 1900,
-                                    start_date.year),
-          'shown_date': start_date,
+          **_date_to_choose(publisher.year_began or 1900, start_date),
           'yearly': yearly,
           'choose_url': choose_url,
           'choose_url_after': choose_url_after,
@@ -1855,9 +1876,7 @@ def publisher_monthly_covers(request,
           'publisher': publisher,
           'date': start_date,
           'monthly': True,
-          'years': _years_to_choose(publisher.year_began or 1900,
-                                    start_date.year),
-          'shown_date': start_date,
+          **_date_to_choose(publisher.year_began or 1900, start_date),
           'yearly': yearly,
           'choose_url': choose_url,
           'choose_url_after': choose_url_after,
@@ -3306,8 +3325,7 @@ def daily_covers(request, show_date=None, user=False):
         'plural_suffix': 's',
         'publisher': publisher,
         'heading': 'uploaded on %s' % show_date,
-        'years': range(date.today().year, 2003, -1),
-        'shown_date': requested_date,
+        **_date_to_choose(2004, requested_date),
         'daily': True,
         'choose_url_before': urlresolvers.reverse(
           '%scovers_by_date' % ('my_' if user else ''),
@@ -3521,8 +3539,7 @@ def daily_changes(request, show_date=None, user=False):
       request, 'gcd/status/daily_changes.html',
       {
         'date': show_date,
-        'years': range(date.today().year, 2009, -1),
-        'shown_date': requested_date,
+        **_date_to_choose(2010, requested_date),
         'daily': True,
         'choose_url_before': urlresolvers.reverse(
           '%schanges_by_date' % ('my_' if user else ''),
@@ -3643,6 +3660,8 @@ def do_on_sale_weekly(request, year=None, week=None, variant=True):
         'items': issues_on_sale,
         'heading': heading,
         'choose_week': True,
+        'years': _years_to_choose(_oldest_on_sale_year(), year),
+        'weeks': range(1, 54),
         'shown_year': year,
         'shown_week': week,
         'choose_url': choose_url,
@@ -3757,11 +3776,6 @@ def do_on_sale_monthly(request, year=None, month=None, variant=True):
                                             kwargs={
                                               'year': date_after.year,
                                               'month': date_after.month})
-    # Leave out the dates with a '?', as the publisher pages do for the
-    # latest on-sale date: their year can be unknown or partial.
-    oldest = Issue.objects.exclude(on_sale_date='') \
-                          .exclude(on_sale_date__contains='?') \
-                          .order_by('on_sale_date')[0]
 
     cross_link = urlresolvers.reverse("on_sale_weekly",
                                       kwargs={'year': start_date.year,
@@ -3770,9 +3784,7 @@ def do_on_sale_monthly(request, year=None, month=None, variant=True):
 
     vars = {
         'items': issues_on_sale,
-        'years': _years_to_choose(int(oldest.on_sale_date[:4]),
-                                  start_date.year),
-        'shown_date': start_date,
+        **_date_to_choose(_oldest_on_sale_year(), start_date),
         'heading': heading,
         'choose_url': choose_url,
         'choose_url_after': choose_url_after,

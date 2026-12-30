@@ -1,9 +1,9 @@
 {% load i18n %}
 {% with no=None %}
-{% querystring page=no date=no year=no month=no week=no day=no as kept_query %}
+{% querystring page=no year=no month=no week=no day=no as kept_query %}
 
-<div class="h-8 flex">
-  <a class="rounded-s-lg flex items-center justify-center h-8
+<div class="sm:h-8 flex">
+  <a class="rounded-s-lg flex items-center justify-center sm:h-8
             navigation-bar-box-link"
      href="{{ choose_url_before }}{{ kept_query }}">&#5176;
   {% if daily %}
@@ -18,75 +18,28 @@
           action="{{ choose_url }}"
           style="display:inline">
       {% include "gcd/bits/tw_hidden_query.html" %}
-      {% if daily %}
-      <input type="date" name="date" required
-             aria-label="{% trans 'Date:' %}"
-             value="{{ shown_date|date:'Y-m-d' }}"
-             min="{{ years|last }}-01-01" max="{% now 'Y-m-d' %}">
-      {% else %}
-      <select name="year">
-        {% for year in years  %}
-        <option value="{{ year }}"
-                {% if year == shown_date.year %}selected{% endif %}>
-          {{ year }}
+      {% trans "Year" as label %}
+      {% with name="year" numbers=years shown=shown_date.year %}
+        {% include "gcd/bits/choose_number.html" %}
+      {% endwith %}
+      <select name="month" aria-label="{% trans 'Month' %}">
+        {% for number, month in months %}
+        <option value="{{ number }}"
+                {% if number == shown_date.month %}selected{% endif %}>
+          {{ month }}
         </option>
         {% endfor %}
       </select>
-      <select name="month">
-        <option value="1"
-                {% if shown_date.month == 1 %}selected{% endif %}>
-          {% trans 'January' %}
-        </option>
-        <option value="2"
-                {% if shown_date.month == 2 %}selected{% endif %}>
-          {% trans 'February' %}
-        </option>
-        <option value="3"
-                {% if shown_date.month == 3 %}selected{% endif %}>
-          {% trans 'March' %}
-        </option>
-        <option value="4"
-                {% if shown_date.month == 4 %}selected{% endif %}>
-          {% trans 'April' %}
-        </option>
-        <option value="5"
-                {% if shown_date.month == 5 %}selected{% endif %}>
-          {% trans 'May' %}
-        </option>
-        <option value="6"
-                {% if shown_date.month == 6 %}selected{% endif %}>
-          {% trans 'June' %}
-        </option>
-        <option value="7"
-                {% if shown_date.month == 7 %}selected{% endif %}>
-          {% trans 'July' %}
-        </option>
-        <option value="8"
-                {% if shown_date.month == 8 %}selected{% endif %}>
-          {% trans 'August' %}
-        </option>
-        <option value="9"
-                {% if shown_date.month == 9 %}selected{% endif %}>
-          {% trans 'September' %}
-        </option>
-        <option value="10"
-                {% if shown_date.month == 10 %}selected{% endif %}>
-          {% trans 'October' %}
-        </option>
-        <option value="11"
-                {% if shown_date.month == 11 %}selected{% endif %}>
-          {% trans 'November' %}
-        </option>
-        <option value="12"
-                {% if shown_date.month == 12 %}selected{% endif %}>
-          {% trans 'December' %}
-        </option>
-      </select>
+      {% if daily %}
+      {% trans "Day" as label %}
+      {% with name="day" numbers=days shown=shown_date.day %}
+        {% include "gcd/bits/choose_number.html" %}
+      {% endwith %}
       {% endif %}
       <input class="px-2 py-0 h-7 bg-blue-100 border border-gray-400 hover:bg-blue-300 me-1 rounded" type="submit" value="{% trans 'Go' %}">
     </form>
   {% if choose_url_after %}
-  <a class="rounded-e-lg flex items-center justify-center h-8
+  <a class="rounded-e-lg flex items-center justify-center sm:h-8
             navigation-bar-box-link"
      href="{{ choose_url_after }}{{ kept_query }}">
     {% if daily %}

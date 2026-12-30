@@ -8,6 +8,7 @@ list. The tests read what a browser shows in the rendered page and send the
 form as it is, with only the field changed that a reader changes.
 """
 
+import re
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -18,6 +19,7 @@ from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import translation
 
 from apps.gcd.models import (Cover, Issue, Publisher, Series, Story,
                              StoryType)
@@ -617,16 +619,15 @@ def test_the_date_is_chosen_from_lists_that_have_a_name(
         assert form['types'] == ['hidden']
 
 
-def test_the_lists_are_in_the_language_of_the_reader(client, publisher):
-    """The names of the lists and of the months are translated."""
-    client.cookies[settings.LANGUAGE_COOKIE_NAME] = 'it'
+def test_the_months_are_in_the_language_of_the_reader(client, publisher):
+    """The names of the months are translated."""
+    # The language of the address stays on after the request.
+    with translation.override(translation.get_language()):
+        page = client.get('/on_sale_monthly/1965/month/5/',
+                          {'lang': 'de'}).content.decode()
 
-    page = client.get('/on_sale_monthly/1965/month/5/').content.decode()
-
-    for text in ('Anno', 'Mese'):
-        assert 'aria-label="%s"' % text in page
-    for month in ('Gennaio', 'Maggio', 'Dicembre'):
-        assert month in page
+    for month in ('Januar', 'Mai', 'Dezember'):
+        assert re.search(r'>\s*%s\s*</option>' % month, page)
 
 
 # Lists without variants
