@@ -203,7 +203,8 @@ function keyDate(pubDate, onSaleDate) {
 }
 
 // The words of a date that do not change its key date.
-var dateWords = /^(early|mid|late|circa|ca|s|of|de|del|st|nd|rd|th|er|o|º|년|일)$/;
+var dateWords =
+    /^(early|mid|late|circa|ca|s|of|de|del|st|nd|rd|th|er|o|º|년|일)$/;
 
 // The order of days, months and years in one date, and in a text of one or
 // more dates: "5 May 1990", "May 5-12 1990", "December 1989-January 1990".
