@@ -638,6 +638,8 @@ def indexer_hiding(client, catalog):
         pk=STORY_TYPES[name],
         defaults={'name': name, 'sort_code': 1000 + STORY_TYPES[name]})[0]
         for name in ('cover', 'letters_page')]
+    StoryType.objects.get_or_create(
+        pk=STORY_TYPES['ad'], defaults={'name': 'ad', 'sort_code': 1002})
     user = get_user_model().objects.create_user('sequence-detail-reader')
     indexer = Indexer.objects.create(
         user=user, country=catalog['issue'].series.country,
@@ -649,16 +651,19 @@ def indexer_hiding(client, catalog):
 
 def _issue_with_hidden_sequences(catalog, hidden, number):
     """
-    Give the issue a cover, a comic story and then number letters pages,
-    each with every detail, a group and a reprint; return the sequences.
+    Give the issue a cover, a comic story, an ad and then number letters
+    pages, each with every detail, a group and a reprint; return them.
     """
     cover, letters = hidden
+    ad = StoryType.objects.get(pk=STORY_TYPES['ad'])
     other_issue = Issue.objects.create(
         series=catalog['issue'].series, number='2', sort_code=2,
         key_date='1960-01-00')
     sequences = [catalog['story'](f'Sequence {name}')
-                 for name in ['zero', 'one'] + ['hidden'] * number]
-    for sequence, kind in zip(sequences, [cover, None] + [letters] * number):
+                 for name in ['zero', 'one', 'two'] +
+                 ['hidden'] * number]
+    for sequence, kind in zip(sequences,
+                              [cover, None, ad] + [letters] * number):
         if kind:
             sequence.type = kind
             sequence.save()
@@ -674,10 +679,11 @@ def test_nothing_is_read_for_the_sequences_that_the_indexer_hides(
     The page shows no details of the sequences whose type the signed-in
     indexer hides, so it reads none; the table of contents lists them,
     with a link to the page with all details. The cover shows with its
-    details although the indexer hides covers. The page with all details
-    reads and shows every sequence.
+    details although the indexer hides covers. An ad shows without its
+    details, so the page reads none for it either. The page with all
+    details reads and shows every sequence.
     """
-    cover, comic, *pages = _issue_with_hidden_sequences(
+    cover, comic, ad, *pages = _issue_with_hidden_sequences(
         catalog, indexer_hiding, 2)
     issue = catalog['issue']
 
@@ -692,7 +698,9 @@ def test_nothing_is_read_for_the_sequences_that_the_indexer_hides(
         rb'<a name="toc_(\d+)" href="([^"]*)"', html))
     for page in pages:
         assert links[str(page.pk).encode()].startswith(b'?issue_detail=2#')
-    assert links[str(comic.pk).encode()] == f'#{comic.pk}'.encode()
+    for sequence in (comic, ad):
+        assert links[str(sequence.pk).encode()] == \
+            f'#{sequence.pk}'.encode()
     # The table of contents shows the features of every sequence.
     asked = [ids for query in queries
              if '`gcd_story_feature_name`' not in query['sql']
@@ -705,12 +713,15 @@ def test_nothing_is_read_for_the_sequences_that_the_indexer_hides(
              or any(f'`{table}`' in query['sql'] for table in DETAIL_TABLES)]
     read = {int(pk) for ids in asked for pk in ids.split(',')}
     assert {cover.pk, comic.pk} <= read
-    assert not read & {page.pk for page in pages}
+    assert not read & {sequence.pk for sequence in (ad, *pages)}
 
     everything, _ = _published(client, issue)
     assert everything == _legacy(client, issue)[0]
-    for sequence in (cover, comic, *pages):
+    for sequence in (cover, comic, ad, *pages):
         assert f'id="character-tabs-{sequence.pk}"'.encode() in everything
+    for page in pages:
+        assert (f'<a name="toc_{page.pk}" href="?issue_detail=2#{page.pk}"'
+                .encode() in everything)
 
 
 def test_the_types_that_the_indexer_hides_are_read_once(

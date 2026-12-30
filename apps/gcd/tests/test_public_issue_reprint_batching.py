@@ -699,22 +699,26 @@ def _ids_asked(queries, source):
     return found
 
 
+@pytest.mark.parametrize('kind', ['preview', 'comics-form ad'])
 def test_the_further_reprints_of_an_ad_that_is_not_shown_are_not_read(
-        client, catalog):
+        client, catalog, kind):
     """
     The reprint line of a comic story leaves out its reprint in an ad, so
-    the page does not read where that ad is reprinted. A preview lists
-    the ad, and the page reads the further reprints of it.
+    the page does not read where that ad is reprinted. A preview and a
+    comics-form ad list their ads, and the page reads the further
+    reprints of these ads together.
     """
     make_issue, story = catalog
     issue = make_issue('1950-01-00')
     comic = story(issue, 'Comic story with an ad')
-    promo = story(issue, 'Preview with an ad', kind='preview')
+    promo = story(issue, 'Promotion with two ads', kind=kind)
     left_out = story(make_issue('1951-01-00'), 'Ad left out', kind='ad')
     listed = story(make_issue('1952-01-00'), 'Ad listed', kind='ad')
+    second = story(make_issue('1952-02-00'), 'Second ad listed', kind='ad')
     for origin, target, note in (
         (comic, left_out, 'Comic story in the ad'),
-        (promo, listed, 'Preview in the ad'),
+        (promo, listed, 'Promotion in the ad'),
+        (promo, second, 'Promotion in the second ad'),
         (left_out, story(make_issue('1953-01-00'), 'Further of left out'),
          'Further reprint of the ad left out'),
         (listed, story(make_issue('1954-01-00'), 'Further of listed'),
@@ -727,11 +731,14 @@ def test_the_further_reprints_of_an_ad_that_is_not_shown_are_not_read(
     assert html == _without_batching(client, issue)[0]
     assert b'Comic story in the ad' not in html
     assert b'Further reprint of the ad left out' not in html
-    assert b'Preview in the ad' in html
+    assert b'Promotion in the ad' in html
+    assert b'Promotion in the second ad' in html
     assert b'Further reprint of the ad listed' in html
     asked = _ids_asked(queries, 'origin')
     assert left_out.pk not in asked
-    assert asked.count(listed.pk) == 1
+    assert asked.count(listed.pk) == asked.count(second.pk) == 1
+    assert any({listed.pk, second.pk} <= set(_ids_asked([query], 'origin'))
+               for query in queries)
 
 
 def test_an_ad_shown_only_as_a_further_reprint_is_read_with_its_level(
@@ -740,7 +747,8 @@ def test_an_ad_shown_only_as_a_further_reprint_is_read_with_its_level(
     The first sequence leaves out its reprint in an ad. The others are
     reprinted in a sequence that is reprinted in the first one, so their
     lines list that ad and its reprints as further reprints, with the
-    publisher code of its issue. The page reads them once for all.
+    publisher code of its issue. The page reads them once for all, also
+    when the first sequence is the source of another sequence shown.
     """
     make_issue, story = catalog
     issue = make_issue('1950-01-00')
@@ -755,9 +763,13 @@ def test_an_ad_shown_only_as_a_further_reprint_is_read_with_its_level(
     middle = story(make_issue('1949-01-00'), 'Middle sequence')
     others = [story(issue, f'Other sequence {number}')
               for number in range(1, 4)]
+    between = story(make_issue('1948-01-00'), 'Between sequence')
+    later = story(issue, 'Later sequence')
     _, bare_queries = _published(client, issue)
     links = [(first, ad, 'First in the ad'), (ad, last, 'Ad in the last'),
-             (middle, first, 'Middle in the first')]
+             (middle, first, 'Middle in the first'),
+             (first, between, 'First in the one between'),
+             (between, later, 'Between in the later')]
     links += [(other, middle, f'{other.title} in the middle')
               for other in others]
     for origin, target, note in links:
@@ -770,6 +782,7 @@ def test_an_ad_shown_only_as_a_further_reprint_is_read_with_its_level(
     assert html.count(b'Ad in the last') == len(others)
     asked = _ids_asked(queries, 'origin')
     assert sorted(asked) == sorted(
-        [first.pk, middle.pk, ad.pk, last.pk] +
+        [first.pk, middle.pk, ad.pk, last.pk, between.pk,
+         later.pk] +
         [other.pk for other in others])
     assert _code_reads(queries) == _code_reads(bare_queries) + 1
