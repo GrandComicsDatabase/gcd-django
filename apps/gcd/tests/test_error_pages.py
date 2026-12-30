@@ -4,6 +4,7 @@ from urllib.parse import quote
 
 import pytest
 from django.core.cache import cache
+from django.template.loader import render_to_string
 from django.urls import get_resolver, reverse
 
 GITHUB_NEW_ISSUE = \
@@ -64,6 +65,18 @@ def test_the_login_page_gives_its_own_address(client):
     assert response.status_code == 200
     assert 'bug_file_loc=%s&amp;' % quote(
       'http://testserver%s?a=b' % path) in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_without_a_request_the_links_to_report_an_error_have_no_address():
+    """A page rendered without a request still has the links to report an
+    error, in the page footer and to GitHub, with an empty address."""
+    footer_link = 'enter_bug.cgi?product=GCD&amp;bug_file_loc=&amp;short_desc='
+
+    assert footer_link in render_to_string('gcd/fine_print.html')
+    page = render_to_string('404.html')
+    assert footer_link in page
+    assert '%s?body=Occurred+at+"' % GITHUB_NEW_ISSUE in page
 
 
 @pytest.mark.django_db
