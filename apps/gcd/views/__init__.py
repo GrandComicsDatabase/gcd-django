@@ -133,6 +133,11 @@ class ResponsePaginator(object):
         if alpha:
             alpha_paginator = AlphaPaginator(queryset, per_page=per_page)
             self.vars['alpha_paginator'] = alpha_paginator
+            if known_count is None:
+                # The letter pages read one row per object of the same
+                # queryset, so their count is the one the DiggPaginator
+                # would ask the database for; the page numbers use it.
+                self.p.count = alpha_paginator.count
 
     def paginate(self, request):
         page_num = 1

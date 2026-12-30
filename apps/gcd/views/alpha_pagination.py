@@ -4,26 +4,6 @@ from django.core.paginator import InvalidPage
 # alphabetical pagination is based on
 # https://djangosnippets.org/snippets/2732/
 
-# the get_field-routine comes from
-# http://stackoverflow.com/questions/20235807/how-to-get-foreign-key-values-with-getattr-from-models
-
-
-def get_repr(value):
-    if callable(value):
-        return '%s' % value()
-    return value
-
-
-def get_field(instance, field):
-    field_path = field.split('__')
-    attr = instance
-    for elem in field_path:
-        try:
-            attr = get_repr(getattr(attr, elem))
-        except AttributeError:
-            return None
-    return attr
-
 
 class AlphaPaginator(object):
     """Pagination for string-based objects"""
@@ -32,7 +12,13 @@ class AlphaPaginator(object):
                  allow_empty_first_page=True):
         # ignore allow_empty_first_page and orphans, just here for compliance
         self.page_range = []
-        self.object_list = queryset
+        # Only the value of the first ordering key of the model is read for
+        # each object, not the object; with its pk, so that a distinct
+        # queryset still gives one row per object. The pages hold these
+        # values.
+        ordering_field = queryset.model._meta.ordering[0]
+        rows = queryset.order_by().values_list('pk', ordering_field)
+        self.object_list = [value for pk, value in rows]
         self.count = len(self.object_list)
         self.number_offset = 0
 
@@ -41,18 +27,13 @@ class AlphaPaginator(object):
         chunks = {}
 
         # we sort them by the first model ordering key
-        for obj in self.object_list:
-            if queryset:
-                obj_str = str(get_field(obj, obj._meta.ordering[0]))
-            else:
-                obj_str = str(obj)
-
-            letter = str.upper(obj_str[0])
+        for value in self.object_list:
+            letter = str.upper(str(value)[0])
 
             if letter not in chunks:
                 chunks[letter] = []
 
-            chunks[letter].append(obj)
+            chunks[letter].append(value)
 
         # the process for assigning objects to each page
         current_page = NamePage(self)

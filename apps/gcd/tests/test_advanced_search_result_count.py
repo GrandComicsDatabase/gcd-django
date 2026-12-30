@@ -19,6 +19,22 @@ from apps.stddata.models import Country, Language
 PROCESS = '/search/advanced/process/'
 SERIES = 'Exact Count Fixture'
 
+# The start of the page select of an Advanced Query on MySQL: an
+# optimizer hint that gives the range optimizer the memory for the list
+# of the matching ids (search._range_memory_for_id_lists).
+PAGE_HINT = 'select /*+ set_var(range_optimizer_max_mem_size='
+
+
+def page_select_start():
+    """
+    Return how the page select of an Advanced Query starts on the test
+    database, in lower case: with PAGE_HINT on MySQL, with no hint on
+    MariaDB, which has no such variable.
+    """
+    if connection.mysql_is_mariadb:
+        return 'select distinct '
+    return PAGE_HINT
+
 
 def request_for(target='issue', **values):
     request = RequestFactory().get(
@@ -89,8 +105,16 @@ def test_advanced_issue_count_and_page_queries(client, count_series):
             if re.match(r'\s*select count\(\*\) from \(select distinct gcd_issue\.id\b',
                         sql):
                 counts.append(sql)
-            if sql.startswith('select distinct gcd_issue.id') and 'limit 101' in sql:
-                page_selects.append(sql.split(' from ', 1)[0])
+            # On MySQL the page select, and only it, starts with an
+            # optimizer hint (search._range_memory_for_id_lists); the
+            # hint selects no column.
+            page_sql = re.sub(r'^select /\*\+.*?\*/\s*', 'select ', sql)
+            if (page_sql.startswith('select distinct gcd_issue.id')
+                    and 'limit 101' in sql):
+                assert sql.startswith(page_select_start())
+                page_selects.append(page_sql.split(' from ', 1)[0])
+            else:
+                assert '/*+' not in sql, sql
             if sql.startswith('select gcd_issue.id') and 'gcd_issue.id in (' in sql:
                 hydrations.append(sql)
         assert len(counts) == 1
@@ -185,7 +209,6 @@ def test_advanced_issue_count_with_populated_keywords(client, count_series):
 @pytest.mark.parametrize(('options', 'status'), [
     ({'sort': 'issue', '_export': 'db_json'}, 403),
     ({'sort': 'issue', 'per_page': 101}, 200),
-    ({}, 200),
 ])
 def test_advanced_issue_page_keeps_original_fetch_outside_optimized_scope(
     client, count_series, monkeypatch, options, status,
@@ -203,6 +226,30 @@ def test_advanced_issue_page_keeps_original_fetch_outside_optimized_scope(
         assert [row.record.pk for row in response.context['table'].paginated_rows] == [
             issue.pk,
         ]
+
+
+@pytest.mark.django_db
+def test_advanced_issue_page_keeps_original_fetch_for_unordered_rows(
+    count_series, monkeypatch,
+):
+    """
+    Unordered rows keep the original fetch (#1128): an id slice of an
+    unordered DISTINCT query is no defined page. An Advanced Query is
+    always ordered now (its order ends with the id), so the rows here
+    are made unordered directly.
+    """
+    issue = Issue.objects.create(series=count_series, number='1',
+                                 sort_code=1)
+    hydrate = MagicMock(
+        side_effect=AssertionError('Should use the original fetch'))
+    monkeypatch.setattr(QuerySet, 'in_bulk', hydrate)
+
+    data = search._AdvancedPageData(
+        Issue.objects.filter(series=count_series).order_by(),
+        Issue.objects.all())
+
+    assert [row.pk for row in data[0:101]] == [issue.pk]
+    hydrate.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -244,13 +291,10 @@ def test_paginator_uses_a_known_zero_without_counting():
 ])
 def test_guard_and_cover_page_sizes(monkeypatch, target, count, page_size):
     items = MagicMock()
-    if target == 'issue':
-        cleared_order = items.order_by.return_value
-        issue_ids = cleared_order.values.return_value
-        id_count = issue_ids.distinct.return_value.count
-        id_count.return_value = count
-    else:
-        items.count.return_value = count
+    cleared_order = items.order_by.return_value
+    row_ids = cleared_order.values.return_value
+    id_count = row_ids.distinct.return_value.count
+    id_count.return_value = count
     rendered = HttpResponse('results')
     rejected = HttpResponse('too many')
     render_results = MagicMock(return_value=rendered)
@@ -262,15 +306,11 @@ def test_guard_and_cover_page_sizes(monkeypatch, target, count, page_size):
     monkeypatch.setattr(search, 'CoverIssuePublisherEditTable', MagicMock())
 
     response = search.process_advanced(request_for(target))
-    if target == 'issue':
-        items.order_by.assert_called_once_with()
-        cleared_order.values.assert_called_once_with('pk')
-        issue_ids.distinct.assert_called_once_with()
-        id_count.assert_called_once_with()
-        items.count.assert_not_called()
-    else:
-        items.order_by.assert_not_called()
-        items.count.assert_called_once_with()
+    items.order_by.assert_called_once_with()
+    cleared_order.values.assert_called_once_with('pk')
+    row_ids.distinct.assert_called_once_with()
+    id_count.assert_called_once_with()
+    items.count.assert_not_called()
     if page_size is None:
         assert response is rejected
         assert 'More than 50,000 results' in render_error.call_args.args[1]
@@ -297,7 +337,7 @@ def test_dedicated_csv_counts_issues_once(monkeypatch, count, allowed):
     render_error = MagicMock(return_value=HttpResponse('too many'))
     monkeypatch.setattr(search, 'do_advanced_search',
                         lambda req: (items, 'issue'))
-    monkeypatch.setattr(search, 'render_to_csv_response', render_csv)
+    monkeypatch.setattr(search, 'raw_export_response', render_csv)
     monkeypatch.setattr(search, 'render_error', render_error)
 
     response = search.process_advanced(request, export_csv=True)
@@ -313,9 +353,7 @@ def test_dedicated_csv_counts_issues_once(monkeypatch, count, allowed):
 
     assert response is render_csv.return_value
     render_error.assert_not_called()
-    assert items.values.call_args.args[0] == 'id'
-    render_csv.assert_called_once_with(items.values.return_value,
-                                       append_datestamp=True)
+    render_csv.assert_called_once_with(items, 'db_csv')
 
 
 def test_random_result_still_redirects_before_rendering(monkeypatch):

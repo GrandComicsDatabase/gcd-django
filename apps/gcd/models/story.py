@@ -20,6 +20,7 @@ from .character import CharacterNameDetail, CharacterRelation, Group, \
                        GroupNameDetail, Universe, Multiverse
 from .creator import CreatorNameDetail, CreatorSignature
 from .feature import Feature, FeatureLogo, FeatureNameDetail
+from .support import whole_genre_q
 from .support_tables import render_publisher
 
 # TODO rename STORY_TYPES to SEQUENCE_TYPES
@@ -1299,6 +1300,27 @@ class Story(GcdData):
     def __str__(self):
         from apps.gcd.templatetags.display import show_story_short
         return show_story_short(self, no_number=True, markup=False)
+
+
+def story_genre_q(genre, prefix=''):
+    """
+    Return the condition for the sequences that show genre on the issue
+    page, as a whole genre of their own or of a linked feature (the
+    wiki, Genre: "for stories with features, the Genres from both the
+    feature and from the story are displayed").
+
+    The feature half reads the links to the feature names, as the issue
+    page does, leaves out a deleted name or feature, and is a subquery
+    on the link table that MySQL runs once, so no join repeats a row.
+    prefix leads from the searched model to the sequence ('story__' for
+    issues). Used by the Genre field of the Advanced Query.
+    """
+    linked = Story.feature_name.through.objects.filter(
+        whole_genre_q('featurenamedetail__feature__genre', genre),
+        featurenamedetail__deleted=False,
+        featurenamedetail__feature__deleted=False).values('story_id')
+    return (whole_genre_q(prefix + 'genre', genre) |
+            Q(**{prefix + 'id__in': linked}))
 
 
 class BiblioEntry(Story):

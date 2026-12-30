@@ -7,7 +7,7 @@ from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
 from operator import attrgetter
-from random import randint, choice
+from random import randint, choice, choices
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
                              Exists, OuterRef, Subquery, Prefetch, \
@@ -228,18 +228,66 @@ def configure_table(request, table, page):
                    page=min(page.number, last_page))
 
 
+# The fields that the raw downloads leave out: the dates and the deleted
+# flag of a record, and fields that hold several values.
+RAW_EXPORT_LEFT_OUT = {'created', 'modified', 'deleted', 'keywords',
+                       'tagged_items', 'awards', 'portrait', 'sample_scan'}
+
+
+def raw_export_response(items, export_format):
+    """
+    Return the raw database download of the rows of items, in their
+    order: a CSV file for export_format 'db_csv', else a JSON list.
+
+    Used by generic_sortable_list for ?_export=db_csv and db_json (the
+    links "Download the raw database fields ... as .csv or .json" under
+    a sortable table) and by process_advanced for the CSV download of an
+    Advanced Query.
+
+    - A ForeignKey is selected by its column (series_id), and the CSV
+      header and the JSON keys keep the field name (series). Django
+      sorts by a selected column of the same name as an order term
+      ('series') rather than by the ordering of the related model, so
+      the rows did not follow the order of the result pages.
+    - Every other field, a many-to-many one included, is selected by
+      its name, which is its JSON key; its CSV header is the one
+      render_to_csv_response gives it (brand_emblem for the brand
+      emblems of an issue).
+    """
+    fields = ['id']
+    names = {}
+    for field in items.model._meta.get_fields():
+        if field.auto_created or field.name in RAW_EXPORT_LEFT_OUT:
+            continue
+        if field.concrete and field.attname != field.name:
+            fields.append(field.attname)
+            names[field.attname] = field.name
+        else:
+            fields.append(field.name)
+    rows = items.values(*fields)
+    if export_format == 'db_csv':
+        headers = {attname: items.model._meta.get_field(name).verbose_name
+                   for attname, name in names.items()}
+        return render_to_csv_response(rows, append_datestamp=True,
+                                      field_header_map=headers)
+    data = [{names.get(key, key): value for key, value in row.items()}
+            for row in rows]
+    return JsonResponse(data, safe=False)
+
+
 def generic_sortable_list(request, items, table, template, context,
                           per_page=100, *, known_count=None):
-    paginator = ResponsePaginator(items, per_page=per_page, vars=context,
-                                  known_count=known_count)
-    page = paginator.paginate(request)
-    request_get = request.GET.copy()
-    request_get.pop('page', None)
-    query_string = request_get.urlencode()
-    configure_table(request, table, page)
+    """
+    Serves a sortable list: the HTML page of the table, or a download.
+
+    A download (?_export) holds every row of the list, in the order of
+    ?sort for the table formats, so it returns before the paginator: the
+    count of the rows and the rows of one page are only for the page.
+    """
     export_format = request.GET.get("_export", None)
     if TableExport.is_valid_format(export_format):
         if request.user.is_authenticated:
+            RequestConfig(request, paginate=False).configure(table)
             exporter = TableExport(export_format, table)
             return exporter.response("table.{}".format(export_format))
         else:
@@ -253,20 +301,15 @@ def generic_sortable_list(request, items, table, template, context,
                 "Login required to download the shown data as JSON/YAML file.",
                 status=403
             )
-        fields = [f.name for f in items.model._meta.get_fields()
-                  if f.auto_created is False]
-        fields = [f for f in fields if f not in {'created', 'modified',
-                                                 'deleted', 'keywords',
-                                                 'tagged_items', 'awards',
-                                                 'portrait', 'sample_scan'}]
-        fields.insert(0, 'id')
-        if export_format == 'db_csv':
-            return render_to_csv_response(items.values(*fields),
-                                          append_datestamp=True)
-        if export_format == 'db_json':
-            data = list(items.values(*fields))
-            return JsonResponse(data, safe=False)
+        return raw_export_response(items, export_format)
 
+    paginator = ResponsePaginator(items, per_page=per_page, vars=context,
+                                  known_count=known_count)
+    page = paginator.paginate(request)
+    request_get = request.GET.copy()
+    request_get.pop('page', None)
+    query_string = request_get.urlencode()
+    configure_table(request, table, page)
     context['table'] = table
     context['query_string'] = query_string
     return render(request, template, context)
@@ -336,7 +379,8 @@ def _handle_date_picker(request, url_reverse,
         return (year, month), True
 
 
-def _get_random_cover_image(request, object, object_filter, object_name):
+def _get_random_cover_image(request, object, object_filter, object_name,
+                            series=None):
     """
     Retrieve a random cover image for a given object.
 
@@ -352,6 +396,12 @@ def _get_random_cover_image(request, object, object_filter, object_name):
                        querying covers (e.g., 'series', 'publisher').
         object_name: Human-readable name of the object type for use in alt
                      text.
+        series: Optional queryset of the series of the object. When it is
+                given, one of its series with a gallery is drawn first,
+                weighted by its issue count (issues without variants), and
+                the cover is drawn among the covers of that series only, so
+                the covers of a large publisher are not all read. The draw
+                is then close to uniform over the covers, not exact.
 
     Returns:
         tuple: A tuple containing:
@@ -370,9 +420,23 @@ def _get_random_cover_image(request, object, object_filter, object_name):
     image_tag = ''
     selected_issue = None
     if not page or page == '1':
-        pks = Cover.objects.filter(
-          **{'issue__%s' % object_filter: object},
-          deleted=False).values_list('pk', flat=True)
+        if series is None:
+            covers = Cover.objects.filter(
+              **{'issue__%s' % object_filter: object})
+        else:
+            # exclude, not filter(has_gallery=True): MySQL cannot
+            # intersect indexes on a <> condition, so it reads the
+            # publisher's series by their publisher index only.
+            drawn = series.exclude(has_gallery=False)\
+                          .filter(issue_count__gt=0)\
+                          .values_list('id', 'issue_count')
+            if drawn:
+                ids, counts = zip(*drawn)
+                covers = Cover.objects.filter(
+                  issue__series_id=choices(ids, weights=counts)[0])
+            else:
+                covers = Cover.objects.none()
+        pks = covers.filter(deleted=False).values_list('pk', flat=True)
         if pks:
             random_pk = choice(pks)
             selected_cover = Cover.objects.get(pk=random_pk)
@@ -718,6 +782,13 @@ def _get_creator_names_for_checklist(creator):
 
 
 def creator_series(request, creator_id, country=None, language=None):
+    """
+    Show the series with credits of a creator (/creator/<id>/series/).
+
+    The publisher, the country of the publisher and the publication
+    type that each row shows are prefetched, for the rows of the page
+    or of the download, so that a row reads none of them alone.
+    """
     if '_export' in request.GET:
         if request.GET['_export'] in ['db_csv', 'db_json']:
             return render(request, 'indexer/error.html',
@@ -730,7 +801,8 @@ def creator_series(request, creator_id, country=None, language=None):
       issue__story__credits__creator__in=names,
       issue__story__type__id__in=CORE_TYPES,
       issue__story__credits__deleted=False,
-      issue__story__credits__credit_type__id__lt=6).distinct()
+      issue__story__credits__credit_type__id__lt=6).distinct()\
+        .prefetch_related('publisher__country', 'publication_type')
     if country:
         country = get_object_or_404(Country, code=country)
         series = series.filter(country=country)
@@ -1425,25 +1497,27 @@ def publisher(request, publisher_id):
 
 def show_publisher(request, publisher, preview=False):
     publisher_series = publisher.active_series()
-    image_tag, selected_issue = _get_random_cover_image(request,
-                                                        publisher,
-                                                        'series__publisher',
-                                                        'Publisher')
+    image_tag, selected_issue = _get_random_cover_image(
+      request, publisher, 'series__publisher', 'Publisher',
+      series=publisher_series)
 
+    # exclude, not filter(is_current=True): MySQL cannot intersect
+    # indexes on a <> condition, so it counts the publisher's series by
+    # their publisher index only.
     context = {'publisher': publisher,
-               'current': publisher.series_set.filter(deleted=False,
-                                                      is_current=True),
+               'current': publisher_series.exclude(is_current=False),
                'error_subject': publisher,
                'image_tag': image_tag,
                'image_issue': selected_issue,
                'preview': preview}
     paginator = ResponsePaginator(publisher_series, per_page=100, vars=context,
                                   alpha=True)
-    page_number = paginator.paginate(request).number
-    # doing select_related above looks like a more costly query for
-    # ResponsePaginator
-    publisher_series = publisher.active_series().select_related('first_issue',
-                                                                'last_issue')
+    paginator.paginate(request)
+    # The issues and publication types are read for the rows of the page
+    # only: joined, the database would read them for every series it
+    # sorts, as for the Covers sort, before it keeps the page.
+    publisher_series = publisher.active_series().prefetch_related(
+      'first_issue', 'last_issue', 'publication_type')
     if 'sort' in request.GET:
         extra_string = 'sort=%s' % (request.GET['sort'])
         if request.GET['sort'] != 'name' and \
@@ -1458,13 +1532,14 @@ def show_publisher(request, publisher, preview=False):
     table = SeriesTable(publisher_series,
                         template_name=TW_SORT_TABLE_TEMPLATE,
                         order_by=('name'))
-    RequestConfig(request, paginate={'per_page': 100,
-                                     'page': page_number}).configure(table)
     context['table'] = table
     context['extra_string'] = extra_string
 
+    # generic_sortable_list orders and paginates the table; the count of
+    # the series comes from the letter read of the paginator above.
     return generic_sortable_list(request, publisher_series, table,
-                                 'gcd/details/tw_publisher.html', context)
+                                 'gcd/details/tw_publisher.html', context,
+                                 known_count=paginator.p.count)
 
 
 def show_publisher_issues(request, publisher_id):
@@ -1497,8 +1572,13 @@ def show_publisher_issues(request, publisher_id):
 
 def show_publisher_current_series(request, publisher_id):
     publisher = get_gcd_object(Publisher, publisher_id)
-    current_series = publisher.active_series().filter(deleted=False,
-                                                      is_current=True)
+    # exclude, not filter(is_current=True), as for the number of current
+    # series on the publisher page. The first issues and publication
+    # types are read for the rows of the page only, as on the publisher
+    # page; a current series shows "present", so its last issue is not
+    # read.
+    current_series = publisher.active_series().exclude(
+      is_current=False).prefetch_related('first_issue', 'publication_type')
 
     context = {'object': publisher,
                'description': 'showing current series',
@@ -5295,6 +5375,14 @@ def character_issues_series(request, character_id, series_id,
 
 
 def character_series(request, character_id, universe_id=None):
+    """
+    Show the series in which a character appears
+    (/character/<id>/series/).
+
+    The country of the publisher and the publication type that each row
+    shows are prefetched for the rows of the page, so that a row reads
+    neither alone.
+    """
     character = get_gcd_object(Character, character_id)
     filter_character, universe_id, link_universe_id = \
         _resolve_character_universe(character, universe_id)
@@ -5315,7 +5403,8 @@ def character_series(request, character_id, universe_id=None):
       (character,))
 
     series = Series.objects.filter(**query).distinct()\
-        .select_related('publisher')
+        .select_related('publisher')\
+        .prefetch_related('publisher__country', 'publication_type')
     filter = filter_series(request, series)
     filter.filters.pop('language')
     series = filter.qs

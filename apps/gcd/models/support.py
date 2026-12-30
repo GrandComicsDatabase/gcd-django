@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+import re
+
+from django.db.models import Q
+
 # translations of genre names. Once we have real considerations about
 # internationalization this probably will be elsewhere
 GENRES = {
@@ -336,3 +340,23 @@ GENRES = {
            'guerra',
            'velho oeste'],
 }
+
+
+def whole_genre_q(field, genre):
+    """
+    Return the condition that the genres in field hold genre as a whole
+    genre.
+
+    The genres of a sequence or a feature are one text separated by
+    semicolons (the wiki, Genre), so Genre animal must not find
+    "anthropomorphic-funny animals", another official genre. Case and
+    spaces around the semicolons are ignored, as rows of old imports
+    hold "Superhero" or "Adventure;Humor ". Used by the Genre field of
+    the Advanced Query, through story_genre_q of models/story.py.
+
+    The plain text test comes first: it is cheaper than the regular
+    expression, which then runs only on the texts that hold the genre.
+    """
+    return (Q(**{field + '__icontains': genre}) &
+            Q(**{field + '__iregex':
+                 r'(^|;)\s*' + re.escape(genre) + r'\s*(;|$)'}))
