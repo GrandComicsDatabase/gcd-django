@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 from decimal import Decimal
+from urllib.parse import urlsplit
+
 from stdnum import ean as stdean
 from stdnum import isbn as stdisbn
 
@@ -66,6 +68,25 @@ def back_url(context):
            require_https=request.is_secure()):
             return url
     return home
+
+
+@register.simple_tag(takes_context=True)
+def page_address(context):
+    """
+    The whole address of the page, as the links to report an error give
+    it. It leaves out the parameters key and next, which do not tell
+    what the page shows. Empty without a request.
+    """
+    request = context.get('request')
+    if request is None:
+        return ''
+    address = request.build_absolute_uri()
+    if 'key' not in request.GET and 'next' not in request.GET:
+        return address
+    query = request.GET.copy()
+    query.pop('key', None)
+    query.pop('next', None)
+    return urlsplit(address)._replace(query=query.urlencode()).geturl()
 
 
 @register.filter(name='split')
