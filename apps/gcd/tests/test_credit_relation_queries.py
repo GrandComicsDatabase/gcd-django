@@ -20,10 +20,11 @@ from django.db.models import prefetch_related_objects
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import CreditType, Issue, Story, StoryCredit
+from apps.gcd.models import (CreditType, Issue, Story, StoryCredit,
+                             StoryType)
 from apps.gcd.models.creator import (NAME_TYPES, CreatorNameDetail,
                                      CreatorRelation, RelationType)
-from apps.gcd.models.story import CREDIT_TYPES
+from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
 from apps.gcd.templatetags.credits import show_credit
 from apps.gcd.tests.test_cover_checklist_queries import _group_covers
 from apps.gcd.tests.test_creator_latin_name import (_creator, _credit,
@@ -316,6 +317,34 @@ def test_the_credits_of_a_sequence_loaded_alone_read_their_names_at_once():
         counts.append(len(queries))
 
     assert counts == [7] * 4
+
+
+def test_a_cover_sequence_reads_the_names_of_all_roles_at_once():
+    """The cover sequence that Issue.get_cover_sequence reads has its
+    credits loaded, but not their names. It shows a credit in each of the
+    five roles in as many queries as one credit."""
+    story = _story()
+    story.type, _ = StoryType.objects.get_or_create(
+        id=STORY_TYPES['cover'], defaults={'name': 'cover', 'sort_code': 6})
+    story.save()
+    roles = ['script', 'pencils', 'inks', 'colors', 'letters']
+    counts = []
+    for added in (roles[:1], roles[1:]):
+        for role in added:
+            credit_type, _ = CreditType.objects.get_or_create(
+                id=CREDIT_TYPES[role],
+                defaults={'name': role, 'sort_code': CREDIT_TYPES[role]})
+            StoryCredit.objects.create(
+                creator=_related('studio', 'Studio %s' % role, ['Boss']),
+                story=story, credit_type=credit_type)
+        cover = Issue.objects.get(pk=story.issue_id).get_cover_sequence()
+        with CaptureQueriesContext(connection) as queries:
+            text = ' '.join(page_text(show_credit(cover, role))
+                            for role in roles)
+        counts.append(len(queries))
+
+    assert text.count(' of Boss') == 5
+    assert counts[1] == counts[0]
 
 
 @pytest.mark.parametrize('load', [False, True])
