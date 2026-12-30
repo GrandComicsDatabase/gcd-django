@@ -11134,9 +11134,7 @@ class CreatorNonComicWorkRevision(Revision):
 
     def _pre_initial_save(self, fork=False, fork_source=None,
                           exclude=frozenset(), **kwargs):
-        """Fill the form with the years in the way an editor types them."""
-        years = self.creator_non_comic_work.display_years()
-        self.work_years = years.replace(' ?', '?')
+        self.work_years = self.creator_non_comic_work.display_years()
 
     def _do_complete_added_revision(self, creator):
         self.creator = creator
@@ -11235,9 +11233,7 @@ class PreviewCreatorNonComicWork(CreatorNonComicWork):
         proxy = True
 
     def display_years(self):
-        """The years typed in the form, with the mark as the page has it."""
-        years = self.revision.work_years.replace(' ?', '?')
-        return years.replace('?', ' ?')
+        return self.revision.work_years
 
     @property
     def data_source(self):

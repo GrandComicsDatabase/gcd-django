@@ -18,6 +18,8 @@ def uncertain_text(value, uncertain):
     Return a year or date with its question mark: '1990 ?'. A missing one
     (none, empty or 0) is ''. Used by the tables, by _display_year and by
     the filter uncertain_year. Some templates write the same mark themselves.
+    The births and deaths of creators and the years of their non-comic works
+    keep '1990?'.
     """
     if not value:
         return ''

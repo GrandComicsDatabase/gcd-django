@@ -331,7 +331,7 @@ def test_flag_of_a_missing_year_keeps_its_cell():
 def test_change_of_a_non_comic_work_keeps_its_years(editor, client):
     """
     The form of a change holds the years as an editor types them, so that
-    the compare page shows no change. The preview shows them as the page.
+    the compare page shows no change. The preview shows the same text.
     """
     def changeset(state):
         """A change of the work in the given state."""
@@ -353,9 +353,6 @@ def test_change_of_a_non_comic_work_keeps_its_years(editor, client):
 
     assert revision.work_years == '1976?; 1980'
     client.force_login(editor)
-    for typed in ('1976?; 1980', '1976 ?; 1980'):
-        revision.work_years = typed
-        revision.save()
-        page = client.get(
-          '/creator_non_comic_work/revision/%d/preview/' % revision.id)
-        assert '1976 ?; 1980' in page.content.decode()
+    page = client.get(
+      '/creator_non_comic_work/revision/%d/preview/' % revision.id)
+    assert '1976?; 1980' in page.content.decode()

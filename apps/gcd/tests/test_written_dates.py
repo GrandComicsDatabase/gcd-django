@@ -11,9 +11,10 @@ Sources:
 - wiki, Unknown Series Began date: "This field will be allowed to be left
   empty if the 'Year Began Uncertain' checkbox is checked." A series keeps
   the unknown year as 0, and the pages show it as '?';
-- wiki, Missing PubDates: "(1951 ? series)": a guessed year has one form
-  everywhere, '1990 ?'. Only a birth or death keeps '1978?', as its year,
-  month and day each have their own mark.
+- wiki, Missing PubDates: "(1951 ? series)": a guessed year is '1990 ?'.
+  Two kinds keep '1978?': a birth or death, as its year, month and day each
+  have their own mark, and the years of a non-comic work, one text that the
+  editor types.
 """
 
 import csv
@@ -757,11 +758,11 @@ def test_membership_of_a_creator(client, creator, began, ended, flag, shown):
 
 
 @pytest.mark.parametrize('years, shown', (
-  ('1990', '1990'), ('1991?', '1991 ?'), ('1990 1991 1992', '1990 - 1992'),
-  ('1990? 1991?', '1990 ?; 1991 ?'), ('1990 1992?', '1990; 1992 ?'),
-  ('1990 1991 1993?', '1990 - 1991; 1993 ?')))
+  ('1990', '1990'), ('1991?', '1991?'), ('1990 1991 1992', '1990 - 1992'),
+  ('1990? 1991?', '1990?; 1991?'), ('1990 1992?', '1990; 1992?'),
+  ('1990 1991 1993?', '1990 - 1991; 1993?')))
 def test_years_of_a_non_comic_work(client, creator, years, shown):
-    """The years of a work: at the creator and on its own page."""
+    """The years of a work as typed: at the creator and on its own page."""
     work = CreatorNonComicWork.objects.create(
       creator=creator, publication_title='Test Work',
       work_type=NonComicWorkType.objects.create(type='some kind'))

@@ -1129,8 +1129,9 @@ class CreatorNonComicWork(GcdData):
         years = self.noncomicworkyears.all()
         if not years:
             return ''
-        year_string = _display_year(years[0].work_year,
-                                    years[0].work_year_uncertain)
+        year_string = '%d' % years[0].work_year
+        if years[0].work_year_uncertain:
+            year_string += '?'
         year_before = years[0]
         year_range = False
         for year in years[1:]:
@@ -1140,13 +1141,20 @@ class CreatorNonComicWork(GcdData):
                 year_range = True
             else:
                 if year_range:
-                    year_string += ' - %d' % year_before.work_year
-                year_string += '; %s' % _display_year(
-                  year.work_year, year.work_year_uncertain)
+                    year_string += ' - %d; %d' % (year_before.work_year,
+                                                  year.work_year)
+                    if year.work_year_uncertain:
+                        year_string += '?'
+                else:
+                    year_string += '; %d' % (year.work_year)
+                    if year.work_year_uncertain:
+                        year_string += '?'
                 year_range = False
             year_before = year
         if year_range:
-            year_string += ' - %d' % year.work_year
+            year_string += ' - %d' % (year.work_year)
+            if year.work_year_uncertain:
+                year_string += '?'
         return year_string
 
     def get_absolute_url(self):
