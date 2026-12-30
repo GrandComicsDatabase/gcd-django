@@ -30,7 +30,8 @@ GCD :: Multiverse :: {{ multiverse.name }}
     <tr>
       <td> <a href ="{{ universe.get_absolute_url }}">{{ universe.name }}</a> </td>
       <td> <a href ="{{ universe.get_absolute_url }}">{{ universe.designation }}</a> </td>
-      <td> {{ universe.year_first_published|default:"" }} </td>
+      <td> {% if universe.year_first_published %}
+        {{ universe.display_year_first_published }}{% endif %} </td>
     </tr>
   {% endfor %}
   </tbody>

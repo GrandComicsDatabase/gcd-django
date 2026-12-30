@@ -76,6 +76,47 @@ def render_publisher(value, addon=''):
     return mark_safe(display_publisher) + absolute_url(value) + mark_safe(addon)
 
 
+def uncertain_text(value, uncertain):
+    """
+    Return a year or date with its question mark: '1990 ?'. A missing one
+    (none, empty or 0) is ''. Used by the tables, by _display_year and by
+    the filter uncertain_year. Some templates write the same mark themselves.
+    The births and deaths of creators and the years of their non-comic works
+    keep '1990?'.
+    """
+    if not value:
+        return ''
+    if uncertain:
+        return '%s ?' % value
+    return str(value)
+
+
+def _display_year(year, flag):
+    """
+    Return a year with its question mark, a missing one as '?'. Used by the
+    pages and names of records with a year and by the names in the change
+    queues.
+    """
+    return uncertain_text(year, flag) or '?'
+
+
+class UncertainColumn(tables.Column):
+    """
+    A year or date with the question mark of its field <accessor>_uncertain,
+    or the default of the table for a year 0. A download holds the plain
+    value. Used by each list with such a column.
+    """
+    def render(self, value, record, bound_column):
+        """Return the cell of the page."""
+        flag = tables.A('%s_uncertain' % bound_column.accessor)
+        return uncertain_text(value, flag.resolve(record)) or \
+            bound_column.default
+
+    def value(self, value):
+        """Return the cell of a download."""
+        return value
+
+
 class DailyChangesTable(tables.Table):
     change_history = tables.Column(accessor='id', orderable=False,
                                    verbose_name='Change History')
