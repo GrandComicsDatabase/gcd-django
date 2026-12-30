@@ -1,0 +1,50 @@
+{% extends "gcd/tw_base_view.html" %}
+
+{% load static %}
+{% load django_tables2 %}
+
+{% block css %}
+<link rel="stylesheet" type="text/css"
+      href="{% static 'css/output.css' %}"/>
+{% endblock %}
+
+{% block title %}
+  GCD :: Series :: {{ series.name }} :: Numbering
+{% endblock %}
+
+{% block nav_bar %}
+  {{ block.super }}
+  <nav class="flex items-center justify-between flex-wrap bg-blue-100
+              px-1 lg:px-2">
+    <div class="flex-1 font-bold text-2xl self-start">
+      <a href="{{ series.get_absolute_url }}">
+        {{ series.object_page_name }}
+      </a>
+    </div>
+    {% include "gcd/bits/tw_pagination_bar.html" %}
+  </nav>
+{% endblock %}
+
+{% block view_body %}
+<div>
+  <ul>
+    <li>
+      <span class="font-bold">Publisher:</span>
+      <a href="{{ series.publisher.get_absolute_url }}">
+        {{ series.publisher }}
+      </a>
+    </li>
+  </ul>
+  <h3 class="mt-2">
+    Issues along the Series Bonds from {{ series.name }}
+  </h3>
+  Displaying {{ page.start_index }} to {{ page.end_index }} of
+  {{ page.paginator.count }}
+  issue{{ page.paginator.count|pluralize:'s' }}.
+  {% if page.paginator.count %}
+    {% render_table table %}
+  {% else %}
+    <p>No issues found.</p>
+  {% endif %}
+</div>
+{% endblock %}
