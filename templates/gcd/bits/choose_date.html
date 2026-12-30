@@ -16,7 +16,7 @@
   </a>
     <form method="GET"
           action="{{ choose_url }}"
-          style="display:inline">
+          style="display:inline" autocomplete="off">
       {% include "gcd/bits/tw_hidden_query.html" %}
       {% trans "Year" as label %}
       {% with name="year" numbers=years shown=shown_date.year %}
@@ -38,6 +38,7 @@
       {% endif %}
       <input class="px-2 py-0 h-7 bg-blue-100 border border-gray-400 hover:bg-blue-300 me-1 rounded" type="submit" value="{% trans 'Go' %}">
     </form>
+    {% include "gcd/bits/choose_reset.html" %}
   {% if choose_url_after %}
   <a class="rounded-e-lg flex items-center justify-center sm:h-8
             navigation-bar-box-link"

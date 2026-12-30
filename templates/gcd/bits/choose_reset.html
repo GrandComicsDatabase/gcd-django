@@ -1,0 +1,9 @@
+<script>
+  // A browser that kept the page for Back shows the lists as they were left.
+  {
+    const form = document.currentScript.previousElementSibling
+    addEventListener("pageshow", event => {
+      if (event.persisted) form.reset()
+    })
+  }
+</script>

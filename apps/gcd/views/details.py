@@ -274,23 +274,23 @@ def generic_sortable_list(request, items, table, template, context,
     return render(request, template, context)
 
 
-def _years_to_choose(first_year, shown_year):
+def _years_to_choose(first_year, shown_year, ahead=1):
     """
     Return the years of the list in bits/choose_date.html and
     bits/choose_week.html, newest first: from first_year to today, and as
-    far as shown_year if that is outside, as on the months after December
-    of this year.
+    far as shown_year if that is outside. One year more is offered,
+    for the issues of next year; with ahead=0 it is not.
     """
-    return range(max(date.today().year, shown_year),
+    return range(max(date.today().year, shown_year) + ahead,
                  min(first_year, shown_year) - 1, -1)
 
 
-def _date_to_choose(first_year, shown_date):
+def _date_to_choose(first_year, shown_date, ahead=1):
     """
     Return the context of bits/choose_date.html: the entries of its lists
     and the date on which they open.
     """
-    return {'years': _years_to_choose(first_year, shown_date.year),
+    return {'years': _years_to_choose(first_year, shown_date.year, ahead),
             'months': MONTHS.items(),
             'days': range(1, 32),
             'shown_date': shown_date}
@@ -325,18 +325,18 @@ def _redirect_to_date(request, url_name, **kwargs):
 
 def _form_with_chosen_values(filter):
     """
-    Return the form of the filter. An empty list has no values to offer
-    and its form has lost the country, language and publisher; the ones
-    the reader has chosen, on this date or on another, come back checked,
-    so that the page shows why it is empty and the filter can be taken off.
+    Return the form of the filter. It offers only the values of the rows;
+    the country, language and publisher that the reader has chosen, on this
+    date or on another, come back checked also if they have no row, so that
+    the page shows every filter that is on and each can be taken off.
     """
     form = filter.form
     for name in ('country', 'language', 'publisher'):
         chosen = form.cleaned_data.get(name)
         if chosen:
-            form.fields[name] = filter.filters[name].field
-            field = form[name].field
-            field.queryset = field.queryset.filter(
+            every = filter.filters[name].field
+            form.fields.setdefault(name, every)
+            form[name].field.queryset = every.queryset.filter(
               pk__in=[value.pk for value in chosen])
     return form
 
@@ -377,7 +377,6 @@ def _handle_date_picker(request, url_reverse,
                 month = date.today().month
     except (TypeError, ValueError):
         if monthly:
-            kwargs = {}
             kwargs['year'] = date.today().year
             kwargs['month'] = date.today().month
             return _redirect_to_date(request, url_reverse, **kwargs), False
@@ -3325,7 +3324,7 @@ def daily_covers(request, show_date=None, user=False):
         'plural_suffix': 's',
         'publisher': publisher,
         'heading': 'uploaded on %s' % show_date,
-        **_date_to_choose(2004, requested_date),
+        **_date_to_choose(2004, requested_date, ahead=0),
         'daily': True,
         'choose_url_before': urlresolvers.reverse(
           '%scovers_by_date' % ('my_' if user else ''),
@@ -3539,7 +3538,7 @@ def daily_changes(request, show_date=None, user=False):
       request, 'gcd/status/daily_changes.html',
       {
         'date': show_date,
-        **_date_to_choose(2010, requested_date),
+        **_date_to_choose(2010, requested_date, ahead=0),
         'daily': True,
         'choose_url_before': urlresolvers.reverse(
           '%schanges_by_date' % ('my_' if user else ''),
@@ -3610,7 +3609,10 @@ def do_on_sale_weekly(request, year=None, week=None, variant=True):
     try:
         if 'week' in request.GET:
             year = int(request.GET['year'])
-            week = int(request.GET['week'])
+            # The list of weeks has 53 of them, for every year; 28 December
+            # is always in the last week of its year.
+            week = min(int(request.GET['week']),
+                       date(year, 12, 28).isocalendar().week)
             # Do a redirect, otherwise pagination links point to today
             return _redirect_to_date(request, 'on_sale_weekly' + no_variant,
                                      year=year, week=week), None

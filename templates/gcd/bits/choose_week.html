@@ -8,7 +8,7 @@
      href="{{ choose_url_before }}{{ kept_query }}">&#5176;
 {% trans "week before" %}</a>
     <form class="items-center flex flex-wrap px-1" method="GET"
-          action="{{ choose_url }}"
+          action="{{ choose_url }}" autocomplete="off"
           >
       {% include "gcd/bits/tw_hidden_query.html" %}
       <label class="flex">
@@ -27,6 +27,7 @@
       </label>
       <input class="px-2 py-0 h-7 bg-blue-100 border border-gray-400 hover:bg-blue-300 rounded" type="submit" value="{% trans 'Go' %}">
     </form>
+    {% include "gcd/bits/choose_reset.html" %}
   {% if choose_url_after %}
   <a class="rounded-e-lg flex items-center justify-center sm:h-8
             navigation-bar-box-link"
