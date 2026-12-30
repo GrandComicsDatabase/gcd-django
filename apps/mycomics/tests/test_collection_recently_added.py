@@ -1,5 +1,6 @@
 """The items of a My Comics collection sorted by when they were added."""
 import importlib
+import re
 from html.parser import HTMLParser
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
@@ -965,3 +966,62 @@ def test_cards_show_no_text_for_the_sort(client, site):
     default = _view(client, site.have)
     assert _Page(default).cards == expected
     assert sorted(_Page(_click(client, default, 'Added')).cards) == expected
+
+
+def _open_as(client, site, reader):
+    """Logs in the owner, the other collector or nobody, and opens the have
+    collection, which is public, for this reader."""
+    site.have.public = True
+    site.have.save()
+    client.logout()
+    if reader:
+        client.force_login(getattr(site, reader))
+    return _view(client, site.have)
+
+
+@pytest.mark.parametrize('reader', ['owner', 'reader', None])
+def test_heading_has_the_color_of_my_comics(client, site, reader):
+    """The links that sort the covers stand on the light red of the bars of
+    My Comics, not on the blue of the pages of the GCD."""
+    page = _open_as(client, site, reader).content.decode()
+    heads = re.findall(r'<thead class="([^"]*)"', page)
+    assert [names.split() for names in heads] == [['bg-red-100']]
+
+
+def _selected_box(response):
+    """The boxes of the page with the button Move Selected, each read as a
+    page of its own."""
+    boxes = re.findall(r'<div class="[^"]*\bborder\b[^"]*">((?:(?!</?div).)*)'
+                       r'</div>', response.content.decode(), re.S)
+    return [_Page(SimpleNamespace(content=box.encode())) for box in boxes
+            if 'Move Selected' in box]
+
+
+def test_sort_links_stand_with_the_selected_buttons(client, site):
+    """The owner gets the links that sort the covers in the box of Move
+    Selected and Remove Selected, before the buttons, and nowhere else;
+    also on a sorted page."""
+    response = _open_as(client, site, 'owner')
+    for page in (response, _click(client, response, 'Added')):
+        box, = _selected_box(page)
+        names = [text.strip(ARROWS) for text, _ in box.head_links]
+        assert names == ['Issue', 'Added']
+        assert [text for text, _ in box.buttons] == ['Move Selected',
+                                                     'Remove Selected']
+        assert _Page(page).head_links == box.head_links
+        html = page.content.decode()
+        assert html.index('<thead') < html.index('Select all on this page')
+
+
+@pytest.mark.parametrize('reader', ['reader', None])
+def test_reader_gets_the_sort_links_alone(client, site, reader):
+    """A reader of a public collection gets the two links once, and neither
+    the box nor its buttons."""
+    response = _open_as(client, site, reader)
+    page = _Page(response)
+    assert [text.strip(ARROWS) for text, _ in page.head_links] == [
+      'Issue', 'Added']
+    assert _selected_box(response) == []
+    html = response.content.decode()
+    for text in ('Move Selected', 'Remove Selected', 'Select all on this'):
+        assert text not in html
