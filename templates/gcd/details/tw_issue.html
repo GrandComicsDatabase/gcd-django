@@ -45,10 +45,10 @@
           Editing:
         {% elif not issue.id %}
           {% translate "Editing" context "credit" %}:
-        {% else %}
+        {% else %}{% translate "Editing" context "credit" as editing %}
         <button type="button" class="link-no-visited hover:underline"
                 hx-get="/issue/{{ issue.id }}/editing/history/"
-                hx-target="body" hx-swap="beforeend">{% translate "Editing" context "credit" %}:</button>
+                hx-target="body" hx-swap="beforeend">{{ editing }}:</button>
         {% endif %}
       </span>
          {% show_bare_creator_credits issue "issue_editing" show_sources %}
