@@ -1,4 +1,5 @@
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext_lazy as _
 
 import django_tables2 as tables
 
@@ -15,7 +16,7 @@ def render_publisher(value, addon=''):
 
 class DailyChangesTable(tables.Table):
     change_history = tables.Column(accessor='id', orderable=False,
-                                   verbose_name='Change History')
+                                   verbose_name=_('Change History'))
 
     def __init__(self, *args, **kwargs):
         data_source = None
@@ -76,6 +77,6 @@ class DailyChangesTable(tables.Table):
         super().__init__(*args, **kwargs)
 
     def render_change_history(self, record):
-        name_link = '<a href="%shistory">Change History</a>' % (
-          record.get_absolute_url())
+        name_link = '<a href="%shistory">%s</a>' % (
+          record.get_absolute_url(), _('Change History'))
         return mark_safe(name_link)

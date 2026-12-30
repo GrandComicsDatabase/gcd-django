@@ -6,7 +6,7 @@
 {% load credits %}
 
 {% block title %}
-GCD :: Award :: {{ award.name }}
+GCD :: {% trans "Award" %} :: {{ award.name }}
 {% endblock %}
 
 {% block header %}
@@ -25,7 +25,7 @@ GCD :: Award :: {{ award.name }}
       <div class="flex">
         <div>
           {% if award.notes and page.number == 1 %}
-          <h3>Notes:</h3>
+          <h3>{% trans "Notes:" %}</h3>
           {{ award.notes|urlizetrunc:75|linebreaksbr }}
           {% endif %}
         </div>
@@ -40,9 +40,9 @@ GCD :: Award :: {{ award.name }}
   <table class="border">
     <thead class="sortable_heading">
       <tr class="bg-blue-100 [&>th]:px-1">
-        <th> Name </th>
-        <th> Recipient </th>
-        <th> Year Awarded </th>
+        <th> {% trans "Name" %} </th>
+        <th> {% trans "Recipient" %} </th>
+        <th> {% trans "Year Awarded" %} </th>
       </tr>
     </thead>
     <tbody class="sortable_listing">
@@ -64,7 +64,7 @@ GCD :: Award :: {{ award.name }}
   {% endwith %}
   {% if request.user.is_authenticated %}
   <btn class="btn btn-blue-editing"><a href="{% url 'select_award_recipient' award_id=award.id %}">
-    Add Award</a></btn>
+    {% trans "Add Award" %}</a></btn>
   {% endif %}
 {% endblock editing %}
 

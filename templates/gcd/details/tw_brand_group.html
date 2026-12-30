@@ -6,7 +6,7 @@
 {% load django_tables2 %}
 
 {% block title %}
-  GCD :: Publisher's Brand Group :: {{ brand.name }}
+  GCD :: {% trans "Publisher's Brand Group" %} :: {{ brand.name }}
 {% endblock %}
 
 {% block header %}
@@ -33,13 +33,17 @@
       <div class="flex ps-1">
         <div>
           <ul>
-            <li><span class="font-bold">{{ brand.parent }}: <a href="{{ brand.parent.get_absolute_url }}brands/">Publisher's Brand Groups</a></span></li>
+            <li><span class="font-bold">{{ brand.parent }}: <a
+                href="{{ brand.parent.get_absolute_url }}brands/"
+                >{% trans "Publisher's Brand Groups" %}</a></span></li>
           </ul>
-          {% with object=brand function="Publishing" %}
+          {% with object=brand %}
+            {% trans "Comics Publishing:" as comics_label %}
+            {% trans "Overall Publishing:" as overall_label %}
             {% include "gcd/bits/publisher_years.html" %}
           {% endwith %}
           <ul>
-            <li><span class="font-bold">Number of Issues:</span>
+            <li><span class="font-bold">{% trans "Number of Issues:" %}</span>
               {{ brand.issue_count }} (not counting variants)</li>
           </ul>
         </div>
@@ -47,13 +51,13 @@
       <table class="[&_:is(th,td):where(:nth-child(1),)]:font-bold">
         {% if brand.url %}
         <tr>
-          <td class="ps-1">Web Site:</td>
+          <td class="ps-1">{% trans "Web Site:" %}</td>
           <td><a href="{{ brand.url }}">{{ brand.url }}</a></td>
         </tr>
         {% endif %}
         {% if brand.has_keywords %}
           <tr>
-            <td class="ps-1">Keywords:</td>
+            <td class="ps-1">{% trans "Keywords:" %}</td>
             <td>{{ brand.display_keywords }}</td>
           </tr>
         {% endif %}
@@ -66,11 +70,11 @@
 {% block content %}
 {% if not page.has_previous %}
   {% if brand.notes %}
-  <h3 class="mt-2">Notes:</h3>
+  <h3 class="mt-2">{% trans "Notes:" %}</h3>
     {{ brand.notes|render_markdown }}
   {% endif %}
   {% if brand.active_emblems.exists %}
-  <h3 class="mt-2">Publisher's Brand Emblems:</h3>
+  <h3 class="mt-2">{% trans "Publisher's Brand Emblems:" %}</h3>
   {% render_table brand_emblems_table %}
   {% endif %}
 {% endif %}
@@ -78,7 +82,7 @@
 {% if page.paginator.count %}
 {% render_table table %}
 {% else %}
-<p>No issues found.</p>
+<p>{% trans "No issues found." %}</p>
 {% endif %}
 {% endblock content %}
 
@@ -88,7 +92,7 @@
   {% endwith %}
   {% if request.user.is_authenticated %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_brand_via_group' brand_group_id=brand.id %}">
-    Add Publisher's Brand Emblem
+    {% trans "Add Publisher's Brand Emblem" %}
   </a></btn>
   {% endif %}
 {% endblock editing %}

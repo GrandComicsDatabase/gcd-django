@@ -29,6 +29,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -379,9 +380,24 @@ def _get_random_cover_image(request, object, object_filter, object_name):
             selected_issue = selected_cover.issue
             image_tag = get_image_tag(cover=selected_cover,
                                       zoom_level=ZOOM_MEDIUM,
-                                      alt_text='Random Cover from %s'
-                                               % object_name)
+                                      alt_text=_random_cover_alt_text(
+                                        object_name))
     return image_tag, selected_issue
+
+
+def _random_cover_alt_text(object_name):
+    """
+    Returns the alt text of the random cover of the publisher, indicia
+    publisher, brand group and brand emblem pages in the language of the
+    page, for the object_name that the view gives to
+    _get_random_cover_image. Each name has its own whole sentence, so
+    that a language can put the words in its own order.
+    """
+    return {'Publisher': _('Random Cover from Publisher'),
+            'Indicia Publisher': _('Random Cover from Indicia Publisher'),
+            'Brand': _('Random Cover from Brand'),
+            'Brand Emblem': _('Random Cover from Brand Emblem'),
+            }[object_name]
 
 
 def creator(request, creator_id):
@@ -2012,7 +2028,8 @@ def show_brand_use(request, brand_use_id):
         selected_cover = selected_issue.cover_set.first()
         image_tag = get_image_tag(cover=selected_cover,
                                   zoom_level=ZOOM_MEDIUM,
-                                  alt_text='Random Cover from %s' % brand_use)
+                                  alt_text=_('Random Cover from %s')
+                                  % brand_use)
 
     context = {'brand_use': brand_use,
                'error_subject': '%s' % brand_use,
@@ -2070,8 +2087,9 @@ def publisher_brands(request, publisher_id):
 
     context = {'item_name': "publisher's brand group",
                'plural_suffix': 's',
-               'heading': mark_safe('used at <a href="%s">%s</a>' % (
-                                    publisher.get_absolute_url(), publisher))}
+               'heading': mark_safe(_('used at %(publisher)s') % {
+                 'publisher': '<a href="%s">%s</a>' % (
+                   publisher.get_absolute_url(), publisher)})}
 
     table = BrandGroupPublisherTable(
       brands,
@@ -2113,8 +2131,9 @@ def publisher_brand_uses(request, publisher_id):
 
     context = {'item_name': "publisher's brand emblem",
                'plural_suffix': 's',
-               'heading': mark_safe('used at <a href="%s">%s</a>' % (
-                                    publisher.get_absolute_url(), publisher))}
+               'heading': mark_safe(_('used at %(publisher)s') % {
+                 'publisher': '<a href="%s">%s</a>' % (
+                   publisher.get_absolute_url(), publisher)})}
 
     table = BrandEmblemPublisherTable(
       brand_uses,
@@ -2147,8 +2166,9 @@ def publisher_indicia_publishers(request, publisher_id):
 
     context = {'item_name': "indicia / colophon publisher",
                'plural_suffix': 's',
-               'heading': mark_safe('used at <a href="%s">%s</a>' % (
-                                    publisher.get_absolute_url(), publisher))}
+               'heading': mark_safe(_('used at %(publisher)s') % {
+                 'publisher': '<a href="%s">%s</a>' % (
+                   publisher.get_absolute_url(), publisher)})}
 
     table = IndiciaPublisherPublisherTable(
       indicia_publishers,

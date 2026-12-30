@@ -6,7 +6,7 @@
 {% load django_tables2 %}
 
 {% block title %}
-  GCD :: Printer :: {{ printer.name }}
+  GCD :: {% trans "Printer" %} :: {{ printer.name }}
 {% endblock %}
 
 {% block header %}
@@ -21,14 +21,18 @@
     <td class="align-top">
       <div class="flex">
         <div>
-          {% with object=printer function="Printing" %}
+          {% with object=printer %}
+            {% trans "Comics Printing:" as comics_label %}
+            {% trans "Overall Printing:" as overall_label %}
             {% include "gcd/bits/publisher_years.html" %}
           {% endwith %}
-          <span class="font-bold">Country:</span> {{ printer.country.name }}
+          <span class="font-bold">{% trans "Country:" %}</span>
+          {{ printer.country.name }}
           <ul>
-            <li><span class="font-bold">Number of Indicia Printers:</span>
+            <li><span class="font-bold">{% blocktrans trimmed %}
+              Number of Indicia Printers:{% endblocktrans %}</span>
               {{ printer.active_indicia_printers.count }}</li>
-            <li><span class="font-bold">Number of Issues:</span>
+            <li><span class="font-bold">{% trans "Number of Issues:" %}</span>
               <a href='{% url "printer_issues" printer_id=printer.id %}'>{{ printer.issue_count }}</a>
             </li>
           </ul>
@@ -37,13 +41,13 @@
       <table class="[&_:is(th,td):where(:nth-child(1),)]:font-bold">
         {% if printer.url %}
         <tr>
-          <td>Web Site:</td>
+          <td>{% trans "Web Site:" %}</td>
           <td><a href="{{ printer.url }}">{{ printer.url }}</a></td>
         </tr>
         {% endif %}
         {% if printer.has_keywords %}
           <tr>
-            <td>Keywords:</td>
+            <td>{% trans "Keywords:" %}</td>
             <td>{{ printer.display_keywords }}</td>
           </tr>
         {% endif %}
@@ -56,19 +60,19 @@
 {% block content %}
 {% if not page.has_previous %}
   {% if printer.notes %}
-  <h3 class="mt-2">Notes:</h3>
+  <h3 class="mt-2">{% trans "Notes:" %}</h3>
     {{ printer.notes|render_markdown }}
   {% endif %}
 {% endif %}
 <hr>
-<h3 id="indicia_printers">Indicia Printers:</h3>
+<h3 id="indicia_printers">{% trans "Indicia Printers:" %}</h3>
 <table class="border">
   <thead>
     <tr class="bg-blue-100 [&>th]:px-1">
-      <th> Indicia Printer </th>
+      <th> {% trans "Indicia Printer" %} </th>
       <th> Issues </th>
-      <th> Began</th>
-      <th> Ended</th>
+      <th> {% trans "Began" %}</th>
+      <th> {% trans "Ended" %}</th>
     </tr>
   </thead>
   <tbody class="sortable_listing">
@@ -92,7 +96,7 @@
   {% endwith %}
   {% if request.user.is_authenticated %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_indicia_printer' parent_id=printer.id %}">
-    Add Indicia Printer</a></btn>
+    {% trans "Add Indicia Printer" %}</a></btn>
   {% endif %}
 {% endblock editing %}
 

@@ -8,13 +8,16 @@
 {% load django_tables2 %}
 
 {% block title %}
-  GCD :: Publisher's Brand Emblem Usage :: {{ brand_use.emblem }}
+  GCD :: {% trans "Publisher's Brand Emblem Usage" %} :: {{ brand_use.emblem }}
 {% endblock %}
 
 {% block header %}
 <nav class="flex items-center justify-between flex-wrap bg-blue-100 px-1 lg:px-2">
   <div class="flex-1 font-bold text-2xl self-start">
-    {{ brand_use.emblem|absolute_url }} at {{ brand_use.publisher|absolute_url }}
+    {% with emblem=brand_use.emblem|absolute_url %}
+    {% blocktrans trimmed with publisher=brand_use.publisher|absolute_url %}
+      {{ emblem }} at {{ publisher }}{% endblocktrans %}
+    {% endwith %}
   </div>
   {% include "gcd/bits/tw_pagination_bar.html" %}
 </nav>
@@ -34,22 +37,24 @@
     <td class="align-top">
       <div class="flex ps-1">
         <div>
-          {% with object=brand_use function="Published Between" %}
+          {% with object=brand_use %}
+            {% trans "Comics Published Between:" as comics_label %}
             {% include "gcd/bits/publisher_years.html" %}
           {% endwith %}
           <ul>
-            <li><span class="font-bold">Number of Issues:</span>
+            <li><span class="font-bold">{% trans "Number of Issues:" %}</span>
               {{ issues_count }}</li>
-            <li><span class="font-bold">Publisher's Brand Emblem:</span>
+            <li><span class="font-bold">{% blocktrans trimmed %}
+              Publisher's Brand Emblem:{% endblocktrans %}</span>
               {% if brand_use.emblem.emblem %}
               <img src="{{ brand_use.emblem.emblem.scaled_image_url }}">
               {% endif %}
               {% if brand_use.emblem.generic %}
-              generic
+              {% trans "generic" %}
               {% endif %}
             </li>
           {% if brand_use.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
               {{ brand_use.notes }}
             </li>
           {% endif %}
@@ -65,7 +70,7 @@
 {% if page.paginator.count %}
 {% render_table table %}
 {% else %}
-<p>No issues found.</p>
+<p>{% trans "No issues found." %}</p>
 {% endif %}
 {% endblock content %}
 
@@ -81,8 +86,10 @@
 {% block bottom_nav_bar %}
 <nav class="flex items-center justify-between flex-wrap bg-blue-100 px-1 lg:px-2">
   <div class="flex-1 font-bold text-2xl self-start">
-    {{ brand_use.emblem|absolute_url }} at
-    {{ brand_use.publisher|absolute_url }}
+    {% with emblem=brand_use.emblem|absolute_url %}
+    {% blocktrans trimmed with publisher=brand_use.publisher|absolute_url %}
+      {{ emblem }} at {{ publisher }}{% endblocktrans %}
+    {% endwith %}
   </div>
   {% include "gcd/bits/tw_pagination_bar.html" %}
 </nav>

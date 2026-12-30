@@ -7,6 +7,7 @@ from django.db.models import F
 import django.urls as urlresolvers
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext_lazy as _
 
 from taggit.managers import TaggableManager
 import django_tables2 as tables
@@ -352,8 +353,14 @@ class Brand(BasePublisher):
                                     kwargs={'brand_id': self.id})
 
     def __str__(self):
+        """
+        The name of the emblem, as the pages of the emblem and of its uses
+        show it; a generic emblem says so in the language of the page.
+        """
         if self.generic:
-            return "%s [generic]" % self.name
+            # Translators: name of a generic brand emblem, e.g.
+            # "Carlsen [generic]"
+            return _('%(name)s [generic]') % {'name': self.name}
         return self.name
 
 
@@ -387,11 +394,16 @@ class BrandUse(GcdLink):
                                     kwargs={'brand_use_id': self.id})
 
     def __str__(self):
-        return 'emblem %s was used from %s to %s by %s.' % (
-          self.emblem,
-          _display_year(self.year_began, self.year_began_uncertain),
-          _display_year(self.year_ended, self.year_ended_uncertain),
-          self.publisher)
+        """
+        The sentence that describes the use, in the language of the page:
+        the image text of the random cover on the brand use page.
+        """
+        return _('emblem %(emblem)s was used from %(began)s to %(ended)s '
+                 'by %(publisher)s.') % {
+          'emblem': self.emblem,
+          'began': _display_year(self.year_began, self.year_began_uncertain),
+          'ended': _display_year(self.year_ended, self.year_ended_uncertain),
+          'publisher': self.publisher}
 
 
 class Printer(BasePublisher):
@@ -495,9 +507,9 @@ class IndiciaPrinter(BasePublisher):
 
 
 class PublisherBaseTable(tables.Table):
-    name = tables.Column()
-    year_began = tables.Column(verbose_name='Began')
-    year_ended = tables.Column(verbose_name='Ended')
+    name = tables.Column(verbose_name=_('Name'))
+    year_began = tables.Column(verbose_name=_('Began'))
+    year_ended = tables.Column(verbose_name=_('Ended'))
     issue_count = tables.Column(verbose_name='Issues',
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
@@ -525,17 +537,17 @@ class PublisherBaseTable(tables.Table):
 
 
 class PublisherSearchTable(PublisherBaseTable):
-    name = tables.Column(verbose_name='Publisher')
-    series_count = tables.Column(verbose_name='Series',
+    name = tables.Column(verbose_name=_('Publisher'))
+    series_count = tables.Column(verbose_name=_('Series'),
                                  initial_sort_descending=True,
                                  attrs={'td': {'class':
                                                TW_COLUMN_ALIGN_RIGHT}})
-    brand_count = tables.Column(verbose_name='Brands',
+    brand_count = tables.Column(verbose_name=_('Brands'),
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
                                               TW_COLUMN_ALIGN_RIGHT}})
     indicia_publisher_count = tables.Column(
-      verbose_name='Indicia / Colophon Publishers',
+      verbose_name=_('Indicia / Colophon Publishers'),
       initial_sort_descending=True,
       attrs={'td': {'class':
                     TW_COLUMN_ALIGN_RIGHT}})
@@ -565,8 +577,8 @@ class DailyChangesPublisherTable(PublisherSearchTable, DailyChangesTable):
 
 
 class IndiciaPublisherSearchTable(PublisherBaseTable):
-    name = tables.Column(verbose_name='Indicia / Colophon Publisher')
-    parent = tables.Column(verbose_name='Parent Publisher')
+    name = tables.Column(verbose_name=_('Indicia / Colophon Publisher'))
+    parent = tables.Column(verbose_name=_('Parent Publisher'))
 
     class Meta:
         fields = ('name', 'parent', 'year_began', 'year_ended', 'issue_count')
@@ -582,7 +594,7 @@ class IndiciaPublisherSearchTable(PublisherBaseTable):
 class IndiciaPublisherPublisherTable(IndiciaPublisherSearchTable):
     parent = None
     surrogate = tables.Column(accessor='is_surrogate',
-                              verbose_name='Surrogate',
+                              verbose_name=_('Surrogate'),
                               empty_values=(False,))
 
     class Meta:
@@ -590,11 +602,11 @@ class IndiciaPublisherPublisherTable(IndiciaPublisherSearchTable):
                   'issue_count')
 
     def render_surrogate(self, value):
-        return 'Yes' if value else ''
+        return _('Yes') if value else ''
 
 
 class BrandGroupSearchTable(IndiciaPublisherSearchTable):
-    name = tables.Column(verbose_name="Publisher's Brand Group")
+    name = tables.Column(verbose_name=_("Publisher's Brand Group"))
 
     class Meta:
         fields = ('name', 'parent', 'year_began', 'year_ended', 'issue_count')
@@ -605,13 +617,13 @@ class BrandGroupSearchTable(IndiciaPublisherSearchTable):
 
 
 class BrandGroupEmblemTable(BrandGroupSearchTable):
-    notes = tables.Column(orderable=False)
+    notes = tables.Column(orderable=False, verbose_name=_('Notes'))
 
 
 class BrandGroupPublisherTable(BrandGroupSearchTable):
     parent = None
     emblem_count = tables.Column(accessor='brand_emblem_count',
-                                 verbose_name='Brand Emblems',
+                                 verbose_name=_('Brand Emblems'),
                                  initial_sort_descending=True,
                                  attrs={'td': {'class':
                                                TW_COLUMN_ALIGN_RIGHT}})
@@ -626,10 +638,10 @@ class BrandGroupPublisherTable(BrandGroupSearchTable):
 
 
 class BrandEmblemSearchTable(PublisherBaseTable):
-    name = tables.Column(verbose_name="Publisher's Brand Emblem")
-    group = tables.Column(verbose_name="Publisher's Brand Group(s)",
+    name = tables.Column(verbose_name=_("Publisher's Brand Emblem"))
+    group = tables.Column(verbose_name=_("Publisher's Brand Group(s)"),
                           orderable=False)
-    emblem = tables.Column(verbose_name="Emblem", orderable=False)
+    emblem = tables.Column(verbose_name=_("Emblem"), orderable=False)
 
     class Meta:
         fields = ('emblem', 'name', 'group', 'year_began', 'year_ended',
@@ -662,13 +674,13 @@ class BrandEmblemSearchTable(PublisherBaseTable):
 
 class BrandEmblemPublisherTable(BrandEmblemSearchTable):
     name = tables.Column(accessor='emblem__name',
-                         verbose_name="Publisher's Brand Emblem")
+                         verbose_name=_("Publisher's Brand Emblem"))
     group = tables.Column(accessor='emblem__group',
-                          verbose_name="Publisher's Brand Group(s)",
+                          verbose_name=_("Publisher's Brand Group(s)"),
                           orderable=False)
-    notes = tables.Column(orderable=False)
+    notes = tables.Column(orderable=False, verbose_name=_('Notes'))
     emblem = tables.Column(accessor='emblem__emblem',
-                           verbose_name="Emblem",
+                           verbose_name=_("Emblem"),
                            orderable=False)
 
     class Meta:
@@ -710,7 +722,7 @@ class BrandEmblemPublisherTable(BrandEmblemSearchTable):
 
 class BrandEmblemGroupTable(BrandEmblemSearchTable):
     group = None
-    notes = tables.Column(orderable=False)
+    notes = tables.Column(orderable=False, verbose_name=_('Notes'))
 
     class Meta:
         fields = ('emblem', 'name', 'year_began', 'year_ended', 'issue_count',
