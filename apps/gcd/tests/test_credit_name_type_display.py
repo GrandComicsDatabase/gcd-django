@@ -371,8 +371,10 @@ def test_a_credit_reads_as_the_rule_says(scripts, client, creator, name,
     (None, (COMMON_ALTERNATIVE, None), None, 1),
     (PEN_NAME, (COMMON_ALTERNATIVE, PEN_NAME), None, 1),
     (PEN_NAME, (None, PEN_NAME), None, 1),
-    # a Common Alternative Name wins over a pen name entered before
+    # a pen name entered before a Common Alternative Name does not count
     (None, (PEN_NAME, COMMON_ALTERNATIVE), None, 1),
+    # a Common Alternative Name wins over a name at birth entered before
+    (None, (10, COMMON_ALTERNATIVE), None, 1),
     # a name at birth counts, a pen name entered before does not
     (None, (PEN_NAME, 10), None, 1),
     # beside an official name of another type no pen name counts
