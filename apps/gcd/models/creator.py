@@ -30,6 +30,8 @@ NAME_TYPES = {
 }
 # the type of the romanized name that the wiki asks for (Creator_Names)
 COMMON_ALTERNATIVE_NAME = 11
+# a signature, alias or abbreviation (wiki page Name_Type)
+PEN_NAME = 7
 
 
 def names_creator_itself(type_id, official_type_id):
@@ -687,17 +689,22 @@ class Creator(GcdData):
         script; else, of the active names of the creator itself in the
         script (names_creator_itself), the one marked 'Official Name for
         Script' (the maintainer on PR #1293: "a corresponding official
-        name per script"). Without a mark it is one of the type of the
-        official name, else a Common Alternative Name (wiki page
-        Creator_Names), and of several the one entered first (issue
-        #1240: the "earliest").
+        name per script"). Without a mark a pen name counts only beside
+        an official name that is a pen name; of the others it is one of
+        the type of the official name (two blank types are the same),
+        else a Common Alternative Name (wiki page Creator_Names), and of
+        several the one of the lowest id (issue #1240: the "earliest";
+        the names of one change get their ids in the order of their sort
+        names).
         """
         official = self.official_creator_detail
         if official.in_script_id == script_id:
             return official
         own = [name for name in self._active_name_list()
                if name.in_script_id == script_id and
-               names_creator_itself(name.type_id, official.type_id)]
+               names_creator_itself(name.type_id, official.type_id) and
+               (name.type_id != PEN_NAME or name.is_script_official_name or
+                official.type_id == PEN_NAME)]
         return min(own, default=None, key=lambda name: (
           not name.is_script_official_name,
           name.type_id != official.type_id,
