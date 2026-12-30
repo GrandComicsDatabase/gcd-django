@@ -17,6 +17,19 @@ YEAR, MONTH, DAY = 'year', 'month', 'day'
 
 _PLACEHOLDERS = ('{day}', '{month}', '{year}')
 
+# The languages whose month names are read in the dates of every series.
+MONTHS_READ_EVERYWHERE = ('da', 'de', 'en', 'es', 'fr', 'it', 'nl', 'no',
+                          'pt', 'sv')
+# More words read as a month in every series: short English names, the
+# seasons and the Christmas issues that have one month, and the Sami names
+# as the catalog spells them.
+WORDS_READ_AS_MONTH = (
+  'jan,oddajagemánu', 'feb,guovvamánu', 'mar,njukčamánu',
+  'apr,cuoŋománu,spring,vår,våren', 'miessemánu', 'jun,geassemánu',
+  'jul,suoidnemánu,summer,sommar,sommaren', 'aug,borgemánu',
+  'sep,sept,čakčamánu', 'oct,golggotmánu,fall,høst,høsten,höst,hösten',
+  'nov,skábmamánu', 'dec,juovlamánu,jula,julen')
+
 
 def pattern_error(pattern):
     """
@@ -67,27 +80,39 @@ def month_names(language_code, with_day):
       symbols.FORMAT if with_day else symbols.STANDALONE, symbols.WIDE))
 
 
+def _month_names(locales, words):
+    """
+    Return the words and the month names of the locales, as text.
+
+    The twelve months are divided by '|', the names of a month by ','.
+    They are the names alone and after a day.
+    """
+    months = [set(names.split(',')) for names in words]
+    for locale in locales:
+        symbols = icu.DateFormatSymbols(locale)
+        for form in (symbols.STANDALONE, symbols.FORMAT):
+            for names, name in zip(
+              months, symbols.getMonths(form, symbols.WIDE)):
+                names.add(name)
+    return '|'.join(','.join(sorted(names)) for names in months)
+
+
 def month_names_read(language_code):
     """
     Return the month names to read in the dates of a language, as text.
 
-    The twelve months are divided by '|', the names of a month by ','.
-    They are the names alone and after a day, of all the countries and
-    alphabets that ICU has for the language. Serbo-Croatian has the
-    Serbian and the Croatian names. The text is empty for a language
-    that ICU does not know.
+    First the twelve months that are read in every series, then those of
+    the language, which win: the names of all the countries and alphabets
+    that ICU has for it. Serbo-Croatian has the Serbian and the Croatian
+    names. A language that ICU does not know has only the first twelve.
     """
     languages = ({'sr', 'hr'} if language_code == 'sh' else
                  {icu.Locale.createCanonical(language_code).getLanguage()})
-    months = [set() for _ in range(12)]
-    for locale in icu.Locale.getAvailableLocales().values():
-        if locale.getLanguage() in languages:
-            symbols = icu.DateFormatSymbols(locale)
-            for form in (symbols.STANDALONE, symbols.FORMAT):
-                for names, name in zip(
-                  months, symbols.getMonths(form, symbols.WIDE)):
-                    names.add(name)
-    return '|'.join(','.join(sorted(names)) for names in months).strip('|')
+    own = [locale for locale in icu.Locale.getAvailableLocales().values()
+           if locale.getLanguage() in languages]
+    names = _month_names(map(icu.Locale, MONTHS_READ_EVERYWHERE),
+                         WORDS_READ_AS_MONTH)
+    return names + '|' + _month_names(own, [''] * 12) if own else names
 
 
 def publication_date(day, pattern, month_names):
