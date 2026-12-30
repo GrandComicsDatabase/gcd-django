@@ -199,31 +199,39 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
         """
         Check the names of the add and edit pages of a creator: exactly
         one official name, and no new name twice, accents and umlauts
-        aside. A new name is also compared with the names of the creator
-        that no form holds: a move approved after the edit opened gave
-        them, and the edit has no form for them. One query, for any
-        number of names.
+        aside. The names that a move gave the creator after the edit
+        opened have no revision in the edit, and so no form. A new name
+        and a name that the creator had are both compared with them. One
+        query, for any number of names.
         """
         super(CustomInlineFormSet, self).clean()
         gcd_official_count = 0
-        names = []
+        received = []
         if self.instance.creator_id:
-            held = [form.instance.creator_name_detail_id
-                    for form in self.forms]
             # by the id of the creator: reading the creator itself would
-            # be one more query
-            names = [remove_diacritics(other) for other in
-                     CreatorNameDetail.objects.filter(
-                       creator_id=self.instance.creator_id, deleted=False)
-                     .exclude(id__in=held).values_list('name', flat=True)]
+            # be one more query. A name that the edit removed has no form
+            # either, but it has its revision, and is free again.
+            received = [remove_diacritics(other) for other in
+                        CreatorNameDetail.objects.filter(
+                          creator_id=self.instance.creator_id, deleted=False)
+                        .exclude(revisions__creator_revision=self.instance)
+                        .values_list('name', flat=True)]
+        names = list(received)
         for form in self.forms:
             cd = form.cleaned_data
             if 'is_official_name' in cd and cd['is_official_name'] and \
                not cd['DELETE']:
                 gcd_official_count += 1
-            if 'name' in cd and not cd['DELETE'] and (
-              cd['id'] is None or cd['id'].creator is None):
-                if remove_diacritics(cd['name']) in names:
+            if 'name' in cd and not cd['DELETE']:
+                if cd['id'] is None or cd['id'].creator is None:
+                    others = names
+                elif cd['id'].creator_id == self.instance.creator_id:
+                    others = received
+                else:
+                    # on its way to another creator, whose names the
+                    # approval of the move compares
+                    others = []
+                if remove_diacritics(cd['name']) in others:
                     raise forms.ValidationError(
                       "Name %s is entered twice, or already exists "
                       "with/without accents or umlauts." % cd['name'])
