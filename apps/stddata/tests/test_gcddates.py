@@ -147,7 +147,7 @@ def test_partial_date_is_written_as_it_was_typed(text):
   ('ru', 'январь', 'января'), ('pl', 'styczeń', 'stycznia'),
   ('cs', 'leden', 'ledna'), ('ca', 'gener', 'de gener'),
   ('fi', 'tammikuu', 'tammikuuta'), ('no', 'januar', 'januar'),
-  ('zh', '一月', '一月'),
+  ('zh', '一月', '一月'), ('zh-tw', '1月', '1月'),
   # Two codes that ICU has under another one, two that it has only under
   # their present code.
   ('sh', 'januar', 'januar'), ('tl', 'Enero', 'Enero'),
@@ -234,5 +234,8 @@ def test_unknown_language_reads_only_the_names_of_every_series(
         icu.Locale.setDefault(before)
     assert {'March', 'mar', 'mars', 'März', 'marzo'} <= set(
       everywhere[2].split(','))
-    assert {'July', 'summer', 'juillet'} <= set(everywhere[6].split(','))
+    assert {'July', 'summer', 'juillet', 'kesä'} <= set(
+      everywhere[6].split(','))
+    assert {'October', 'okt', 'fall', 'autumn', 'есен'} <= set(
+      everywhere[9].split(','))
     assert {'December', 'dec', 'julen'} <= set(everywhere[11].split(','))

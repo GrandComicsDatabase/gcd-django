@@ -20,15 +20,21 @@ _PLACEHOLDERS = ('{day}', '{month}', '{year}')
 # The languages whose month names are read in the dates of every series.
 MONTHS_READ_EVERYWHERE = ('da', 'de', 'en', 'es', 'fr', 'it', 'nl', 'no',
                           'pt', 'sv')
-# More words read as a month in every series: short English names, the
-# seasons and the Christmas issues that have one month, and the Sami names
-# as the catalog spells them.
+# More words read as a month in every series: short names, the
+# seasons that have one month (spring, summer and fall, in the languages
+# above, Finnish and Bulgarian), the Christmas issues, and the Sami names as
+# the catalog spells them.
 WORDS_READ_AS_MONTH = (
   'jan,oddajagemánu', 'feb,guovvamánu', 'mar,njukčamánu',
-  'apr,cuoŋománu,spring,vår,våren', 'miessemánu', 'jun,geassemánu',
-  'jul,suoidnemánu,summer,sommar,sommaren', 'aug,borgemánu',
-  'sep,sept,čakčamánu', 'oct,golggotmánu,fall,høst,høsten,höst,hösten',
-  'nov,skábmamánu', 'dec,juovlamánu,jula,julen')
+  'apr,cuoŋománu,spring,vår,våren,forår,foråret,frühling,frühjahr,'
+  'printemps,primavera,voorjaar,lente,kevät,пролет',
+  'miessemánu', 'jun,geassemánu',
+  'jul,suoidnemánu,summer,sommar,sommaren,sommer,sommeren,été,estate,'
+  'verano,verão,zomer,kesä,лято',
+  'aug,borgemánu', 'sep,sept,čakčamánu',
+  'oct,okt,golggotmánu,fall,autumn,høst,høsten,höst,hösten,efterår,'
+  'efteråret,herbst,automne,otoño,autunno,outono,najaar,herfst,syksy,есен',
+  'nov,skábmamánu', 'dec,juovlamánu,jula,julen,christmas,noël')
 # Genitives in the dates of these languages that ICU does not have, as in
 # "20 jula 1935".
 GENITIVE_LANGUAGES = {'bs', 'hr', 'sr'}

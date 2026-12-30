@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 
 import re
+from calendar import monthrange
 from collections import OrderedDict
+from datetime import date
 from math import log10
 
 from django import forms
@@ -44,25 +46,71 @@ FIRST_ON_SALE_YEAR = 1800
 WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 
+# What the form of one issue and a row of the list of new issues say about
+# a wrong date, at its box.
+KEY_DATE_FORM = 'YYYY-MM-DD, with 00 for an unknown month or day.'
+KEY_DATE_WRONG = (
+  'The key date "%(value)s" is not valid: the day must exist, in a year '
+  'from 1700 to 2099. Enter it as ' + KEY_DATE_FORM)
+ON_SALE_WRONG = (
+  'The on-sale date "%(value)s" is not valid: the day must exist, in a '
+  f'year from {FIRST_ON_SALE_YEAR} to {gcddates.LAST_YEAR}.')
+
+
 def _clean_key_date(cd):
-    """Return the key date with dashes, also when it was typed with dots."""
-    key_date = cd['key_date']
-    if key_date is not None:
-        key_date = key_date.replace('.', '-')
+    """
+    Return the key date with dashes, also when it was typed with dots.
+
+    One in another form, or of a day that does not exist, is refused.
+    """
+    typed = cd['key_date']
+    if not typed:
+        return typed
+    key_date = typed.replace('.', '-')
+    try:
+        IssueRevision._meta.get_field('key_date').run_validators(typed)
+        year, month, day = map(int, key_date.split('-'))
+        # The months 00 and 13 stand for one that is not known.
+        date(year, month if 1 <= month <= 12 else 1, day or 1)
+    except (forms.ValidationError, ValueError):
+        raise forms.ValidationError(KEY_DATE_WRONG, params={'value': typed})
     return key_date
 
 
-def _check_on_sale_year(day):
-    """Refuse an on-sale date that is not in the years of comics."""
-    if not FIRST_ON_SALE_YEAR <= day.year <= gcddates.LAST_YEAR:
-        raise forms.ValidationError('Unreasonable year entered.')
-
-
-def _check_key_date_present(cd, on_sale):
+def _check_key_date_present(form, on_sale):
     """Refuse a publication or an on-sale date without a key date."""
-    if cd.get('key_date') == '' and (on_sale or cd.get('publication_date')):
-        raise forms.ValidationError(
-          'Dates are present, but the key date is empty.')
+    cd = form.cleaned_data
+    if cd.get('key_date') != '':
+        return
+    if cd.get('publication_date'):
+        form.add_error('key_date', (
+          'The key date is empty: the page writes it only from a '
+          'publication date that it can read. Enter the key date as ' +
+          KEY_DATE_FORM))
+    elif on_sale:
+        form.add_error('key_date', (
+          'The key date is empty, but there is an on-sale date. Enter the '
+          'key date as ' + KEY_DATE_FORM))
+
+
+class OnSaleDateField(forms.DateField):
+    """An on-sale date; the error of a wrong one names it and its form."""
+
+    def to_python(self, value):
+        """Return the date, refuse one that is not in the years of comics."""
+        try:
+            day = super().to_python(value)
+        except forms.ValidationError:
+            pass
+        else:
+            if day is None or \
+               FIRST_ON_SALE_YEAR <= day.year <= gcddates.LAST_YEAR:
+                return day
+        written = ' or '.join(self.input_formats)
+        for sign, letters in (('%Y', 'YYYY'), ('%m', 'MM'), ('%d', 'DD')):
+            written = written.replace(sign, letters)
+        raise forms.ValidationError(f'{ON_SALE_WRONG} Enter it as {written}.',
+                                    code='invalid', params={'value': value})
 
 
 def _common_clean(cd, data):
@@ -150,6 +198,9 @@ def get_issue_revision_form(publisher, series=None, revision=None,
             self.fields['publication_date'].widget.attrs[
               'data-month-names'] = gcddates.month_names_read(
                 series.language.code)
+            # The key date that the page goes back to, also after errors.
+            self.fields['key_date'].widget.attrs['data-saved'] = \
+                self.initial.get('key_date') or ''
             self.fields['indicia_publisher'].queryset = \
                 series.publisher.active_indicia_publishers_no_pending()
             position = self.helper['editing'].slice[0].positions[0]
@@ -296,7 +347,11 @@ def get_issue_revision_form(publisher, series=None, revision=None,
             if year_on_sale is not None and (year_string < '18' or
                                              year_string > '20' or
                                              len(str(year_on_sale)) > 4):
-                raise forms.ValidationError('Unreasonable year entered.')
+                raise forms.ValidationError(
+                    'The on-sale year "%(value)s" is not valid. Enter a year '
+                    f'from {FIRST_ON_SALE_YEAR} to {gcddates.LAST_YEAR}, or '
+                    'its first three digits for a decade.',
+                    params={'value': year_on_sale})
             return year_on_sale
 
         def clean_month_on_sale(self):
@@ -323,9 +378,23 @@ def get_issue_revision_form(publisher, series=None, revision=None,
         def clean_keywords(self):
             return _clean_keywords(self.cleaned_data)
 
+        def _check_dates(self):
+            """Refuse dates without a key date and a day that is none."""
+            cd = self.cleaned_data
+            year, month, day = (cd.get(name) for name in (
+              'year_on_sale', 'month_on_sale', 'day_on_sale'))
+            # A year of three digits is a decade.
+            if month and day and (year or 0) > 999 and \
+               day > monthrange(year, month)[1]:
+                self.add_error('day_on_sale', forms.ValidationError(
+                  ON_SALE_WRONG,
+                  params={'value': f'{year}-{month:02}-{day:02}'}))
+            _check_key_date_present(self, cd.get('on_sale_date') or year)
+
         def clean(self):
             cd = self.cleaned_data
 
+            self._check_dates()
             if self._errors:
                 raise forms.ValidationError(GENERIC_ERROR_MESSAGE)
 
@@ -383,12 +452,9 @@ def get_issue_revision_form(publisher, series=None, revision=None,
                     'options.')
             elif cd['on_sale_date']:
                 # only full dates can be entered this way
-                _check_on_sale_year(cd['on_sale_date'])
                 cd['year_on_sale'] = cd['on_sale_date'].year
                 cd['month_on_sale'] = cd['on_sale_date'].month
                 cd['day_on_sale'] = cd['on_sale_date'].day
-
-            _check_key_date_present(cd, cd['year_on_sale'])
 
             if cd['page_count_uncertain'] and not cd['page_count']:
                 raise forms.ValidationError(
@@ -734,7 +800,7 @@ class IssueRevisionForm(KeywordBaseForm):
                   'second option and enter the part of the date which is '
                   'known. If you only know the decade you can enter the '
                   'first three digits, e.g. 199 for the decade 1990-1999.')
-    on_sale_date = forms.DateField(required=False, input_formats=['%Y-%m-%d'])
+    on_sale_date = OnSaleDateField(required=False, input_formats=['%Y-%m-%d'])
 
     creator_help = forms.CharField(
         widget=HiddenInputWithHelp,
@@ -1424,10 +1490,8 @@ class IssueDateRowForm(forms.Form):
     publication_date = forms.CharField(
         max_length=255, required=False,
         widget=forms.TextInput(attrs={'class': 'w-full'}))
-    key_date = forms.CharField(
-        required=False, label='Keydate',
-        validators=IssueRevision._meta.get_field('key_date').validators)
-    on_sale_date = forms.DateField(
+    key_date = forms.CharField(required=False, label='Keydate')
+    on_sale_date = OnSaleDateField(
         required=False, input_formats=FIRST_DATE_FORMATS + ['%Y'],
         label='On-sale date')
     skip = forms.BooleanField(required=False, label='No issue')
@@ -1478,7 +1542,7 @@ class IssueDateRowForm(forms.Form):
         return [self[name] for name in self.DATES]
 
     def clean_key_date(self):
-        """Turn dots into dashes, as the form of an issue does."""
+        """Check the key date as the form of an issue does."""
         return _clean_key_date(self.cleaned_data)
 
     def clean_on_sale_date(self):
@@ -1486,7 +1550,6 @@ class IssueDateRowForm(forms.Form):
         day = self.cleaned_data['on_sale_date']
         if day is None:
             return ''
-        _check_on_sale_year(day)
         return gcddates.partial_date(
           day, gcddates.typed_precision(self['on_sale_date'].value()))
 
@@ -1501,7 +1564,7 @@ class IssueDateRowForm(forms.Form):
             for name in self.DATES:
                 self._errors.pop(name, None)
         else:
-            _check_key_date_present(cd, cd.get('on_sale_date'))
+            _check_key_date_present(self, cd.get('on_sale_date'))
         return cd
 
 

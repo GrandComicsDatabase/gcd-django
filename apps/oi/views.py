@@ -3569,17 +3569,22 @@ def _dates_context(dates_formset, dates_rows):
     months_only = no_day and len(months) == len(dates_rows)
     # What the rule writes for the issues: the same for two of them only
     # when it has no day.
-    texts = {(dates.get('publication_date'), dates.get('key_date'))
-             for dates, (row, day, issue) in zip(by_rule, dates_rows)
-             if issue}
+    key_dates = {dates.get('key_date')
+                 for dates, (row, day, issue) in zip(by_rule, dates_rows)
+                 if issue}
     return {
       'dates_formset': dates_formset,
       'dates_rows': dates_rows,
       'dates_summary': {'count': len(issue_days),
                         'first': issue_days[0], 'last': issue_days[-1],
-                        'no_day': len(texts) < len(issue_days),
-                        'wrong': next((day for row, day, issue in dates_rows
-                                       if row.errors), None)},
+                        'no_day': len(key_dates) < len(issue_days),
+                        # The first row with an error, and its errors.
+                        'wrong': next((
+                          {'day': day,
+                           'errors': [error for errors in row.errors.values()
+                                      for error in errors]}
+                          for row, day, issue in dates_rows if row.errors),
+                          None)},
       'dates_day_format': 'Y-m' if months_only else 'Y-m-d',
     }
 

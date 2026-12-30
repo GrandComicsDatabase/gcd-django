@@ -76,7 +76,7 @@ function markMonths(str, months) {
 }
 
 var jpDate =
-    /(平成|昭和|大正|明治)?\s*(\d{1,4})年\s*(?:(\d{1,2})月\s*(?:(\d{1,2})日)?)?/;
+    /(平成|昭和|大正|明治)?\s*(\d{1,4})年\s*(?:(1[0-2]|0?[1-9])月\s*(?:(\d\d?)日)?)?/;
 
 // Try to parse a Japanese date in the form [reign]YYYY年[MM月[DD日]]
 function parseJpDate(str) {
@@ -99,10 +99,10 @@ function parseJpDate(str) {
             }
             if (match[3] && match[3] >= 1 && match[3] <= 12) {
                 // month found
-                date.month = match[3];
+                date.month = Number(match[3]);
                 if (match[4]) {
                     // day found
-                    date.day = match[4];
+                    date.day = Number(match[4]);
                 }
             }
         }
@@ -142,6 +142,23 @@ function keyDate(pubDate, onSaleDate) {
             !/^(0?\d|1[0-2])?$/.test(onSaleDate.month) ||
             !/^([0-2]?\d|3[01])?$/.test(onSaleDate.day)) {
         onSaleDate = { year: '', month: '', day: '' };
+    }
+
+    // Winter is December or January by when the issue came out: late or
+    // early in the year, in the first or second one of "Winter 1940-1941".
+    if (pubDate.month == WINTER) {
+        var next = pubDate.nextYear, sale = Number(onSaleDate.month);
+        if (onSaleDate.year == pubDate.year && (next || sale > 8)) {
+            pubDate.month = 12;
+        } else if (next ? onSaleDate.year == next :
+                onSaleDate.year == pubDate.year && sale > 0 && sale < 4) {
+            pubDate.month = 1;
+            pubDate.year = next || pubDate.year;
+        } else {
+            pubDate.month = 0;
+            unsure = true;
+        }
+        usedOnSaleDate = true;
     }
 
     if (pubDate.year) {
@@ -204,7 +221,13 @@ function keyDate(pubDate, onSaleDate) {
 
 // The words of a date that do not change its key date.
 var dateWords =
-    /^(early|mid|late|circa|ca|s|of|de|del|st|nd|rd|th|er|o|º|년|일)$/;
+    /^(early|mid|late|circa|ca|s|of|de|del|st|nd|rd|th|er|e|a|o|º|년|일)$/;
+
+// Winter and Holiday count as a month 13, until keyDate() makes them
+// January or December.
+var WINTER = 13;
+var winterWords = new RegExp('^(winter|holiday|vinter|vinteren|vintern|' +
+    'hiver|invierno|inverno|talvi|зима)$');
 
 // The order of days, months and years in one date, and in a text of one or
 // more dates: "5 May 1990", "May 5-12 1990", "December 1989-January 1990".
@@ -215,35 +238,58 @@ var datesOnly = new RegExp('^(' + oneDate + ')' + oneDate + '*$');
 // of its first date; months is a monthTable(). A text is unsure when not
 // every word and number is understood: no form writes its key date.
 function parsePubDate(pubDate, months) {
-    // An unofficial date in brackets counts, not the official one before it.
-    var unofficial = pubDate.match(/\d{4}[^-–[\]]*\[(.*\d{4}.*)/),
-        text = unofficial ? unofficial[1] : pubDate,
-        date = parseJpDate(text), kinds = '', values = [];
-
-    // Check for Japanese date
-    if (date.year) {
-        date.unsure = /[\p{L}\p{N}]/u.test(text.replace(jpDate, ''));
-        return date;
+    // The date from a bracket on counts, not the one before it, as in
+    // "1954 [September 1955]" and "January [February] 1963": a year alone
+    // only after a date that is understood. A range stays a range.
+    var parts = pubDate.match(
+        /^(.*\d{4}[^-–[\]]*|[^-–[\]]+)\[(?!\s*[-–])(.*)/);
+    if (parts) {
+        var before = parsePubDate(parts[1], months),
+            inside = parsePubDate(parts[2], months);
+        if (inside.year && (inside.month ||
+                !before.unsure && before.month != WINTER)) {
+            return inside;
+        }
+        // a second month or day that has no place, as in "March 5 [6], 1990"
+        var unplaced = before.month && inside.month ||
+            before.day && inside.day;
     }
 
-    // The number of a week, as in "uke 47 1970", is no month and no day.
-    text = text.replace(
-        /(uke|uge|vecka|week)\s*\d{1,2}(\/\d{1,2})?(?!\d)/gi, ' ');
+    var date = parseJpDate(pubDate), kinds = '', values = [];
+
+    // The number of a week, as in "uke 47 1970", is no month and no day;
+    // "c. 1979" is circa.
+    var text = pubDate.replace(jpDate, ' ').replace(
+        /(uke|uge|vecka|week)\s*\d{1,2}(\/\d{1,2})?(?!\d)|\bc\.(?=\s*\d{4})/gi,
+        ' ');
 
     // Check whether each word is a year, a day or a month
     markMonths(text, months).toLowerCase().split(/[^\p{L}\p{M}\p{N}#]+/u)
         .forEach(function (x) {
             if (!x || dateWords.test(x)) return;
-            kinds += /^(18|19|20)\d\d$/.test(x) ? 'Y' :
+            kinds += /^(1[7-9]|20)\d\d$/.test(x) ? 'Y' :
                 /^(0?[1-9]|[12]\d|3[01])$/.test(x) ? 'D' :
-                x[0] == '#' ? 'M' : '?';
-            values.push(Number(x.replace('#', '')));
+                x[0] == '#' || winterWords.test(x) ? 'M' : '?';
+            values.push(winterWords.test(x) ? WINTER :
+                Number(x.replace('#', '')));
         });
-    var dates = kinds.match(datesOnly), first = dates ? dates[1] : kinds;
-    date.year = values[first.indexOf('Y')] || 0;
-    date.month = values[first.indexOf('M')] || 0;
-    date.day = values[first.indexOf('D')] || 0;
-    date.unsure = !dates && /\S/.test(text);
+    if (date.year) { // Japanese
+        date.unsure = kinds != '';
+    } else {
+        var dates = kinds.match(datesOnly), first = dates ? dates[1] : kinds;
+        date.year = values[first.indexOf('Y')] || 0;
+        date.month = values[first.indexOf('M')] || 0;
+        date.day = values[first.indexOf('D')] || 0;
+        // the second year, as in "Winter 1940-1941"
+        date.nextYear = values.indexOf(date.year + 1) == first.length &&
+            date.year + 1;
+        // "November-January 1953" does not tell the year of November
+        date.unsure = !dates && /\S/.test(text) || /Y$/.test(first) &&
+            !date.nextYear && date.month > values[first.lastIndexOf('M')];
+    }
+    // a day that the month does not have
+    date.unsure = date.unsure || !!unplaced ||
+        date.day > new Date(date.year, date.month, 0).getDate();
     return date;
 }
 
@@ -251,15 +297,18 @@ function parsePubDate(pubDate, months) {
 // that is unsure. The words that the rule wrote have the key date of the
 // rule, with a month that the rule does not know, as in "Summer 1990".
 function rowKeyDate(pub, onSale, rulePub, ruleKey, months) {
-    var key = ruleKey.split('-').map(Number);
-    var pubDate = parsePubDate(pub, months);
-    if (pub && plainName(pub) == plainName(rulePub) &&
-            (key[1] || pubDate.unsure || pubDate.year != key[0])) {
-        pubDate = { year: key[0], month: key[1], day: key[2] };
+    var key = ruleKey.split('-').map(Number), sale = onSale.trim().split('-');
+    var pubDate = parsePubDate(pub, months),
+        ruleDate = { year: key[0], month: key[1], day: key[2] },
+        untouched = pub && plainName(pub) == plainName(rulePub);
+    function read(date) {
+        return keyDate(date, { year: sale[0], month: sale[1] || '',
+                               day: sale[2] || '' }).string;
     }
-    var sale = onSale.trim().split('-');
-    return keyDate(pubDate, { year: sale[0], month: sale[1] || '',
-                              day: sale[2] || '' }).string;
+    if (untouched && (key[1] || pubDate.year != key[0])) {
+        return read(ruleDate);
+    }
+    return read(pubDate) || (untouched ? read(ruleDate) : '');
 }
 
 function isvalidISBN13(a, len){
@@ -367,10 +416,6 @@ function showBarcodeStatus(barcodeField){
 }
 
 $(function() {
-    var pubDate, onSaleDate;
-
-    // Set to true if user edits the key date field to prevent auto-update
-    var keyDateEdited = false;
     var keyDateField = $('#id_key_date');
     var keyDateIndicator = $('<span>').hide().appendTo(document.body);
     keyDateIndicator.text(' Default value ');
@@ -387,63 +432,38 @@ $(function() {
         }
     });
 
-    function updateKeyDate () {
-        if (!keyDateEdited) {
-            var keyDateInfo = keyDate(pubDate, onSaleDate);
-            // without a sure key date, the one that the form came with
-            keyDateIndicator.text(keyDateInfo.indicator || '').show();
-            keyDateField.val(keyDateInfo.string ||
-                             keyDateField.prop('defaultValue'));
-        }
-    }
-
-    // set initial date fields
     // the forms for multiple issues have no publication date
     var pubDateMonths = monthTable(
         $('#id_publication_date').attr('data-month-names') || '');
-    pubDate = parsePubDate($('#id_publication_date').val() || '',
-                           pubDateMonths);
-    onSaleDate = {
-        year: $('#id_year_on_sale').val(),
-        month: $('#id_month_on_sale').val(),
-        day: $('#id_day_on_sale').val(),
-    };
 
-    // update keydate fields from publication date
-    $('#id_publication_date').bind('input', function () {
-        pubDate = parsePubDate($(this).val(), pubDateMonths);
-        updateKeyDate();
-    });
+    // The key date of the dates in the boxes. The on-sale date has one box
+    // to paste it, and three.
+    function keyDateOfBoxes() {
+        var pasted = ($('#id_on_sale_date').val() || '').trim().split('-');
+        return keyDate(
+            parsePubDate($('#id_publication_date').val() || '', pubDateMonths),
+            { year: pasted[0] || $('#id_year_on_sale').val() || '',
+              month: pasted[1] || $('#id_month_on_sale').val() || '',
+              day: pasted[2] || $('#id_day_on_sale').val() || '' });
+    }
 
-    // update keydate fields from on-sale date
-    $('#id_on_sale_date').bind('input', function () {
-        var parts = $(this).val().split(/-/g);
+    // True if the user edited the key date, to prevent auto-update; on a
+    // page with errors, if the box has another date than the script writes.
+    // The month 13 is always the editor's.
+    var keyDateBefore = keyDateField.attr('data-saved') || '';
+    var keyDateEdited = /-13-/.test(keyDateField.val()) ||
+        ['', keyDateBefore, keyDateOfBoxes().string]
+            .indexOf(keyDateField.val()) < 0;
 
-        if (parts[0]) {
-            onSaleDate.year = parts[0];
+    // update keydate field from publication date and on-sale date
+    $('#id_publication_date, #id_on_sale_date, #id_year_on_sale, ' +
+      '#id_month_on_sale, #id_day_on_sale').bind('input', function () {
+        if (!keyDateEdited) {
+            var keyDateInfo = keyDateOfBoxes();
+            // without a sure key date, the one that is saved
+            keyDateIndicator.text(keyDateInfo.indicator || '').show();
+            keyDateField.val(keyDateInfo.string || keyDateBefore);
         }
-        if (parts[1]) {
-            onSaleDate.month = parts[1];
-        }
-        if (parts[2]) {
-            onSaleDate.day = parts[2];
-        }
-        updateKeyDate();
-    });
-
-    $('#id_year_on_sale').bind('input', function () {
-        onSaleDate.year = $(this).val();
-        updateKeyDate();
-    });
-
-    $('#id_month_on_sale').bind('input', function () {
-        onSaleDate.month = $(this).val();
-        updateKeyDate();
-    });
-
-    $('#id_day_on_sale').bind('input', function () {
-        onSaleDate.day = $(this).val();
-        updateKeyDate();
     });
 
     var isbnField = $('#id_isbn');

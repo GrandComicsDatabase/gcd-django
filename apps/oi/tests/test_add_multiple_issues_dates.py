@@ -1,6 +1,7 @@
 """The dates of the issues added several at a time, and their list."""
 import re
 from decimal import Decimal
+from html import unescape
 from html.parser import HTMLParser
 
 import pytest
@@ -340,7 +341,19 @@ DATES_DO_NOT_FIT = ('The dates do not fit: they go past the year 2099 or '
                     'too many dates are left out.')
 FIRST_DATE_NEEDED = ('Enter a first publication date or a first on-sale date '
                      'to preview the dates.')
-KEY_DATE_EMPTY = 'Dates are present, but the key date is empty.'
+KEY_DATE_EMPTY = (
+  'The key date is empty: the page writes it only from a publication date '
+  'that it can read. Enter the key date as YYYY-MM-DD, with 00 for an '
+  'unknown month or day.')
+KEY_DATE_FOR_ON_SALE = (
+  'The key date is empty, but there is an on-sale date. Enter the key date '
+  'as YYYY-MM-DD, with 00 for an unknown month or day.')
+KEY_DATE_WRONG = (
+  'The key date "%s" is not valid: the day must exist, in a year from 1700 '
+  'to 2099. Enter it as YYYY-MM-DD, with 00 for an unknown month or day.')
+ON_SALE_WRONG = (
+  'The on-sale date "%s" is not valid: the day must exist, in a year from '
+  '1800 to 2099. Enter it as YYYY-MM-DD or YYYY-MM or YYYY.')
 NO_DAY_NOTE = ('These dates have no day: issues of the same month, or of '
                'the same year, get the same text, and the same key date '
                'unless an on-sale date gives the day.')
@@ -868,11 +881,16 @@ def test_changed_form_shows_the_list_again(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('change, field, error', [
-  ({'dates-0-key_date': 'abc'}, 'key_date', 'Enter a valid value.'),
-  ({'dates-0-key_date': ''}, '__all__', KEY_DATE_EMPTY)])
+  ({'dates-0-key_date': 'abc'}, 'key_date', KEY_DATE_WRONG % 'abc'),
+  ({'dates-0-key_date': '1990-19-00'}, 'key_date',
+   KEY_DATE_WRONG % '1990-19-00'),
+  ({'dates-0-key_date': '1990-02-31'}, 'key_date',
+   KEY_DATE_WRONG % '1990-02-31'),
+  ({'dates-0-key_date': ''}, 'key_date', KEY_DATE_EMPTY)])
 def test_wrong_row_is_shown_with_its_error(
       adding_client, any_added_series, add_values, change, field, error):
-    """V12: a row with a wrong date is shown again with its error."""
+    """V12: a row with a wrong date is shown again with its error, at the
+    box and in the sentence above the list; once corrected, it is saved."""
     action = _url(any_added_series)
     page = _list(adding_client, any_added_series, add_values)
     before = _counts()
@@ -881,9 +899,16 @@ def test_wrong_row_is_shown_with_its_error(
 
     assert response.status_code == 200
     assert response.context['dates_formset'][0].errors[field] == [error]
-    assert error in response.content.decode()
+    words = unescape(_words(response))
+    assert '%s %s' % (ROW_ERROR % '1990-01', error) in words
+    assert words.count(error) == 2
+    assert error in ' '.join(unescape(_row_of(
+      response.content.decode(), 'dates-0-key_date')).split())
     assert _rows(response, action)[0]['key_date'] == change['dates-0-key_date']
     assert _counts() == before
+    response = _post(adding_client, response, action,
+                     {'dates-0-key_date': '1990-01-00'})
+    assert response.status_code == 302
 
 
 @pytest.mark.django_db
@@ -1518,8 +1543,8 @@ def test_errors_of_the_form_and_of_a_date_show_together(
     assert page.context['form'].errors['page_count'] == ['Enter a number.']
     assert 'dates-0-key_date' in _rendered(page, action)
     assert _rows(page, action)[0]['key_date'] == 'xyz'
-    assert 'Enter a valid value.' in \
-        _row_of(page.content.decode(), 'dates-0-key_date')
+    assert KEY_DATE_WRONG % 'xyz' in \
+        unescape(_row_of(page.content.decode(), 'dates-0-key_date'))
 
 
 @pytest.mark.django_db
@@ -1700,6 +1725,7 @@ def test_first_dates_emptied_after_the_list_say_so_before_saving(
     assert _form_action(page, action) == action + '#dates-preview'
     assert 'id="dates-preview"' in page.content.decode()
     words = _words(page)
+    assert '<td class="px-1">Volume</td>' not in words
     assert ('There is no first date now: the issues get no dates. Nothing '
             'is saved yet. To add them without dates, select Submit new '
             'Issues again.') in words
@@ -1728,10 +1754,10 @@ def test_first_dates_emptied_under_an_untouched_list(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('change, field, error', [
-  ({'dates-0-key_date': 'xyz'}, 'key_date', 'Enter a valid value.'),
-  ({'dates-0-key_date': ''}, '__all__', KEY_DATE_EMPTY),
+  ({'dates-0-key_date': 'xyz'}, 'key_date', KEY_DATE_WRONG % 'xyz'),
+  ({'dates-0-key_date': ''}, 'key_date', KEY_DATE_EMPTY),
   ({'dates-0-on_sale_date': '1799'}, 'on_sale_date',
-   'Unreasonable year entered.')])
+   ON_SALE_WRONG % '1799')])
 @pytest.mark.parametrize('button, form_change', [
   ('preview', {}), ('add', {'number_of_issues': '10'})])
 def test_new_list_shows_the_error_of_a_typed_date(
@@ -1746,7 +1772,7 @@ def test_new_list_shows_the_error_of_a_typed_date(
                  button=button)
 
     assert page.context['dates_formset'][0].errors[field] == [error]
-    assert error in page.content.decode()
+    assert error in unescape(page.content.decode())
     assert page.context['dates_formset'].total_error_count() == 1
 
 
@@ -2074,7 +2100,6 @@ def test_help_of_the_first_date_says_when_its_day_is_used(
 # The first on-sale date, alone or with the first publication date.
 WEEKLY = {'date_unit': 'weeks', 'date_pattern': '{day} {month} {year}',
           'number_of_issues': '4'}
-YEAR_ERROR = 'Unreasonable year entered.'
 
 
 def _on_sale(response, action):
@@ -2248,14 +2273,15 @@ def test_on_sale_boxes_take_a_day_a_month_or_a_year(
 @pytest.mark.django_db
 @pytest.mark.parametrize('change, field, error', [
   ({'dates-0-on_sale_date': '1990-02-31'}, 'on_sale_date',
-   'Enter a valid date.'),
+   ON_SALE_WRONG % '1990-02-31'),
   ({'dates-0-on_sale_date': '1990-13'}, 'on_sale_date',
-   'Enter a valid date.'),
-  ({'dates-0-on_sale_date': 'May'}, 'on_sale_date', 'Enter a valid date.'),
-  ({'dates-0-on_sale_date': '1799'}, 'on_sale_date', YEAR_ERROR),
-  ({'dates-0-on_sale_date': '2100-01-01'}, 'on_sale_date', YEAR_ERROR),
+   ON_SALE_WRONG % '1990-13'),
+  ({'dates-0-on_sale_date': 'May'}, 'on_sale_date', ON_SALE_WRONG % 'May'),
+  ({'dates-0-on_sale_date': '1799'}, 'on_sale_date', ON_SALE_WRONG % '1799'),
+  ({'dates-0-on_sale_date': '2100-01-01'}, 'on_sale_date',
+   ON_SALE_WRONG % '2100-01-01'),
   ({'dates-0-on_sale_date': '1989-11', 'dates-0-publication_date': '',
-    'dates-0-key_date': ''}, '__all__', KEY_DATE_EMPTY)])
+    'dates-0-key_date': ''}, 'key_date', KEY_DATE_FOR_ON_SALE)])
 def test_wrong_on_sale_box_is_refused_but_on_a_ticked_row(
       adding_client, any_added_series, add_values, change, field, error):
     """A wrong on-sale date in the list is shown with its error; on a row
@@ -2267,7 +2293,8 @@ def test_wrong_on_sale_box_is_refused_but_on_a_ticked_row(
     page = _post(adding_client, page, action, change)
 
     assert page.context['dates_formset'][0].errors[field] == [error]
-    assert error in _row_of(page.content.decode(), 'dates-0-on_sale_date')
+    assert error in unescape(
+      _row_of(page.content.decode(), 'dates-0-on_sale_date'))
     assert _on_sale(page, action)[0] == change['dates-0-on_sale_date']
     assert _counts() == before
     page = _post(adding_client, page, action, {'dates-0-skip': 'on'})
@@ -2527,9 +2554,9 @@ def test_only_a_typed_key_date_stays_in_a_new_list(
 @pytest.mark.django_db
 @pytest.mark.parametrize('button', ['add', 'preview'])
 @pytest.mark.parametrize('boxes, field, error', [
-  ({'on_sale_date': 'abc'}, 'on_sale_date', 'Enter a valid date.'),
+  ({'on_sale_date': 'abc'}, 'on_sale_date', ON_SALE_WRONG % 'abc'),
   ({'publication_date': 'Year 1990', 'key_date': '19x0-00-00'}, 'key_date',
-   'Enter a valid value.')])
+   KEY_DATE_WRONG % '19x0-00-00')])
 def test_wrong_row_filled_by_the_page_has_its_error(
       adding_client, any_added_series, add_values, boxes, field, error,
       button):
@@ -2563,7 +2590,7 @@ def test_text_that_the_page_does_not_understand_asks_for_its_key_date(
       key_date=''), button=button)
 
     assert page.context['dates_formset'][1].errors == {
-      '__all__': [KEY_DATE_EMPTY]}
+      'key_date': [KEY_DATE_EMPTY]}
     assert ROW_ERROR % '1990-02' in _words(page)
     assert _texts(_rows(page, action))[1] == ('Winter 1990', '')
     assert _rendered(page, action)['dates-1-by_rule'][0].endswith('|filled')

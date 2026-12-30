@@ -21,8 +21,10 @@ emptied under a list, which is not shown any more.
     {% if dates_summary.wrong %}
     <p class="mt-2">
       Nothing is saved yet. The row of
-      {{ dates_summary.wrong|date:dates_day_format }} has an error: correct
-      it.
+      {{ dates_summary.wrong.day|date:dates_day_format }} has an error:
+      correct it.
+      {% for error in dates_summary.wrong.errors %}{{ error }}
+      {% endfor %}
     </p>
     {% elif dates_submitted %}
     <p class="mt-2">
@@ -89,7 +91,6 @@ emptied under a list, which is not shown any more.
         </td>
         {% for field in row.date_fields %}
         <td class="px-1 align-top">
-          {% if forloop.first %}{{ row.non_field_errors }}{% endif %}
           {{ field.errors }}
           {% if issue %}
           <label class="sr-only" for="{{ field.id_for_label }}">
