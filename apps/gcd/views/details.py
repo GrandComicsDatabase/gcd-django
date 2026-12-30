@@ -6646,12 +6646,15 @@ def show_issue(request, issue, preview=False):
     displayed_stories = [cover_story] + stories if cover_story else stories
     indexed_pages = sum_page_counts(displayed_stories)
     # tw_issue.html leaves out the interior sequences of hidden_types and
-    # shows no details for not_shown_types.
+    # shows no details for not_shown_types. Its table of contents looks up
+    # the types that the indexer hides for each sequence: read them once.
     indexer = getattr(request.user, 'indexer', None)
-    no_show_types = {
-        story_type.id for story_type in indexer.no_show_sequences.all()
-    } if indexer and stories else set()
-    hidden_types = no_show_types if not_shown_types else set()
+    hidden_types = set()
+    if indexer and stories:
+        prefetch_related_objects([indexer], 'no_show_sequences')
+        if not_shown_types:
+            hidden_types = {story_type.id for story_type
+                            in indexer.no_show_sequences.all()}
     if not preview:
         without_details = set(not_shown_types)
         public_stories = [
@@ -6715,7 +6718,6 @@ def show_issue(request, issue, preview=False):
        'preview': preview,
        'list_or_face': list_or_face,
        'not_shown_types': not_shown_types,
-       'no_show_types': no_show_types,
        'hidden_types': hidden_types,
        'show_sources': show_sources,
        'absolute': 'absolute',  # for small screen
