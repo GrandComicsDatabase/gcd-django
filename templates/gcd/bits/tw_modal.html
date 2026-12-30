@@ -19,13 +19,13 @@ leaves the head of an answer out, and the page there has its styles already.
 <dialog class="invisible" hx-on:close="this.remove()"
         {% block window_opening %}open
         hx-on::load="this.open = false; this.showModal()"{% endblock %}>
-<div id="modal" class="visible overflow-y-auto"
-     role="dialog" aria-modal="true"
+<div id="modal" class="visible" role="dialog" aria-modal="true"
      _="on closeModal add .closing then wait for animationend
         then call my.parentNode.close()">
   <div class="modal-underlay" _="on click trigger closeModal"></div>
+  {# The content scrolls, not #modal: the dark area covers the screen. #}
   {# bg-white: the page behind does not show through before modal.css #}
-  <div class="modal-content bg-white">
+  <div class="modal-content bg-white overflow-y-auto">
 {% block window_content %}{% endblock %}
   </div>
 </div>

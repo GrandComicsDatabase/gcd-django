@@ -43,6 +43,8 @@
       <span class="font-bold">
         {% if issue.changeset %}
           Editing:
+        {% elif not issue.id %}
+          Editing:
         {% else %}
         <button type="button" class="link-no-visited hover:underline"
                 hx-get="/issue/{{ issue.id }}/editing/history/"

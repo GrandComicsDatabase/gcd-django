@@ -6,6 +6,8 @@
   <td class="field-name-label">
   {% if story.changeset %}
   {{ credit_type|capfirst }}:
+  {% elif story.revision %}{# its id is not the id of a story #}
+  {{ credit_type|capfirst }}:
   {% else %}
     <button type="button" class="link-no-visited hover:underline"
             hx-get="/story/{{ story.id }}/{{ credit_type }}/history/"

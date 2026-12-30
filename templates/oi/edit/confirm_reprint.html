@@ -1,6 +1,11 @@
 {% extends "oi/base_view.html" %}
 
+{% load static %}
 {% load credits %}
+
+{% block css_raw %}
+<script type="text/javascript" src="{% static 'js/htmx.min.js' %}"></script>
+{% endblock %}
 
 {% block view_body %}
 <h1>Edit Reprint information</h1>

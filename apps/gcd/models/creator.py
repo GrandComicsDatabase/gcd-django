@@ -328,7 +328,8 @@ class CreatorNameDetail(GcdData):
             if show_sources:
                 credit_text += ' (sourced: %s)' % esc(credit.sourced_by)
             else:
-                if url:
+                # The credit of a revision has not the id of a credit.
+                if url and not hasattr(credit, 'changeset_id'):
                     credit_text += (
                         ' <button type="button"'
                         ' class="link-no-visited hover:underline"'

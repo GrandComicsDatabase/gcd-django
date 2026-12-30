@@ -447,10 +447,12 @@ def test_form_asked_by_htmx_is_a_modal(client, site, name):
     assert dialog['hx-on:close'] == 'this.remove()'
     [window] = [attrs for tag, attrs in elements
                 if tag == 'div' and attrs.get('id') == 'modal']
-    assert 'overflow-y-auto' in window['class'].split()
     assert ' '.join(window['_'].split()) == (
       'on closeModal add .closing then wait for animationend '
       'then call my.parentNode.close()')
+    [content] = [attrs['class'].split() for tag, attrs in elements
+                 if 'modal-content' in attrs.get('class', '')]
+    assert 'overflow-y-auto' in content
     assert [attrs['action'] for tag, attrs in elements
             if tag == 'form'] == [url + '?series=0']
     buttons = [attrs for tag, attrs in elements
