@@ -141,12 +141,14 @@ def _check_window(text, opening):
     assert dialog['class'].split() == ['invisible']
     assert 'visible' in window['class'].split()
     assert (window['role'], window['aria-modal']) == ('dialog', 'true')
-    # On a small screen every part of the window can be reached.
-    assert 'overflow-y-auto' in window['class'].split()
-    # Before its stylesheet is there, the page does not show through.
     [content] = [attrs['class'].split() for tag, attrs, around
                  in tree.elements if around[-1:] == [('div', window)]
                  and 'modal-content' in attrs.get('class', '')]
+    # On a small screen every part of the content can be reached. It scrolls
+    # by itself: the dark area around it stays, and a click there closes.
+    assert 'overflow-y-auto' in content
+    assert 'overflow-y-auto' not in window['class'].split()
+    # Before its stylesheet is there, the page does not show through.
     assert 'bg-white' in content
     closers = [attrs for tag, attrs, around in tree.elements
                if attrs.get('_') == 'on click trigger closeModal'
@@ -201,16 +203,22 @@ def test_address_opened_without_htmx_shows_the_window(client, ids, name):
             if tag == 'link' and ('head', {}) in around] == ['output.css']
 
 
-def _check_openers(text, addresses):
-    """The page opens the windows of the addresses, and Tab reaches each
-    element that opens a window: a button, or a link with an address."""
-    openers = [(tag, attrs) for tag, attrs, _ in _Tree(text).elements
+def opened_windows(text, whole_page=True):
+    """The addresses of the windows that the page opens. Tab reaches each
+    element that opens one: a button, or a link with an address. Without
+    htmx, which a page loads once, a click there would do nothing."""
+    elements = _Tree(text).elements
+    openers = [(tag, attrs) for tag, attrs, _ in elements
                if (attrs.get('hx-target'), attrs.get('hx-swap')) == (
                    'body', 'beforeend')]
-    assert set(addresses) <= {attrs['hx-get'] for _, attrs in openers}
     assert [(tag, attrs) for tag, attrs in openers
             if not (tag == 'button' and attrs.get('type') == 'button'
                     or tag == 'a' and attrs.get('href'))] == []
+    if openers and whole_page:
+        assert [tag for tag, attrs, _ in elements
+                if attrs.get('src', '').endswith('js/htmx.min.js')] == [
+                    'script']
+    return {attrs['hx-get'] for _, attrs in openers}
 
 
 @pytest.mark.parametrize('page, windows', [
@@ -228,8 +236,8 @@ def test_keyboard_reaches_what_opens_a_window(client, ids, page, windows):
     browser can give the focus back to it."""
     response = client.get(page.format(**ids))
     assert response.status_code == 200
-    _check_openers(response.content.decode(),
-                   [WINDOWS[name][0].format(**ids) for name in windows])
+    assert {WINDOWS[name][0].format(**ids) for name in windows} <= (
+        opened_windows(response.content.decode()))
 
 
 def test_keyboard_reaches_the_previews_of_a_search(ids):
@@ -241,16 +249,18 @@ def test_keyboard_reaches_the_previews_of_a_search(ids):
     results = [SimpleNamespace(model_name='issue', object=story.issue),
                SimpleNamespace(model_name='story', object=story)]
     page = SimpleNamespace(object_list=results)
-    previews = [WINDOWS[name][0].format(**ids)
-                for name in ('preview of an issue', 'preview of a sequence')]
-    _check_openers(render_to_string('search/tw_search.html', {
+    issue, sequence = [
+        WINDOWS[name][0].format(**ids)
+        for name in ('preview of an issue', 'preview of a sequence')]
+    assert opened_windows(render_to_string('search/tw_search.html', {
         'query': 'q=x', 'paginator': SimpleNamespace(count=2), 'page': page,
         'facets': {}, 'selected': [], 'sort': '', 'facet_page': ''},
-        request=request), previews)
+        request=request)) == {issue, sequence}
     story_row = {'record': SimpleNamespace(
         object=SimpleNamespace(issue=story.issue))}
-    _check_openers(render_to_string('gcd/bits/hs_sortable_issue_entry.html',
-                                    story_row, request=request), previews[:1])
+    assert opened_windows(
+        render_to_string('gcd/bits/hs_sortable_issue_entry.html', story_row,
+                         request=request), whole_page=False) == {issue}
 
 
 @pytest.mark.parametrize('address', [
