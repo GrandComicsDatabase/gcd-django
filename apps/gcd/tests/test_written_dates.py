@@ -11,8 +11,9 @@ Sources:
 - wiki, Unknown Series Began date: "This field will be allowed to be left
   empty if the 'Year Began Uncertain' checkbox is checked." A series keeps
   the unknown year as 0, and the pages show it as '?';
-- the pages of the records: the page of a series shows '1990 ?', the one
-  of a feature or character '1990?', and their lists show the same text.
+- wiki, Missing PubDates: "(1951 ? series)": a guessed year has one form
+  everywhere, '1990 ?'. Only a birth or death keeps '1978?', as its year,
+  month and day each have their own mark.
 """
 
 import csv
@@ -37,9 +38,11 @@ from apps.gcd.models import (Brand, BrandGroup, BrandUse, Character, Cover,
                              Publisher, Reprint, Series, Story, StoryArc,
                              Universe)
 from apps.gcd.models.award import Award, ReceivedAward
-from apps.gcd.models.character import CharacterRelation, GroupRelation
+from apps.gcd.models.character import (CharacterRelation, GroupMembership,
+                                       GroupMembershipType, GroupRelation)
 from apps.gcd.models.creator import (Creator, CreatorArtInfluence,
-                                     CreatorDegree, CreatorNameDetail,
+                                     CreatorDegree, CreatorMembership,
+                                     CreatorNameDetail, CreatorSchool,
                                      Degree, School)
 from apps.gcd.models.feature import FeatureNameDetail, FeatureType
 from apps.gcd.models.story import STORY_TYPES, CreditType
@@ -197,6 +200,13 @@ def creator(db):
     return creator
 
 
+def _name(record, names):
+    """Give the record its official name, which its page shows."""
+    getattr(record, names).create(name=record.name, is_official_name=True,
+                                  sort_name=record.sort_name)
+    return record
+
+
 @pytest.fixture
 def reader(db):
     """A logged-in reader, who may download the lists."""
@@ -339,29 +349,36 @@ def test_logos_of_a_feature(client, feature, name, year, flag, shown):
         _shown_years(shown)
 
 
-@pytest.mark.parametrize('name, year, flag, shown', STATES[:4])
+@pytest.mark.parametrize('name, year, flag, shown', STATES)
 def test_first_published_lists(client, place, feature, name, year, flag,
                                shown):
     """
-    Feature, character and group lists show the text of the page of the
-    record: '1991?'.
+    Feature, character and group lists show a first year as the other lists
+    do, and so does the page of the record, which has no such line for a
+    missing one.
     """
     first = {'name': name, 'sort_name': name, 'language': place['language'],
              'year_first_published': year,
              'year_first_published_uncertain': flag}
-    Feature.objects.create(genre='', feature_type=feature.feature_type,
-                           **first)
-    Character.objects.create(**first)
-    Group.objects.create(**first)
+    records = (
+      ('feature', _name(Feature.objects.create(
+        genre='', feature_type=feature.feature_type, **first),
+        'feature_names')),
+      ('character', _name(Character.objects.create(**first),
+                          'character_names')),
+      ('group', _name(Group.objects.create(**first), 'group_names')))
+    line = 'First Published in: '
 
-    for kind in ('feature', 'character', 'group'):
+    for kind, record in records:
         page = _get(client, '/%s/name/Testmark/' % kind)
-        assert _cells(page, name, 'First Published') == \
-            [shown.replace(' ', '')], kind
+        assert _cells(page, name, 'First Published') == [shown], kind
+        page = _text(_get(client, '/%s/%d/' % (kind, record.id)))
+        assert (line in page) is bool(year), kind
+        assert not year or line + shown + ' ' in page, kind
 
 
 @pytest.mark.parametrize('year, flag, shown, in_list', (
-  (1990, False, '1990', '1990'), (1991, True, '1991?', '1991?'),
+  (1990, False, '1990', '1990'), (1991, True, '1991 ?', '1991 ?'),
   (None, True, '?', ''), (None, False, '?', '')))
 def test_universe(client, year, flag, shown, in_list):
     """The page of a universe and its row on that of the multiverse."""
@@ -382,12 +399,17 @@ def test_universe(client, year, flag, shown, in_list):
     assert _text(re.findall(r'<td>(.*?)</td>', row)[-1]) == in_list
 
 
-@pytest.mark.parametrize('year, key_date, noted', (
-  (1990, '1989-12-00', True), (1990, '1990-01-00', False),
-  (1990, '1991-01-00', False), (None, '1989-12-00', False)))
-def test_early_use_of_a_universe(year, key_date, noted):
-    """Only an issue before the first year of the universe has the note."""
-    universe = Universe(name='Test Universe', year_first_published=year)
+@pytest.mark.parametrize('year, flag, key_date, noted', (
+  (1990, False, '1989-12-00', True), (1990, False, '1990-01-00', False),
+  (1990, False, '1991-01-00', False), (None, False, '1989-12-00', False),
+  (1990, True, '1989-12-00', False)))
+def test_early_use_of_a_universe(year, flag, key_date, noted):
+    """
+    Only an issue before the first year of the universe has the note. A
+    guessed first year cannot show an error.
+    """
+    universe = Universe(name='Test Universe', year_first_published=year,
+                        year_first_published_uncertain=flag)
 
     assert bool(universe.early_use_note(key_date)) is noted
 
@@ -636,7 +658,7 @@ def test_birth_year_in_the_name_of_a_creator(client, reader, creator, issues,
 
 @pytest.mark.parametrize('kind', ('character', 'group'))
 @pytest.mark.parametrize('year, flag, name', (
-  (1965, False, 'Test Hero (p. 1965)'), (1965, True, 'Test Hero (p. 1965?)'),
+  (1965, False, 'Test Hero (p. 1965)'), (1965, True, 'Test Hero (p. 1965 ?)'),
   (None, True, 'Test Hero'), (None, False, 'Test Hero')))
 def test_first_year_in_the_name_of_a_character(client, reader, place, kind,
                                                year, flag, name):
@@ -660,8 +682,7 @@ def test_first_year_in_the_name_of_a_character(client, reader, place, kind,
       **{'to_' + kind: other, 'from_' + kind: hero})
     names = {'character': 'character_names', 'group': 'group_names'}[kind]
     for record in (hero, other):
-        getattr(record, names).create(name=record.name, is_official_name=True,
-                                      sort_name=record.name)
+        _name(record, names)
 
     page = _text(_get(client, '/%s/%d/' % (kind, other.id)))
     assert ' - %s ' % name in page
@@ -673,7 +694,7 @@ def test_first_year_in_the_name_of_a_character(client, reader, place, kind,
 
 
 @pytest.mark.parametrize('year, flag, on_creator, on_school', (
-  (1990, False, 'in 1990', '1990'), (1991, True, 'in 1991?', '1991 ?'),
+  (1990, False, 'in 1990', '1990'), (1991, True, 'in 1991 ?', '1991 ?'),
   (None, True, '', '-'), (None, False, '', '-')))
 def test_degree(client, creator, year, flag, on_creator, on_school):
     """The year of a degree, on the pages of its creator and its school."""
@@ -688,6 +709,100 @@ def test_degree(client, creator, year, flag, on_creator, on_school):
     assert _text(line) == on_creator
     page = _get(client, '/school/%d/' % school.id)
     assert _cells(page, 'Test Degree', 'Year Received') == [on_school]
+
+
+# the begin and end year of a record, the flag of both, and their text
+SPANS = (
+  (1990, 1995, False, '1990 - 1995'), (1990, 1995, True, '1990 ? - 1995 ?'),
+  (1990, None, False, '1990 - ?'), (None, 1995, True, '? - 1995 ?'))
+
+
+@pytest.mark.parametrize('began, ended, flag, shown', SPANS + (
+  (None, None, True, '?'),))
+def test_school_years(client, creator, began, ended, flag, shown):
+    """The years of a creator at a school, on the pages of both."""
+    school = School.objects.create(school_name='Test School')
+    CreatorSchool.objects.create(
+      creator=creator, school=school, notes='', school_year_began=began,
+      school_year_began_uncertain=flag, school_year_ended=ended,
+      school_year_ended_uncertain=flag)
+
+    page = _get(client, '/school/%d/' % school.id)
+
+    assert _cells(page, 'Test Person', 'Years') == [shown]
+
+
+@pytest.mark.parametrize('began, ended, flag, shown', SPANS + (
+  (None, None, True, None),))
+def test_membership_of_a_creator(client, creator, began, ended, flag, shown):
+    """The years of a membership; without any there is no such line."""
+    CreatorMembership.objects.create(
+      creator=creator, organization_name='Test Club', notes='',
+      membership_year_began=began, membership_year_began_uncertain=flag,
+      membership_year_ended=ended, membership_year_ended_uncertain=flag)
+
+    page = _text(_get(client, '/creator/%d/' % creator.id))
+
+    assert 'Test Club' in page
+    if shown:
+        assert 'Duration: %s ' % shown in page
+    else:
+        assert 'Duration:' not in page
+
+
+@pytest.mark.parametrize('began, ended, flag, shown', (
+  (1990, 1995, False, '1990 - 1995'), (1990, 1995, True, '1990 ? - 1995 ?'),
+  (1990, None, False, '1990 - present'), (1990, None, True, '1990 ? - ?'),
+  (None, None, False, '? - present')))
+def test_membership_of_a_group(client, place, began, ended, flag, shown):
+    """The years of a member: at the character, at the group, on its page."""
+    names = {'name': 'Test Hero', 'sort_name': 'Test Hero',
+             'language': place['language']}
+    hero = _name(Character.objects.create(**names), 'character_names')
+    group = _name(Group.objects.create(**names), 'group_names')
+    member = GroupMembership.objects.create(
+      character=hero, group=group, year_joined=began,
+      year_joined_uncertain=flag, year_left=ended, year_left_uncertain=flag,
+      membership_type=GroupMembershipType.objects.create(type='some kind'))
+
+    for url in ('/character/%d/' % hero.id, '/group/%d/' % group.id):
+        assert '%s (some kind)' % shown in _text(_get(client, url)), url
+    page = _text(_get(client, '/group_membership/%d/' % member.id))
+    assert ' %s ' % shown in page
+
+
+@pytest.mark.parametrize('began, ended, flag, shown', (
+  (1990, 1995, False, '1990 - 1995'), (1990, 1995, True, '1990 ? - 1995 ?'),
+  (1990, None, False, '1990 - present'), (1990, None, True, '1990 ? - ?'),
+  (None, 1995, False, '? - 1995'), (None, None, True, '?')))
+def test_years_of_a_feature_logo(client, began, ended, flag, shown):
+    """The years on the page of a feature logo."""
+    logo = FeatureLogo.objects.create(
+      name='Test Logo', sort_name='Test Logo', year_began=began,
+      year_began_uncertain=flag, year_ended=ended, year_ended_uncertain=flag)
+
+    page = _text(_get(client, '/feature_logo/%d/' % logo.id))
+
+    assert 'Years: %s Feature Logo:' % shown in page
+
+
+@pytest.mark.parametrize('year, city, cells', (
+  ('1978', 'Paris', ['1978?', 'Paris?']), ('', '', ['', ''])))
+def test_download_of_a_birth(client, reader, creator, year, city, cells):
+    """
+    A download of creators holds the birth with its marks, one of which can
+    be a digit, and an empty cell for a missing date or place.
+    """
+    Date.objects.filter(id=creator.birth_date_id).update(year=year)
+    Creator.objects.filter(id=creator.id).update(
+      birth_city=city, birth_city_uncertain=True)
+    client.force_login(reader)
+
+    response = client.get('/creator/name/Person/', {'_export': 'csv'})
+
+    row, = csv.DictReader(io.StringIO(response.content.decode()))
+    assert [row['Date of Birth'].strip(),
+            row['Place of Birth'].strip()] == cells
 
 
 def test_award_years(client, creator, issues):
@@ -714,12 +829,12 @@ def test_award_years(client, creator, issues):
       for year, flag in ((1990, False), (1991, True), (None, True))]
 
     page = _text(_get(client, '/creator/%d/' % creator.id))
-    assert page.count('1991?: Test Award') == 3
+    assert page.count('1991 ?: Test Award') == 3
     assert page.count('1990: Test Award') == 3
     assert page.count('Test Award') == 9
-    for one, shown in zip(received, ('1990', '1991?', None)):
+    for one, shown in zip(received, ('1990', '1991 ?', None)):
         page = _text(_get(client, '/received_award/%d/' % one.id))
-        found = re.search(r'Award Year: (\S+)', page)
+        found = re.search(r'Award Year: (\d+(?: \?)?)', page)
         assert (found and found.group(1)) == shown
 
 

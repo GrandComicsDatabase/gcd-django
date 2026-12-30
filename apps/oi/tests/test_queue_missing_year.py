@@ -196,13 +196,13 @@ def test_received_award_in_the_queues(client, editor, queue, year, flag,
     assert shown or name + ' (' not in page
 
 
-@pytest.mark.parametrize('flag, shown', ((False, '1990'), (True, '1990?')))
+@pytest.mark.parametrize('flag, notes', ((False, 2), (True, 0)))
 def test_universe_used_before_its_first_year(client, editor, any_language,
-                                             any_added_issue, flag, shown):
+                                             any_added_issue, flag, notes):
     """
     The compare page of a sequence notes a universe that is younger than
-    the issue, with the first year as the page of the universe writes it:
-    for the universe of the sequence and for the one of a character.
+    the issue, for the universe of the sequence and for the one of a
+    character. A guessed first year cannot show an error and has no note.
     """
     universe = Universe.objects.create(
       multiverse='Test Verse', name='Main', designation='Test-1',
@@ -228,9 +228,10 @@ def test_universe_used_before_its_first_year(client, editor, any_language,
     response = client.get('/changeset/%d/compare/' % changeset.id)
 
     assert response.status_code == 200
-    note = 'Universe "%s" used before its year first published %s.' % (
-      html.escape(str(universe)), shown)
-    assert ' '.join(response.content.decode().split()).count(note) == 2
+    page = ' '.join(response.content.decode().split())
+    note = 'Universe "%s" used before its year first published ' % (
+      html.escape(str(universe)))
+    assert (page.count(note), page.count(note + '1990.')) == (notes, notes)
 
 
 def _compare_rows(client, changeset):
