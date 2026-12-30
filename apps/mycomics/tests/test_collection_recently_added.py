@@ -1024,6 +1024,15 @@ def test_heading_has_the_color_of_my_comics(client, site, reader):
     assert [names.split() for names in heads] == [['bg-red-100']]
 
 
+@pytest.mark.parametrize('reader', ['owner', 'reader', None])
+def test_heading_has_no_margin_on_a_phone(client, site, reader):
+    """The links that sort the covers start at the left on a phone too, so
+    they leave more room to what stands in the same row."""
+    page = _open_as(client, site, reader).content.decode()
+    rows = re.findall(r'<thead[^>]*>\s*<tr class="([^"]*)"', page)
+    assert [names.split() for names in rows] == [['flex', 'flex-row']]
+
+
 def _selected_box(response):
     """The boxes of the page with the button Move Selected, each read as a
     page of its own. The buttons can have a part of the box to themselves."""
