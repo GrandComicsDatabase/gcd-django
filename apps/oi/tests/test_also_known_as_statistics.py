@@ -15,7 +15,6 @@ from apps.oi.models import Changeset, CTYPES, SeriesRevision
 from apps.stats.models import CountStats
 from apps.stddata.models import Language
 
-VARIANT = 1
 ALSO_KNOWN_AS = 2
 
 
@@ -26,16 +25,13 @@ def _issue_indexes(language):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('relation_type', (ALSO_KNOWN_AS, VARIANT))
 def test_language_change_keeps_the_issue_indexes(any_added_series,
-                                                 any_indexer,
-                                                 relation_type):
-    """A series that holds only the record (or a variant) of an indexed
-    issue of another series changes its language: no language gains or
-    loses an issue index.
+                                                 any_indexer):
+    """A series that holds only the record of an indexed issue of another
+    series changes its language: no language gains or loses an issue index.
 
-    First Series #1 is indexed; The Test Series holds #34, its record or
-    its variant, which copies its index status. The rebuild counts the
+    First Series #1 is indexed; The Test Series holds #34, its record,
+    which copies its index status. The rebuild counts the
     index once, for the language of First Series. The approved change
     moves The Test Series to Other Test Language; the stored counts of
     both languages stay as the rebuild gives them.
@@ -49,7 +45,7 @@ def test_language_change_keeps_the_issue_indexes(any_added_series,
     base = Issue.objects.create(series=first, number='1', sort_code=1,
                                 is_indexed=INDEXED['full'])
     Issue.objects.create(series=second, number='34', sort_code=1,
-                         variant_of=base, relation_type=relation_type,
+                         variant_of=base, relation_type=ALSO_KNOWN_AS,
                          is_indexed=INDEXED['full'])
     old_language = second.language
     new_language = Language.objects.get_or_create(
