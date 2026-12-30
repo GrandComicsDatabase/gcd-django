@@ -1,0 +1,42 @@
+{% extends "gcd/bits/tw_sortable_grid.html" %}
+{% load i18n %}
+
+{% comment %}
+The covers of the page of a collection. The links that sort them stand in
+one row with the box and the buttons for the selected items, which only
+the owner of the collection gets, as the boxes on the covers.
+{% endcomment %}
+
+{% block table %}
+  {% if table.csrf_token %}
+    <div class="flex flex-wrap items-center border rounded px-1 mb-1">
+  {% else %}
+    <div>
+  {% endif %}
+      <table class="border me-2">
+  {% block table.thead %}
+    {% with mycomics_red=True %}{{ block.super }}{% endwith %}
+  {% endblock table.thead %}
+      </table>
+  {% if table.csrf_token %}
+    {% url "move_or_delete_items" table.collection.id as selected_url %}
+      <label class="me-2">
+        <input type="checkbox" class="h-4 w-4 border-gray-300 rounded"
+               onchange="for (const box of
+                            document.getElementsByName('items'))
+                          box.checked = this.checked;">
+        {% trans "Select all on this page" %}</label>
+      <button class="btn-blue-editing w-48" type="button"
+              hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
+              hx-vals='{"action": "move"}' hx-include="[name='items']"
+              hx-target="body" hx-swap="beforeend"
+        >{% trans "Move Selected" %}</button>
+      <button class="btn-blue-editing w-48" type="button"
+              hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
+              hx-vals='{"action": "delete"}' hx-include="[name='items']"
+              hx-target="body" hx-swap="beforeend"
+        >{% trans "Remove Selected" %}</button>
+  {% endif %}
+    </div>
+  {% block table.tbody %}{{ block.super }}{% endblock table.tbody %}
+{% endblock table %}

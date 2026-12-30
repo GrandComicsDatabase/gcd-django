@@ -6,7 +6,8 @@
 <table class="border" {% if table.attrs %} {{ table.attrs.as_html }}{% endif %} >
     {% block table.thead %}
     {% if table.show_header %}
-    <thead class="bg-blue-100">
+    <thead class="{% if mycomics_red %}bg-red-100
+                  {% else %}bg-blue-100{% endif %}">
         <tr class="flex flex-row max-sm:ms-6">
         {% if table.context.select_key %}
         <th> Selection </th>

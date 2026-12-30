@@ -50,6 +50,7 @@ from django.utils.translation import gettext as _
 
 INDEX_TEMPLATE = 'mycomics/index.html'
 COLLECTION_TEMPLATE = 'mycomics/tw_collection.html'
+COLLECTION_GRID_TEMPLATE = 'mycomics/bits/tw_collection_grid.html'
 COLLECTION_SERIES_TEMPLATE = 'mycomics/tw_collection_series.html'
 COLLECTION_LIST_TEMPLATE = 'mycomics/collections.html'
 TW_GENERIC_FORM_TEMPLATE = 'mycomics/tw_generic_edit_form.html'
@@ -214,7 +215,7 @@ def view_collection(request, collection_id):
         "?target=issue&in_collection=%s" \
         "&in_selected_collection=on" % collection_id
     table = CollectionItemCoverTable(f.qs,
-                                     template_name=TW_SORT_GRID_TEMPLATE,
+                                     template_name=COLLECTION_GRID_TEMPLATE,
                                      collection=collection,
                                      csrf_token=csrf_token)
     configure_table(request, table, page)
