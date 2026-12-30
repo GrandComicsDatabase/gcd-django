@@ -1310,8 +1310,8 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
 
     def order_price(self, query_set, is_descending):
         """
-        Sort by the amount of the first price, whatever its currency, a
-        free issue as 0. The prices without an amount, such as "[none]",
+        Sort by the amount of the first price, whatever its currency,
+        "0.00 FREE" as 0. The prices without an amount, such as "[none]",
         are last in both directions.
         """
         # one key for the amount and for "last": with nulls_last the

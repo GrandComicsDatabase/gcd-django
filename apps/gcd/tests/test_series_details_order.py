@@ -67,9 +67,9 @@ def test_roman_volumes_sort_by_their_value(client, series):
     """
     volumes = ['I', 'II', 'C 3', 'Anno IV', 'V', 'VIII', 'A\xf1o IX',
                '10', 'Vol. XIV', 'XV [15]', 'XVII', 'v. XIX', 'XL',
-               'XLIV', '45', 'LV [55]', 'XC', 'CD', 'CMXCIX',
-               'MCMLXXXIV', 'MMXXVI']
-    no_number = ['IIII', 'VX', 'One', 'mix', 'A', '?']
+               'XLIV', '45', 'LV [55]', 'XC', '100', 'CD', '500',
+               'CMXCIX', 'MCMLXXXIV', 'MMXXVI']
+    no_number = ['IIII', 'VX', 'One', 'mix', 'A', '?', 'CCCC']
     _add(series, 'volume', no_number + volumes[::-1])
 
     assert _shown(client, series, 'volume', 'volume') == volumes + no_number
