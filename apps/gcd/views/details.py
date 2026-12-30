@@ -6284,13 +6284,14 @@ def issue_images(request, issue_id):
     issue = get_gcd_object(Issue, issue_id)
     [prev_issue, next_issue] = issue.get_prev_next_issue()
 
-    indicia_image = issue.indicia_image
+    # an also known as record shows the scans of the issue it names
+    indicia_image = issue.indexed_issue.indicia_image
     if indicia_image:
         indicia_tag = get_generic_image_tag(indicia_image, 'indicia scan')
     else:
         indicia_tag = None
 
-    soo_image = issue.soo_image
+    soo_image = issue.indexed_issue.soo_image
     if soo_image:
         soo_tag = get_generic_image_tag(soo_image,
                                         'statement of ownership scan')

@@ -20,7 +20,8 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Prefetch, Q
+from django.db.models import (
+    Min, Max, Count, F, Prefetch, Q, prefetch_related_objects)
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
@@ -50,6 +51,7 @@ from apps.gcd.models import (
     CreatorSignature, Character, CharacterRelation, Group,
     GroupRelation, GroupMembership, Universe, CREDIT_TYPES, VCS_Codes,
     IssueRelationType)
+from apps.gcd.models.issue import place_key_date
 from apps.gcd.views import paginate_response
 # need this for preview-call
 from apps.gcd.views.details import (  # noqa: F401
@@ -3427,7 +3429,8 @@ def _display_bulk_issue_form(request, series, form, credits_formset,
 def compare_issues_copy(request, issue_revision_id, issue_id):
     revision = get_object_or_404(IssueRevision, id=issue_revision_id)
     refuse_data_of_a_record(request, revision)
-    issue = get_object_or_404(Issue, id=issue_id)
+    # an also known as record holds no data to copy: its issue does
+    issue = get_object_or_404(Issue, id=issue_id).indexed_issue
     compare_revision = issue.revisions.filter(
       changeset__state=5,
       next_revision=None) | issue.revisions.filter(
@@ -6153,22 +6156,23 @@ def move_issue(request, issue_revision_id, series_id):
         return error
     series_id = series.id
     # an issue and its also known as record are in two series: the record
-    # that this change adds, or the approved one
-    issue = issue_revision.issue
+    # that this change adds, or the approved one; Cancel leads back
+    # whatever the change holds by now
+    issue = None if 'cancel' in request.POST else issue_revision.issue
     new_record = issue_revision.changeset.issuerevisions.filter(
       variant_of=issue, relation_type=IssueRelationType.ALSO_KNOWN_AS,
       deleted=False).first() if issue else None
     if new_record and new_record.series_id == series_id:
-        return render_error(
+        return _error_with_return(
           request, '%s is also known as %s in this series in this change; '
                    'remove that record first.' % (issue, new_record),
-          redirect=False)
+          issue_revision.changeset_id, redirect=False)
     record = issue.also_known_as() if issue else None
     if record and record.series_id == series_id:
-        return render_error(
+        return _error_with_return(
           request, '%s is also known as %s in this series; delete that '
                    'record first.' % (issue, record),
-          redirect=False)
+          issue_revision.changeset_id, redirect=False)
 
     if request.method != 'POST':
         header_text = "Do you want to move %s to %s ?" % \
@@ -6582,16 +6586,19 @@ def remove_variant_revision(request, id):
     revision = get_object_or_404(IssueRevision, id=id)
     changeset = Changeset.objects.select_for_update().get(
       id=revision.changeset_id)
+    # the same view removes a new also known as record
+    what = revision.relation_name.lower()
     if request.user != changeset.indexer:
         return render_error(
-          request, 'Only the reservation holder may remove variants.')
+          request, 'Only the reservation holder may remove %ss.' % what)
     if changeset.state != states.OPEN:
         return render_error(
           request, 'This changeset is no longer open for editing.')
     if changeset.change_type != CTYPES['variant_add'] \
        or not revision.variant_of or revision.issue:
         return render_error(
-          request, 'Only a new variant added to an issue can be removed.')
+          request,
+          'Only a new %s added to an issue can be removed.' % what)
     if changeset.coverrevisions.exists():
         return render_error(
           request, 'Please undo the cover move before removing the variant.')
@@ -6607,12 +6614,10 @@ def remove_variant_revision(request, id):
         if names:
             warning = 'These new sequences will be removed with it: %s' \
                       % '; '.join(names)
-        # the same view cancels a new also known as record
-        what = revision.relation_name.lower()
         return oi_render(
           request, 'oi/edit/confirm.html',
           {
-            'type': 'Variant Removal',
+            'type': '%s Removal' % revision.relation_name,
             'header_text': 'Do you want to remove the new %s %s ?'
                            % (what, revision.full_name()),
             'warning': warning,
@@ -6778,10 +6783,13 @@ def _process_reorder_form(request, parent, sort_field, child_name,
 def reorder_series(request, series_id):
     series = get_object_or_404(Series, id=series_id)
     if request.method != 'POST':
+        issues = series.active_issues()
+        # the page shows the dates of the issues of also known as records
+        prefetch_related_objects(issues, 'variant_of')
         return oi_render(
           request, 'oi/edit/reorder_series.html',
           {'series': series,
-           'issue_list': [(i, None) for i in series.active_issues()]})
+           'issue_list': [(i, None) for i in issues]})
 
     try:
         issues = _process_reorder_form(request, series, 'sort_code',
@@ -6797,7 +6805,7 @@ def reorder_series_by_key_date(request, series_id):
         return _cant_get(request)
     series = get_object_or_404(Series, id=series_id)
 
-    issues = series.active_issues().order_by('key_date')
+    issues = series.active_issues().order_by(place_key_date())
     return _reorder_series(request, series, issues)
 
 
@@ -6815,7 +6823,7 @@ def reorder_series_by_issue_number(request, series_id):
         for issue in series.active_issues():
             number = int(issue.number)
             if number in reorder_list:
-                if issue.variant_of:
+                if issue.variant_of and not issue.is_also_known_as:
                     if number in variant_counts:
                         variant_counts[number] += 1
                     else:
@@ -6868,6 +6876,8 @@ def _reorder_series(request, series, issues):
         return HttpResponseRedirect(urlresolvers.reverse(
           'show_series', kwargs={'series_id': series.id}))
 
+    prefetch_related_objects([issue for issue, _code in issue_list],
+                             'variant_of')
     return oi_render(request, 'oi/edit/reorder_series.html',
                      {'series': series,
                       'issue_list': issue_list})

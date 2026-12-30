@@ -9,7 +9,7 @@
       {% endif %}
     </div>
     <div class="font-bold text-lg">
-      {{ issue.publication_date}}
+      {% firstof issue.publication_date issue.indexed_issue.publication_date %}
     </div>
   </nav>
   <nav class="flex items-center justify-between flex-wrap bg-blue-100 px-1 lg:px-2">

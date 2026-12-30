@@ -73,7 +73,8 @@ class IssueSerializer(serializers.HyperlinkedModelSerializer):
                   'variant_name', 'title', 'publication_date', 'key_date',
                   'price', 'page_count', 'editing', 'indicia_publisher',
                   'brand_emblem', 'isbn', 'barcode', 'rating', 'on_sale_date',
-                  'indicia_frequency', 'notes', 'variant_of', 'series',
+                  'indicia_frequency', 'notes', 'variant_of',
+                  'relation_type', 'series',
                   'indicia_printer', 'keywords', 'story_set', 'cover']
 
     story_set = StorySerializer(many=True, read_only=True)
@@ -127,12 +128,35 @@ class IssueSerializer(serializers.HyperlinkedModelSerializer):
     series_name = serializers.StringRelatedField(read_only=True,
                                                  source="series")
 
+    relation_type = serializers.SerializerMethodField()
+
+    def get_relation_type(self, obj) -> str | None:
+        """Return what the issue is to variant_of: "variant" or "also known
+        as", None without one."""
+        if obj.variant_of_id is None:
+            return None
+        return obj.get_relation_type_display()
+
+    def to_representation(self, issue):
+        """
+        An also known as record has the data of the issue it names (#1179),
+        under its own address, series and number.
+        """
+        data = super().to_representation(issue.indexed_issue)
+        if issue.is_also_known_as:
+            own = super().to_representation(issue)
+            data.update((field, own[field]) for field in (
+              'api_url', 'series_name', 'descriptor', 'number', 'volume',
+              'series', 'variant_of', 'relation_type') if field in own)
+        return data
+
 
 class IssueOnlySerializer(IssueSerializer):
     class Meta:
         model = Issue
         fields = ['api_url', 'series_name', 'descriptor', 'publication_date',
-                  'price', 'page_count', 'variant_of', 'series',]
+                  'price', 'page_count', 'variant_of', 'relation_type',
+                  'series',]
 
 
 class SeriesOverviewItemSerializer(serializers.ModelSerializer):

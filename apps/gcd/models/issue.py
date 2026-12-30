@@ -6,7 +6,8 @@ from decimal import Decimal
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
-from django.db.models import Case, Q, Sum, Value, When
+from django.db.models import (
+    Case, Prefetch, Q, Sum, Value, When, prefetch_related_objects)
 from django.db.models.functions import Coalesce, NullIf
 from django.utils.functional import cached_property
 from django.utils.safestring import mark_safe
@@ -960,7 +961,56 @@ class IssueTable(tables.Table):
         return (query_set, True)
 
 
-class IssueCoverTable(IssueTable):
+class IndexedIssueTable(IssueTable):
+    """
+    Issues that can hold an also known as record, which shows the dates of
+    the issue it names and is sorted by them (#1179: issue data is shown
+    from the indexed issue). In a table with several bases it is the last,
+    whose columns count.
+    """
+    publication_date = tables.Column(
+      accessor='indexed_issue__publication_date',
+      verbose_name='Publication Date')
+    on_sale_date = tables.Column(accessor='indexed_issue__on_sale_date',
+                                 verbose_name='On-sale')
+
+    @staticmethod
+    def _order_by_dates(query_set, fields, is_descending):
+        """
+        Order by the dates of the indexed issues, those without last, then
+        by series and place, and last by id: two series can have the same
+        sort name, and an order is unique (#873).
+        """
+        dates = [indexed_value(field) for field in fields]
+        if is_descending:
+            order = [date.desc(nulls_last=True) for date in dates]
+            order += ['series__sort_name', '-sort_code', '-id']
+        else:
+            order = [date.asc(nulls_last=True) for date in dates]
+            order += ['series__sort_name', 'sort_code', 'id']
+        return (query_set.order_by(*order), True)
+
+    def order_publication_date(self, query_set, is_descending):
+        """Order by the key date of the indexed issue."""
+        return self._order_by_dates(query_set, ['key_date'], is_descending)
+
+    def order_on_sale_date(self, query_set, is_descending):
+        """Order by the on-sale date, then the key date."""
+        return self._order_by_dates(query_set, ['on_sale_date', 'key_date'],
+                                    is_descending)
+
+    def before_render(self, request):
+        """Read the issues named by the records of the page at once."""
+        super().before_render(request)
+        # the rows of some tables are covers or items of a list
+        prefetch_related_objects(
+          [row.record for row in self.paginated_rows
+           if getattr(row.record, 'is_also_known_as', False)],
+          Prefetch('variant_of',
+                   Issue.objects.select_related('series__publisher')))
+
+
+class IssueCoverTable(IndexedIssueTable):
     cover = tables.Column(accessor='active_covers',
                           verbose_name='Cover', orderable=False)
 
@@ -971,7 +1021,7 @@ class IssueCoverTable(IssueTable):
 
     def render_cover(self, record):
         from apps.gcd.views.covers import get_image_tag
-        issue = record
+        issue = record.indexed_issue
         alt_text = 'Cover for %s' % issue.full_name()
         if issue.active_covers():
             cover = issue.active_covers()[0]
@@ -1155,7 +1205,7 @@ class CollectionItemCoverTable(IssueCoverTable):
           mark_safe(delete_icon_in_button), _('Remove'))
 
 
-class IssuePublisherTable(IssueTable):
+class IssuePublisherTable(IndexedIssueTable):
     publisher = tables.Column(accessor='series__publisher',
                               verbose_name='Publisher')
 
@@ -1319,8 +1369,13 @@ class BrandGroupIssueCoverTable(BrandGroupIssueTable, IssueCoverTable):
         row_attrs = {'class': 'w-[150px] md:w-[200px] shadow-md p-[2px]'}
 
 
-class PublisherIssueTable(IndiciaPublisherIssueTable, BrandEmblemIssueTable):
+class PublisherIssueTable(IndiciaPublisherIssueTable, BrandEmblemIssueTable,
+                          IndexedIssueTable):
     def render_indicia_publisher(self, record):
+        """An also known as record holds no indicia publisher: the
+        default of the table, as its other empty cells."""
+        if record.is_also_known_as:
+            return self.default
         from apps.gcd.templatetags.display import show_indicia_pub
         return_val = show_indicia_pub(record)
         return mark_safe(return_val)
@@ -1337,6 +1392,9 @@ class PublisherIssueCoverTable(PublisherIssueTable, IssueCoverTable):
 
 
 class SeriesDetailsIssueTable(PublisherIssueTable):
+    # the cells of an also known as record stay empty here
+    publication_date = tables.Column(verbose_name='Publication Date')
+    on_sale_date = tables.Column(verbose_name='On-sale')
     indicia_frequency = tables.Column(verbose_name='Frequency')
     isbn = tables.Column(verbose_name='ISBN')
     key_date = tables.Column(verbose_name='Key Date')
@@ -1399,13 +1457,6 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def render_page_count(self, record):
         from apps.gcd.templatetags.credits import show_page_count
         return show_page_count(record)
-
-    def render_indicia_publisher(self, record):
-        """An also known as record holds no indicia publisher: the
-        default of the table, as its other empty cells."""
-        if record.is_also_known_as:
-            return self.default
-        return super().render_indicia_publisher(record)
 
     @staticmethod
     def _known_as(record):
