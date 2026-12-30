@@ -28,7 +28,7 @@ from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
-                            TW_COLUMN_ALIGN_RIGHT
+                            TW_COLUMN_ALIGN_RIGHT, UncertainColumn
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -718,7 +718,7 @@ class Issue(GcdData):
         return mark_safe('<a href="%s">%s</a> (%s series) %s' %
                          (self.series.get_absolute_url(),
                           esc(self.series.name),
-                          esc(self.series.year_began),
+                          esc(self.series.display_year_began()),
                           issue_number))
 
     def short_name(self):
@@ -805,7 +805,7 @@ class IssueTable(tables.Table):
                         template_name='gcd/bits/sortable_issue_entry.html',
                         )
     publication_date = tables.Column(verbose_name='Publication Date')
-    on_sale_date = tables.Column(verbose_name='On-sale')
+    on_sale_date = UncertainColumn(verbose_name='On-sale')
 
     class Meta:
         model = Issue
@@ -876,11 +876,11 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
     issue = tables.Column(orderable=False)
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
     story = tables.Column(orderable=False)
-    publication_date = tables.Column(accessor='issue__key_date',
+    publication_date = tables.Column(accessor='issue__publication_date',
                                      verbose_name='Publication Date',
                                      orderable=False)
-    on_sale_date = tables.Column(accessor='issue__on_sale_date',
-                                 verbose_name='On-sale', orderable=False)
+    on_sale_date = UncertainColumn(accessor='issue__on_sale_date',
+                                   verbose_name='On-sale', orderable=False)
     was_read = tables.Column(verbose_name='Read', orderable=False)
     edit_item = tables.Column(accessor='id',
                               attrs={"div": {"class": "mt-auto"}},
@@ -974,6 +974,43 @@ class CollectionItemCoverTable(IssueCoverTable):
         super().__init__(*args, **kwargs)
         if not self.csrf_token:
             self.columns.hide('remove_item')
+
+    @staticmethod
+    def name_lookups():
+        """
+        Returns the lookups that load for collection items what the full
+        names of their issues read: publisher and base issue, and the
+        active type 1 publisher codes as _publisher_code_suffix reads
+        them. Used for the rows of this table and for the deleted issues
+        that view_collection lists above it.
+        """
+        codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        return ['issue__series__publisher', 'issue__variant_of',
+                models.Prefetch('issue__code_number', queryset=codes,
+                                to_attr='_story_search_publisher_codes')]
+
+    def paginate(self, *args, **kwargs):
+        """
+        Chooses the page as every table does, then loads what its rows
+        show in a few queries, not per row: the names of the issues, and
+        the covers of the issues and of their base issues. This is done
+        on the rows, not with prefetch_related on the data: that makes a
+        new queryset, which sorts and reads the items again when the view
+        has already read them.
+        """
+        from apps.gcd.models.cover import Cover
+        super().paginate(*args, **kwargs)
+        covers = Cover.objects.filter(deleted=False).order_by(
+          'position', 'id')
+        # a variant can show the cover of its base issue
+        models.prefetch_related_objects(
+          [row.record for row in self.page.object_list],
+          *self.name_lookups(), 'issue__variant_of__series',
+          *[models.Prefetch(issue + 'cover_set', queryset=covers,
+                            to_attr='active_covers_list')
+            for issue in ['issue__', 'issue__variant_of__']])
+        return self
 
     class Meta:
         fields = ('cover', 'issue')

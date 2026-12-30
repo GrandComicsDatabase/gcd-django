@@ -3,6 +3,8 @@
 
 from django.db import models
 
+from .support_tables import _display_year
+
 
 class GcdBase(models.Model):
     """
@@ -100,12 +102,12 @@ class GcdData(GcdBase):
         self.save()
 
     def display_year_first_published(self):
-        if not self.year_first_published:
-            return '?'
-        else:
-            return '%d%s' % (self.year_first_published,
-                             '?' if self.year_first_published_uncertain
-                             else '')
+        """
+        The first year for the page and the name of a feature, character,
+        group, universe or story arc.
+        """
+        return _display_year(self.year_first_published,
+                             self.year_first_published_uncertain)
 
     def object_markdown_name(self):
         return self.object_page_name()
