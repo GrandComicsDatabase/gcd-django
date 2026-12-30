@@ -6033,8 +6033,11 @@ def move_creator_name(request, creator_name_id):
         return oi_render(request, 'oi/edit/move_creator_name.html',
                          {'name': name, 'refusal': refusal})
 
-    credit_count = name.storycredit_set.filter(deleted=False).count() + \
-        name.issuecredit_set.filter(deleted=False).count()
+    # With "deleted" in the condition, MySQL reads the index of all the
+    # credits that are not deleted, instead of only those of the name.
+    credit_count = sum(
+      credits.aggregate(count=Count('id', filter=Q(deleted=False)))['count']
+      for credits in (name.storycredit_set, name.issuecredit_set))
     form = MoveCreatorNameForm(request.POST or None, name=name)
     changeset = None
     if form.is_valid():
