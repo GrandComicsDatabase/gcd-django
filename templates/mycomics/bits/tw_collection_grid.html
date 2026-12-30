@@ -1,11 +1,15 @@
 {% extends "gcd/bits/tw_sortable_grid.html" %}
+{% load django_tables2 %}
 {% load i18n %}
 
 {% comment %}
 The covers of the page of a collection. The links that sort them stand in
 one row with the box and the buttons for the selected items, which only
-the owner of the collection gets, as the boxes on the covers.
+the owner of the collection gets, as the boxes on the covers. A new order
+starts at its first page.
 {% endcomment %}
+
+{% block table.sort_url %}{% querystring table.prefixed_order_by_field=column.order_by_alias.next without "page" %}{% endblock table.sort_url %}
 
 {% block table %}
   {% if table.csrf_token %}

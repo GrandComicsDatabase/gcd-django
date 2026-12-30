@@ -15,7 +15,7 @@
         {% for column in table.columns %}
             {% if column.orderable %}
             <th class="px-2">
-            <a class="visited:text-link-gcd" href="{% querystring table.prefixed_order_by_field=column.order_by_alias.next %}">
+            <a class="visited:text-link-gcd" href="{% block table.sort_url %}{% querystring table.prefixed_order_by_field=column.order_by_alias.next %}{% endblock table.sort_url %}">
                 {{ column.header }}
                 {% if column.is_ordered %}
                     {% if column.order_by_alias|first == '-' %}

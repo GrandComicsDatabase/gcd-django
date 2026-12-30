@@ -443,8 +443,10 @@ class CollectionItemFilter(django_filters.FilterSet):
         the filter when the last item with it left the collection, so that
         the page shows no items instead of all of them with an error.
         """
-        value = self.data.get(name) or ''
-        return [int(value)] if value.isdecimal() else []
+        try:
+            return [int(self.data.get(name) or '')]
+        except ValueError:
+            return []
 
     class Meta:
         model = CollectionItem
