@@ -171,15 +171,18 @@ def test_window_is_a_modal_dialog(client, ids, name):
 def test_window_brings_its_script_and_styles(client, ids, name):
     """The buttons of a window need the script, its look the stylesheet: a
     page that opens a window need not have them. The history of a credit is
-    a table and has two stylesheets more, which modal.css follows. The
-    stylesheet of the site is in a head, which htmx leaves out: the page
-    has it already."""
+    a table and has two stylesheets more, which modal.css follows. htmx and
+    the stylesheet of the site are in a head, which htmx leaves out: the
+    page has them already, and must not load htmx a second time."""
     response = client.get(WINDOWS[name][0].format(**ids),
                           headers={'HX-Request': 'true'})
     elements = _Tree(response.content.decode()).elements
-    [script] = [attrs['src'] for tag, attrs, _ in elements
-                if tag == 'script' and 'src' in attrs]
-    assert 'hyperscript' in script
+    htmx, hyperscript = [
+        (attrs['src'], ('head', {}) in around)
+        for tag, attrs, around in elements
+        if tag == 'script' and 'src' in attrs]
+    assert (htmx[0].endswith('js/htmx.min.js'), htmx[1]) == (True, True)
+    assert ('hyperscript' in hyperscript[0], hyperscript[1]) == (True, False)
     table = ['listing.css', 'edit.css'] if 'history' in name else []
     links = [(attrs['href'].rsplit('/', 1)[-1], ('head', {}) in around)
              for tag, attrs, around in elements if tag == 'link']
@@ -190,17 +193,27 @@ def test_window_brings_its_script_and_styles(client, ids, name):
 @pytest.mark.parametrize('name', [
     name for name, (_, opening) in WINDOWS.items() if opening == READER])
 def test_address_opened_without_htmx_shows_the_window(client, ids, name):
-    """A browser that opens the address of a window for a reader, without
-    htmx, shows the content: a closed dialog would hide it. The styles of
-    the site hide the frame that a browser draws around a dialog."""
+    """A browser that opens the address of a window for a reader, not from a
+    page that has htmx, shows the content: a closed dialog would hide it.
+    The styles of the site hide the frame that a browser draws around a
+    dialog. The windows that the content opens need htmx in the head."""
     response = client.get(WINDOWS[name][0].format(**ids))
     assert response.status_code == 200
-    tree = _Tree(response.content.decode())
+    text = response.content.decode()
+    tree = _Tree(text)
     _, around = tree.only('div', id='modal')
     assert [tag for tag, attrs in around if 'open' not in attrs] == []
     assert [attrs['href'].rsplit('/', 1)[-1]
             for tag, attrs, around in tree.elements
             if tag == 'link' and ('head', {}) in around] == ['output.css']
+    windows = opened_windows(text)
+    if name == 'preview of a sequence':
+        assert windows == {
+            WINDOWS[opened][0].format(**ids) for opened in (
+                'source of a sequence credit', 'history of a sequence credit')}
+    assert [attrs['src'].rsplit('/', 1)[-1]
+            for tag, attrs, around in tree.elements
+            if tag == 'script' and ('head', {}) in around] == ['htmx.min.js']
 
 
 def opened_windows(text, whole_page=True):
