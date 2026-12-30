@@ -140,10 +140,6 @@ class ResponsePaginator(object):
         if ('page' in request.GET):
             try:
                 page_num = int(request.GET['page'])
-                if page_num > self.p.num_pages:
-                    page_num = self.p.num_pages
-                elif page_num < 1:
-                    page_num = 1
             except ValueError:
                 if 'alpha_paginator' in self.vars and \
                   request.GET['page'][:2] == 'a_':
@@ -167,6 +163,9 @@ class ResponsePaginator(object):
                 else:
                     page_num = 1
 
+        # A page out of range, also one computed from the letters, is
+        # brought back to the first or the last page.
+        page_num = max(1, min(page_num, self.p.num_pages))
         page = self.p.page(page_num)
         self.vars['page'] = page
         self.vars['items'] = page.object_list
