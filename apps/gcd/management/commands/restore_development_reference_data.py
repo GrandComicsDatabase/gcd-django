@@ -12,6 +12,8 @@ REFERENCE_FIXTURES = (
     ('stddata.Country', 'country'),
     ('stddata.Currency', 'currency'),
     ('stddata.Language', 'language'),
+    ('gcd.Genre', 'genre'),
+    ('gcd.GenreName', 'genrename'),
     ('sites.Site', 'site'),
     ('gcd.ImageType', 'imagetype'),
     ('gcd.StoryType', 'storytype'),

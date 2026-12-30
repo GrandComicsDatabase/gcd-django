@@ -22,7 +22,7 @@ from apps.gcd.templatetags.credits import show_creator_credit
 from apps.gcd.views.details import KEY_DATE_REGEXP
 from apps.gcd.models import StoryType, Issue, Series, IndiciaPrinter, \
                             VARIANT_COVER_STATUS, VCS_Codes
-from apps.gcd.models.support import GENRES
+from apps.gcd.models.support import genre_lists
 from apps.oi.models import (
     Changeset, StoryRevision, IssueRevision, PreviewIssue, get_keywords,
     on_sale_date_as_string, CTYPES)
@@ -289,8 +289,9 @@ def _process_sequence_data(request, sequence_fields, changeset):
     genres = parsed_data.pop('genre')
     if genres:
         filtered_genres = ''
+        codes = genre_lists().codes
         for genre in genres.split(';'):
-            if genre.strip() in GENRES['en']:
+            if genre.strip() in codes:
                 filtered_genres += ';' + genre
         parsed_data['genre'] = filtered_genres[1:]
     else:

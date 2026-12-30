@@ -11,7 +11,7 @@ from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, Field, HTML
 
 from apps.gcd.models import Feature, FeatureNameDetail, FeatureRelationType
-from apps.gcd.models.support import GENRES
+from apps.gcd.models.support import genre_lists
 from apps.stddata.models import Language
 
 from apps.oi.models import (FeatureRevision, FeatureLogoRevision, FeatureType,
@@ -169,10 +169,11 @@ class FeatureRevisionForm(CharacterBaseForm):
                 genres = cd['genre'][0]
             else:
                 genre_dict = {}
+                codes = genre_lists().codes
                 for genre in cd['genre']:
                     genre = genre.strip()
-                    if genre in GENRES['en']:
-                        genre_dict[GENRES['en'].index(genre)] = genre
+                    if genre in codes:
+                        genre_dict[codes.index(genre)] = genre
                     else:
                         genre_dict[-1] = genre
                 genres = ''

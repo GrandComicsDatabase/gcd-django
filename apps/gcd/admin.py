@@ -5,7 +5,8 @@ from .models import (MembershipType, NameType, NonComicWorkRole, CreditType,
                      SourceType, FeatureType, FeatureRelationType, StoryType,
                      Degree, CodeNumberType, CharacterRelationType,
                      CharacterOrderType, StoryArcRelationType,
-                     GroupRelationType, Multiverse, CharacterRole, ExternalSite)
+                     GroupRelationType, Multiverse, CharacterRole,
+                     ExternalSite, Genre, GenreName)
 
 
 class StoryTypeAdmin(admin.ModelAdmin):
@@ -20,6 +21,41 @@ class SeriesBondTypeAdmin(admin.ModelAdmin):
 
 class ImpGrantAdmin(admin.ModelAdmin):
     raw_id_fields = ('indexer',)
+
+
+class ViewOnlyMixin:
+    """
+    Show the records and refuse every change: these are kept by fixtures
+    and migrations.
+    """
+    def has_add_permission(self, request, obj=None):
+        """Nobody adds a record."""
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        """Nobody changes a record."""
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        """Nobody deletes a record."""
+        return False
+
+
+class GenreNameInline(ViewOnlyMixin, admin.TabularInline):
+    """The names of a genre."""
+    model = GenreName
+
+    def get_queryset(self, request):
+        """Read the names with their languages, for their genre's page."""
+        return super().get_queryset(request).select_related('language')
+
+
+class GenreAdmin(ViewOnlyMixin, admin.ModelAdmin):
+    """The genres, each with its names per language."""
+    list_display = ('sort_code', 'code', 'parent')
+    list_display_links = ('code',)
+    list_select_related = ('parent',)
+    inlines = [GenreNameInline]
 
 
 # register models without editing to admin panel
@@ -44,3 +80,4 @@ admin.site.register(Degree)
 admin.site.register(CharacterRelationType)
 admin.site.register(GroupRelationType)
 admin.site.register(ExternalSite)
+admin.site.register(Genre, GenreAdmin)

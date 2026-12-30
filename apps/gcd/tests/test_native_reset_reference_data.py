@@ -53,6 +53,7 @@ def test_native_reset_management_sequence_can_seed_again(settings, tmp_path):
     # Initial data migrations, not just the sample's immediate dependencies.
     for label in (
         'stddata.Country', 'stddata.Currency', 'stddata.Language',
+        'gcd.Genre', 'gcd.GenreName',
         'gcd.ImageType', 'gcd.StoryType', 'gcd.SeriesBondType',
         'gcd.SeriesPublicationType', 'gcd.Degree', 'gcd.MembershipType',
         'gcd.NameType', 'gcd.NonComicWorkRole', 'gcd.NonComicWorkType',

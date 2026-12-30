@@ -29,7 +29,7 @@ from apps.gcd.models import CreatorNameDetail, CreatorSignature, StoryType, \
                             StoryArcRelationType, Universe, \
                             STORY_TYPES, NON_OPTIONAL_TYPES, \
                             OLD_TYPES, CREDIT_TYPES, INDEXED
-from apps.gcd.models.support import GENRES
+from apps.gcd.models.support import genre_lists
 from apps.gcd.models.story import NO_FEATURE_TYPES, NO_GENRE_TYPES
 
 from .custom_layout_object import Formset, FormsetTabHolder
@@ -63,18 +63,16 @@ class GenreCheckboxSelectMultiple(forms.CheckboxSelectMultiple):
 
 
 def _genre_choices(language=None, additional_genres=None):
-    fantasy_id = GENRES['en'].index('fantasy')
-    if language and language.code != 'en' and language.code in GENRES:
-        choices = [[g, g + ' / ' + h]
-                   for g, h in zip(GENRES['en'], GENRES[language.code])]
-        choices[fantasy_id] = [
-            'fantasy',
-            ('fantasy-supernatural / %s' %
-             GENRES[language.code][fantasy_id])
-        ]
-    else:
-        choices = [[g, g] for g in GENRES['en']]
-        choices[fantasy_id] = ['fantasy', 'fantasy-supernatural']
+    """
+    Return the genre checkboxes of the sequence and feature forms: each code
+    with its English name, then its name in the language.
+    """
+    codes, names = genre_lists()
+    english = names.get('en', {})
+    choices = [[code, english.get(code, code)] for code in codes]
+    if language and language.code != 'en' and language.code in names:
+        for choice in choices:
+            choice[1] += ' / ' + names[language.code].get(choice[0], '')
     if additional_genres:
         additional_genres.reverse()
         for genre in additional_genres:
@@ -134,9 +132,10 @@ def get_story_revision_form(revision=None, user=None,
             series = revision.my_issue_revision.series
         if revision.genre:
             genres = revision.genre.split(';')
+            codes = genre_lists().codes
             for genre in genres:
                 genre = genre.strip().lower()
-                if genre not in GENRES['en']:
+                if genre not in codes:
                     additional_genres.append(genre)
                 selected_genres.append(genre)
             revision.genre = selected_genres
@@ -1253,10 +1252,11 @@ class StoryRevisionForm(KeywordBaseForm):
                 genres = cd['genre'][0]
             else:
                 genre_dict = {}
+                codes = genre_lists().codes
                 for genre in cd['genre']:
                     genre = genre.strip()
-                    if genre in GENRES['en']:
-                        genre_dict[GENRES['en'].index(genre)] = genre
+                    if genre in codes:
+                        genre_dict[codes.index(genre)] = genre
                     else:
                         genre_dict[-1] = genre
                 genres = ''
