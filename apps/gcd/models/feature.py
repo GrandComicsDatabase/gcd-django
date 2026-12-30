@@ -283,6 +283,19 @@ class FeatureTable(tables.Table):
                          verbose_name='Feature')
     year_first_published = tables.Column(verbose_name='First Published')
 
+    def __init__(self, data, *args, **kwargs):
+        """
+        Set up the table of features on the queryset data.
+
+        The name column shows the language of each row and, for a feature
+        type other than the first, the letter of the feature type, so the
+        rows of the page are read with their language and feature type in
+        the same query, and not with two queries per row. This serves
+        every Feature List, the search results and the daily changes.
+        """
+        super(FeatureTable, self).__init__(
+          data.select_related('language', 'feature_type'), *args, **kwargs)
+
     def order_name(self, query_set, is_descending):
         from django.db.models import F
         direction = '-' if is_descending else ''

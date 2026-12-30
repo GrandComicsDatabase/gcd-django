@@ -20,6 +20,7 @@ from .character import CharacterNameDetail, CharacterRelation, Group, \
                        GroupNameDetail, Universe, Multiverse
 from .creator import CreatorNameDetail, CreatorSignature
 from .feature import Feature, FeatureLogo, FeatureNameDetail
+from .publisher import Publisher
 from .support_tables import render_publisher
 
 # TODO rename STORY_TYPES to SEQUENCE_TYPES
@@ -1322,7 +1323,8 @@ class StoryColumn(tables.TemplateColumn):
         query_set = query_set.order_by(direction + 'title',
                                        direction + 'issue__series__sort_name',
                                        direction + 'issue__sort_code',
-                                       direction + 'sequence_number')
+                                       direction + 'sequence_number',
+                                       direction + 'id')
         return (query_set, True)
 
     def value(self, record):
@@ -1337,7 +1339,7 @@ class IssueColumn(tables.TemplateColumn):
                                        direction + 'issue__series__year_began',
                                        direction + 'issue__series_id',
                                        direction + 'issue__sort_code',
-                                       'sequence_number')
+                                       'sequence_number', 'id')
         return (query_set, True)
 
     def render(self, record, **kwargs):
@@ -1346,6 +1348,43 @@ class IssueColumn(tables.TemplateColumn):
 
     def value(self, record):
         return str(record.issue)
+
+
+# The long text fields of a story. The rows of the sequence lists of
+# StoryTable never show them, so a list query can defer them.
+SEQUENCE_LIST_UNSHOWN_FIELDS = ('script', 'pencils', 'inks', 'colors',
+                                'letters', 'editing', 'characters',
+                                'synopsis', 'reprint_notes', 'notes')
+
+# The relations that a row of a sequence list shows: the type of the
+# story, and the publisher of its issue with the flag of its country.
+STORY_ROW_RELATIONS = ('type', 'issue__series__publisher__country')
+
+# The last keys of the sorts of StoryTable by publisher and by date: the
+# sequences of one issue stay together in the order of their sequence
+# numbers. The id makes the order unique, so each sequence is on one page
+# only; the Story and Issue columns end with the id too.
+STORY_ORDER_TAIL = ('issue_id', 'sequence_number', 'id')
+
+
+def story_row_prefetches():
+    """
+    Return the prefetch lookups for the rows of a page of a sequence list.
+
+    StoryTable and HaystackStoryTable use them for the shown rows: the
+    feature names for show_feature and has_feature, and the active type-1
+    publisher codes for Issue._publisher_code_suffix, which shows a code
+    only when an issue has exactly one.
+    """
+    from .issue import PublisherCodeNumber
+
+    publisher_codes = PublisherCodeNumber.objects.filter(
+        number_type_id=1, deleted=False,
+    ).only('issue_id', 'number')
+    return ['feature_name', models.Prefetch(
+        'issue__code_number', queryset=publisher_codes,
+        to_attr='_story_search_publisher_codes',
+    )]
 
 
 class StoryTable(tables.Table):
@@ -1364,17 +1403,59 @@ class StoryTable(tables.Table):
         model = Story
         fields = ('story',)
 
+    @staticmethod
+    def row_lookups():
+        """
+        Return the lookups of the values that a row displays: the type,
+        the issue with its variant base and publisher codes, the series,
+        the publisher with its country, and the feature names. Used by
+        before_render for the rows of the shown page; as_values reads the
+        same values for the rows of an export.
+        """
+        return (*STORY_ROW_RELATIONS, 'issue__variant_of',
+                *story_row_prefetches())
+
+    def before_render(self, request):
+        """
+        Read the values that the rows of the shown page display, for all
+        of its rows together (row_lookups). Levels that the list query
+        already read cost no query.
+        """
+        super().before_render(request)
+        if hasattr(self, 'page'):
+            models.prefetch_related_objects(
+                [row.record for row in self.paginated_rows],
+                *self.row_lookups())
+
+    def as_values(self, exclude_columns=None):
+        """
+        Return the header and the values of every row of the list, for
+        TableExport, which generic_sortable_list uses for the _export
+        formats (CSV, JSON and the others). The values that the rows
+        display are read for all rows together, so the export runs the
+        same number of queries for any number of rows. The type, issue,
+        series, publisher and country come with the list query itself:
+        with thousands of rows, one query of the issues by their ids
+        took longer than the whole list query with these joins.
+        """
+        self.data.data = self.data.data.select_related(
+            *STORY_ROW_RELATIONS, 'issue__variant_of').prefetch_related(
+            *story_row_prefetches())
+        return super().as_values(exclude_columns=exclude_columns)
+
     def order_publication_date(self, query_set, is_descending):
         if is_descending:
             query_set = query_set.order_by(NullIf('issue__key_date', Value(''))
                                            .desc(nulls_last=True),
                                            'issue__series__sort_name',
-                                           '-issue__sort_code')
+                                           '-issue__sort_code',
+                                           *STORY_ORDER_TAIL)
         else:
             query_set = query_set.order_by(NullIf('issue__key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'issue__series__sort_name',
-                                           'issue__sort_code')
+                                           'issue__sort_code',
+                                           *STORY_ORDER_TAIL)
         return (query_set, True)
 
     def order_on_sale_date(self, query_set, is_descending):
@@ -1385,7 +1466,8 @@ class StoryTable(tables.Table):
                                            NullIf('issue__key_date', Value(''))
                                            .desc(nulls_last=True),
                                            'issue__series__sort_name',
-                                           '-issue__sort_code')
+                                           '-issue__sort_code',
+                                           *STORY_ORDER_TAIL)
         else:
             query_set = query_set.order_by(NullIf('issue__on_sale_date',
                                                   Value(''))
@@ -1393,15 +1475,31 @@ class StoryTable(tables.Table):
                                            NullIf('issue__key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'issue__series__sort_name',
-                                           'issue__sort_code')
+                                           'issue__sort_code',
+                                           *STORY_ORDER_TAIL)
         return (query_set, True)
 
     def order_publisher(self, query_set, is_descending):
+        """
+        Sort the rows by the name of the publisher of their series, the
+        sort name of the series and the sort code of the issue, then by
+        STORY_ORDER_TAIL; django-tables2 calls it for ?sort=publisher and
+        ?sort=-publisher on every list of a StoryTable. The name is read
+        in a subquery on the publisher of each row, not in a join of the
+        publishers: with the join and the credits of the Sequence List in
+        a subquery, MySQL joined every publisher before the series of the
+        rows, and the list of a creator with tens of thousands of credits
+        ran for over a minute.
+        """
         direction = '-' if is_descending else ''
-        query_set = query_set.order_by(direction +
-                                       'issue__series__publisher__name',
+        publisher_name = models.Subquery(Publisher.objects.filter(
+            id=models.OuterRef('issue__series__publisher_id'),
+        ).order_by().values('name'))
+        query_set = query_set.order_by(publisher_name.desc() if is_descending
+                                       else publisher_name.asc(),
                                        direction + 'issue__series__sort_name',
-                                       direction + 'issue__sort_code')
+                                       direction + 'issue__sort_code',
+                                       *STORY_ORDER_TAIL)
         return (query_set, True)
 
     def render_publisher(self, value):
@@ -1442,19 +1540,8 @@ class HaystackStoryTable(tables.Table):
                                      empty_values=('9999-99-99'))
 
     def _story_queryset_for_page(self, queryset):
-        from .issue import PublisherCodeNumber
-
-        # Match Issue._descriptor_addon: only active type-1 codes count
-        # toward the exactly-one rule for the issue label.
-        publisher_codes = PublisherCodeNumber.objects.filter(
-            number_type_id=1, deleted=False,
-        ).only('issue_id', 'number')
-        return queryset.select_related(
-            'type', 'issue__series__publisher__country',
-        ).prefetch_related('feature_name', models.Prefetch(
-            'issue__code_number', queryset=publisher_codes,
-            to_attr='_story_search_publisher_codes',
-        ))
+        return queryset.select_related(*STORY_ROW_RELATIONS)\
+                       .prefetch_related(*story_row_prefetches())
 
     def before_render(self, request):
         super().before_render(request)

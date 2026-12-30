@@ -106,7 +106,8 @@ from apps.gcd.models.series import SeriesTable, CreatorSeriesTable, \
                                    DailyChangesSeriesTable, \
                                    TypedSeriesPublisherTable
 from apps.gcd.models.story import CREDIT_TYPES, CORE_TYPES, AD_TYPES, \
-                                  STORY_TYPES, StoryTable
+                                  STORY_TYPES, StoryTable, \
+                                  SEQUENCE_LIST_UNSHOWN_FIELDS
 from apps.gcd.views import paginate_response, ORDER_CHRONO, \
                            ResponsePaginator
 from apps.gcd.views.covers import get_image_tag, get_generic_image_tag, \
@@ -417,9 +418,14 @@ def creator_sequences(request, creator_id, series_id=None,
         creator = get_gcd_object(Creator, creator_id)
         creator_names = _get_creator_names_for_checklist(creator)
 
-    stories = Story.objects.filter(credits__creator__in=creator_names,
-                                   credits__deleted=False).distinct()\
-                           .select_related('issue__series__publisher')
+    # The credits go in a subquery and not in a join, so each story comes
+    # once without a DISTINCT. The rows of the list never show the long
+    # text fields, and StoryTable reads the issue, series and publisher
+    # of the shown rows only, so MySQL sorts narrow rows.
+    credits = StoryCredit.objects.filter(creator__in=creator_names,
+                                         deleted=False)
+    stories = Story.objects.filter(id__in=credits.values('story_id'))\
+                           .defer(*SEQUENCE_LIST_UNSHOWN_FIELDS)
     if country:
         country = get_object_or_404(Country, code=country)
         stories = stories.filter(issue__series__country=country)
@@ -435,17 +441,23 @@ def creator_sequences(request, creator_id, series_id=None,
         heading = 'for Name %s of creator %s' % (creator,
                                                  creator.creator)
     elif signature:
-        stories = stories.filter(credits__signature=signature,
-                                 credits__deleted=False)
+        signed = StoryCredit.objects.filter(signature=signature,
+                                            deleted=False)
+        stories = stories.filter(id__in=signed.values('story_id'))
         heading = 'for signature %s of creator %s' % (signature,
                                                       creator)
     else:
         heading = 'for creator %s' % (creator)
 
+    # The query of the filter choices also counts the filtered stories,
+    # for the paginator and for the test of an empty list.
     if not series_id:
-        filter, stories = filter_sequences(request, stories)
+        filter, stories = filter_sequences(request, stories,
+                                           count_items=True)
+        known_count = filter.count
     else:
         filter = None
+        known_count = None
 
     context = {
         'result_disclaimer': MIGRATE_DISCLAIMER,
@@ -458,10 +470,20 @@ def creator_sequences(request, creator_id, series_id=None,
     table = StoryTable(stories, attrs={'class': 'sortable_listing'},
                        template_name=TW_SORT_TABLE_TEMPLATE,
                        order_by=('issue'))
-    return generic_sortable_list(request, stories, table, template, context)
+    return generic_sortable_list(request, stories, table, template, context,
+                                 known_count=known_count)
 
 
 def creator_characters(request, creator_id, country=None):
+    """
+    List the characters in the core sequences the creator is credited on,
+    each with its issue count, first credit and issues per role.
+
+    The join of the credits with the characters is the costly part: the
+    language filter reads it once for its choices and the number of
+    rows, the table once for the rows of the page, without the long
+    texts it does not show (description, notes).
+    """
     creator = get_gcd_object(Creator, creator_id)
     names = _get_creator_names_for_checklist(creator)
 
@@ -470,6 +492,9 @@ def creator_characters(request, creator_id, country=None):
       character_names__storycharacter__story__type__id__in=CORE_TYPES,
       character_names__storycharacter__story__credits__deleted=False)\
         .distinct()
+    filter = FilterForLanguage(request.GET, characters,
+                               language='language', count_items=True)
+    characters = filter.qs.defer('description', 'notes')
 
     characters = characters.annotate(issue_count=Count(
       'character_names__storycharacter__story__issue', distinct=True))
@@ -503,6 +528,9 @@ def creator_characters(request, creator_id, country=None):
       colors=colors,
       letters=letters)
 
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': MIGRATE_DISCLAIMER + CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -510,16 +538,14 @@ def creator_characters(request, creator_id, country=None):
         'heading': 'for creator %s' % (creator)
     }
     template = 'gcd/search/tw_list_sortable.html'
-    filter = FilterForLanguage(request.GET, characters,
-                               language='language')
-    characters = filter.qs
     context['filter_form'] = filter.form
     table = CreatorCharacterTable(characters,
                                   attrs={'class': 'sortable_listing'},
                                   creator=creator,
                                   template_name=TW_SORT_TABLE_TEMPLATE,
                                   order_by=('name'))
-    return generic_sortable_list(request, characters, table, template, context)
+    return generic_sortable_list(request, characters, table, template, context,
+                                 known_count=filter.count)
 
 
 def creator_creators(request, creator_id):
@@ -574,6 +600,9 @@ def creator_creators(request, creator_id):
       colors=colors,
       letters=letters)
 
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
         'item_name': 'creator',
@@ -589,7 +618,14 @@ def creator_creators(request, creator_id):
 
 
 def creator_features(request, creator_id, country=None, language=None):
-    # list of features the creator creator_id worked on
+    """
+    List the features of the sequences the creator is credited on, each
+    with its issue count, first credit and issues per role.
+
+    As in creator_characters, the language filter reads the join of the
+    credits once for its choices and the number of rows, the table once
+    for the rows of the page, without description and notes.
+    """
     creator = get_gcd_object(Creator, creator_id)
     names = _get_creator_names_for_checklist(creator)
 
@@ -598,6 +634,9 @@ def creator_features(request, creator_id, country=None, language=None):
     if language:
         language = get_object_or_404(Language, code=language)
         features = features.filter(language=language)
+    filter = FilterForLanguage(request.GET, features,
+                               language='language', count_items=True)
+    features = filter.qs.defer('description', 'notes')
 
     features = features.annotate(issue_count=Count('story__issue',
                                                    distinct=True))
@@ -636,15 +675,13 @@ def creator_features(request, creator_id, country=None, language=None):
         'heading': 'for creator %s' % (creator),
     }
     template = 'gcd/search/tw_list_sortable.html'
-    filter = FilterForLanguage(request.GET, features,
-                               language='language')
-    features = filter.qs
     context['filter_form'] = filter.form
     table = CreatorFeatureTable(features, attrs={'class': 'sortable_listing'},
                                 creator=creator,
                                 template_name=TW_SORT_TABLE_TEMPLATE,
                                 order_by=('name'))
-    return generic_sortable_list(request, features, table, template, context)
+    return generic_sortable_list(request, features, table, template, context,
+                                 known_count=filter.count)
 
 
 def creator_overview(request, creator_id):
@@ -2578,7 +2615,17 @@ def series_details(request, series_id, by_date=False):
 
 
 def _annotate_creator_list(creators):
-    creators = creators.annotate(
+    """
+    Annotate the creators of a creator list (publisher, series, story arc,
+    feature, character, group) with the first credit, the issue count and
+    the issue counts per credit type, which the columns of the creator
+    tables show and sort by. Leave out the biography and the notes: long
+    texts that no list shows, which the database would carry through the
+    grouping of every credit of the object. Order them by name and id only
+    for the paginator of the view, which warns on an unordered list; the
+    rows shown follow the sort columns of the table.
+    """
+    creators = creators.defer('bio', 'notes').annotate(
       first_credit=Min(Case(When(
         creator_names__storycredit__story__issue__key_date='',
         then=Value('9999-99-99'),),
@@ -2607,10 +2654,18 @@ def _annotate_creator_list(creators):
       inks=inks,
       colors=colors,
       letters=letters)
-    return creators
+    return creators.order_by('sort_name', 'id')
 
 
 def _annotate_creator_name_detail_list(creator_names):
+    """
+    Annotate the creator names of a Used Name list (publisher, series,
+    feature, character, group) with the first credit, the issue count and
+    the issue counts per credit type, which the columns of the creator
+    name tables show and sort by. Order them by name and id only for the
+    paginator of the view, which warns on an unordered list; the rows
+    shown follow the sort columns of the table.
+    """
     creators = creator_names.annotate(
       first_credit=Min(Case(When(storycredit__story__issue__key_date='',
                        then=Value('9999-99-99'),
@@ -2633,7 +2688,7 @@ def _annotate_creator_name_detail_list(creator_names):
       inks=inks,
       colors=colors,
       letters=letters)
-    return creators
+    return creators.order_by('sort_name', 'id')
 
 
 def publisher_creators(request, publisher_id, creator_names=False):
@@ -2645,8 +2700,9 @@ def publisher_creators(request, publisher_id, creator_names=False):
           storycredit__story__issue__series__publisher=publisher,
           storycredit__story__type__id__in=CORE_TYPES,
           storycredit__deleted=False,
-          storycredit__credit_type__id__lt=6).distinct()\
-                                             .select_related('creator')
+          storycredit__credit_type__id__lt=6)
+        creators = creators.select_related('creator')\
+                           .defer('creator__bio', 'creator__notes')
         creators = _annotate_creator_name_detail_list(creators)
     else:
         creators = Creator.objects.all()
@@ -2654,7 +2710,7 @@ def publisher_creators(request, publisher_id, creator_names=False):
           creator_names__storycredit__story__issue__series__publisher=publisher,  # noqa: E501
           creator_names__storycredit__story__type__id__in=CORE_TYPES,
           creator_names__storycredit__deleted=False,
-          creator_names__storycredit__credit_type__id__lt=6).distinct()
+          creator_names__storycredit__credit_type__id__lt=6)
         creators = _annotate_creator_list(creators)
 
     context = {
@@ -2669,7 +2725,7 @@ def publisher_creators(request, publisher_id, creator_names=False):
                                         resolve_name='publisher',
                                         object=publisher,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
-                                        order_by=('name'))
+                                        order_by=('creator'))
     else:
         table = _table_creators_list_or_grid(request, creators, context,
                                              resolve_name='publisher',
@@ -2686,7 +2742,8 @@ def series_creators(request, series_id, creator_names=False):
                                    storycredit__story__type__id__in=CORE_TYPES,
                                    storycredit__deleted=False,
                                    storycredit__credit_type__id__lt=6)\
-                           .distinct().select_related('creator')
+                           .select_related('creator')\
+                           .defer('creator__bio', 'creator__notes')
         creators = _annotate_creator_name_detail_list(creators)
     else:
         creators = Creator.objects.all()
@@ -2694,7 +2751,7 @@ def series_creators(request, series_id, creator_names=False):
           creator_names__storycredit__story__issue__series=series,
           creator_names__storycredit__story__type__id__in=CORE_TYPES,
           creator_names__storycredit__deleted=False,
-          creator_names__storycredit__credit_type__id__lt=6).distinct()
+          creator_names__storycredit__credit_type__id__lt=6)
         creators = _annotate_creator_list(creators)
     context = {
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
@@ -2717,6 +2774,11 @@ def series_creators(request, series_id, creator_names=False):
 
 
 def series_characters(request, series_id):
+    """
+    List the characters in the core sequences of the series
+    (/series/<id>/characters/), each with its issue count and first
+    appearance.
+    """
     series = get_gcd_object(Series, series_id)
     characters = Character.objects.filter(
       character_names__storycharacter__story__issue__series=series,
@@ -2732,6 +2794,9 @@ def series_characters(request, series_id):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -2849,13 +2914,10 @@ def keyword(request, keyword, model_name=''):
       number_type_id=1, deleted=False).only('issue_id', 'number')
     plural_suffix = 's'
     if model_name == 'story':
-        # the issues are read after the page: joined to the query of the
-        # page, their columns make its sorting of all the rows slower
-        objs = objs.select_related('type').prefetch_related(
-          'feature_name', 'issue__series__publisher__country',
-          'issue__variant_of', Prefetch(
-            'issue__code_number', queryset=publisher_codes,
-            to_attr='_story_search_publisher_codes'))
+        # the type is joined to the query of the page; StoryTable reads the
+        # issue, feature names and publisher codes of the shown rows after
+        # the page, and of all the rows of an export
+        objs = objs.select_related('type')
         table = StoryTable(objs,
                            template_name=TW_SORT_TABLE_TEMPLATE,
                            order_by=('issue'))
@@ -2882,19 +2944,16 @@ def keyword(request, keyword, model_name=''):
         object_type = 'series'
         plural_suffix = ''
     elif model_name == 'character':
-        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'))
         object_type = 'character'
     elif model_name == 'group':
-        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'), group=True)
         object_type = 'group'
     elif model_name == 'feature':
-        objs = objs.select_related('language', 'feature_type')
         table = FeatureTable(objs,
                              template_name=TW_SORT_TABLE_TEMPLATE,
                              order_by=('name'))
@@ -3400,8 +3459,7 @@ def daily_changes(request, show_date=None, user=False):
 
     feature_revisions = list(_get_daily_revisions(FeatureRevision, args,
                                                   'feature', user=user))
-    features = Feature.objects.filter(id__in=feature_revisions).distinct()\
-                      .select_related('language',)
+    features = Feature.objects.filter(id__in=feature_revisions).distinct()
     feature_table = DailyChangesFeatureTable(
       features, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'))
     feature_table.no_export = True
@@ -3413,7 +3471,7 @@ def daily_changes(request, show_date=None, user=False):
     character_revisions = list(_get_daily_revisions(CharacterRevision, args,
                                                     'character', user=user))
     characters = Character.objects.filter(id__in=character_revisions)\
-                          .distinct().select_related('language',)
+                          .distinct()
     character_table = DailyChangesCharacterTable(
       characters, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'))
     character_table.no_export = True
@@ -3424,8 +3482,7 @@ def daily_changes(request, show_date=None, user=False):
 
     group_revisions = list(_get_daily_revisions(GroupRevision, args,
                                                 'group', user=user))
-    groups = Group.objects.filter(id__in=group_revisions).distinct()\
-                          .select_related('language',)
+    groups = Group.objects.filter(id__in=group_revisions).distinct()
     group_table = DailyChangesCharacterTable(
       groups, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'),
       group=True)
@@ -4178,7 +4235,7 @@ def story_arc_creators(request, story_arc_id):
       creator_names__storycredit__story__story_arc=story_arc,
       creator_names__storycredit__story__type__id__in=CORE_TYPES,
       creator_names__storycredit__deleted=False,
-      creator_names__storycredit__credit_type__id__lt=6).distinct()
+      creator_names__storycredit__credit_type__id__lt=6)
     creators = _annotate_creator_list(creators)
 
     context = {
@@ -4418,6 +4475,9 @@ def feature_characters(request, feature_id):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -4444,14 +4504,16 @@ def feature_creators(request, feature_id, creator_names=False):
               storycredit__story__type__id__in=CORE_TYPES,
               storycredit__deleted=False,
               storycredit__credit_type__id__lt=6)\
-              .distinct().select_related('creator')
+              .select_related('creator')\
+              .defer('creator__bio', 'creator__notes')
             result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
         else:
             creators = creators.filter(
               storycredit__story__feature_name__feature=feature,
               storycredit__deleted=False,
               storycredit__credit_type__id__lt=6)\
-              .distinct().select_related('creator')
+              .select_related('creator')\
+              .defer('creator__bio', 'creator__notes')
             result_disclaimer = MIGRATE_DISCLAIMER
         creators = _annotate_creator_name_detail_list(creators)
     else:
@@ -4461,13 +4523,13 @@ def feature_creators(request, feature_id, creator_names=False):
               creator_names__storycredit__story__feature_name__feature=feature,
               creator_names__storycredit__story__type__id__in=CORE_TYPES,
               creator_names__storycredit__deleted=False,
-              creator_names__storycredit__credit_type__id__lt=6).distinct()
+              creator_names__storycredit__credit_type__id__lt=6)
             result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
         else:
             creators = creators.filter(
               creator_names__storycredit__story__feature_name__feature=feature,
               creator_names__storycredit__deleted=False,
-              creator_names__storycredit__credit_type__id__lt=6).distinct()
+              creator_names__storycredit__credit_type__id__lt=6)
             result_disclaimer = MIGRATE_DISCLAIMER
         creators = _annotate_creator_list(creators)
 
@@ -4483,7 +4545,7 @@ def feature_creators(request, feature_id, creator_names=False):
                                         resolve_name='feature',
                                         object=feature,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
-                                        order_by=('name'))
+                                        order_by=('creator'))
     else:
         table = _table_creators_list_or_grid(request, creators, context,
                                              resolve_name='feature',
@@ -4715,6 +4777,11 @@ def universe_issues(request, universe_id):
 
 
 def universe_characters(request, universe_id):
+    """
+    List the characters that appear in the universe
+    (/universe/<id>/characters/), each with its issue count and first
+    appearance.
+    """
     universe = get_gcd_object(Universe, universe_id)
     characters = Character.objects.filter(
       character_names__storycharacter__universe=universe,
@@ -4730,6 +4797,9 @@ def universe_characters(request, universe_id):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -4745,6 +4815,11 @@ def universe_characters(request, universe_id):
 
 
 def universe_groups(request, universe_id):
+    """
+    List the groups that appear in the universe
+    (/universe/<id>/groups/), each with its issue count and first
+    appearance.
+    """
     universe = get_gcd_object(Universe, universe_id)
     groups = Group.objects.filter(
       group_names__storygroup__universe=universe,
@@ -4760,6 +4835,9 @@ def universe_groups(request, universe_id):
                 ),
            default=F('group_names__storygroup__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    groups = groups.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'group',
@@ -4830,6 +4908,11 @@ def show_character(request, character, preview=False):
 
 
 def character_characters(request, character_id, universe_id=None):
+    """
+    List the characters that appear together with the character
+    (/character/<id>/characters/), optionally only those with the origin
+    universe, each with its issue count and first appearance.
+    """
     character = get_gcd_object(Character, character_id)
     filter_character, universe_id, link_universe_id = \
         _resolve_character_universe(character, universe_id)
@@ -4858,6 +4941,9 @@ def character_characters(request, character_id, universe_id=None):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -4874,6 +4960,11 @@ def character_characters(request, character_id, universe_id=None):
 
 
 def character_groups(request, character_id, universe_id=None):
+    """
+    List the groups in which the character appears as a member
+    (/character/<id>/groups/), optionally only those with the origin
+    universe, each with its issue count and first appearance.
+    """
     character = get_gcd_object(Character, character_id)
     filter_character, universe_id, link_universe_id = \
         _resolve_character_universe(character, universe_id)
@@ -4901,6 +4992,9 @@ def character_groups(request, character_id, universe_id=None):
                 ),
            default=F('group_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    groups = groups.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'group',
@@ -5392,7 +5486,7 @@ def character_creators(request, character_id, creator_names=False,
           object=character,
           resolve_name='character',
           template_name=TW_SORT_TABLE_TEMPLATE,
-          order_by=('name'),
+          order_by=('creator'),
           universe_id=link_universe_id)
     else:
         table = _table_creators_list_or_grid(
@@ -5678,6 +5772,11 @@ def group_origin_universe(request, group_id, universe_id):
 
 
 def group_characters(request, group_id):
+    """
+    List the characters that appear as members of the group
+    (/group/<id>/characters/), each with its issue count and first
+    appearance.
+    """
     group = get_gcd_object(Group, group_id)
 
     query = {'character_names__storycharacter__group_name__group': group,
@@ -5696,6 +5795,9 @@ def group_characters(request, group_id):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -6075,7 +6177,7 @@ def group_creators(request, group_id, creator_names=False, universe_id=None):
                                         object=group,
                                         resolve_name='group',
                                         template_name=TW_SORT_TABLE_TEMPLATE,
-                                        order_by=('name'),
+                                        order_by=('creator'),
                                         universe_id=link_universe_id)
     else:
         table = GenericCreatorTable(creators,
@@ -6083,7 +6185,7 @@ def group_creators(request, group_id, creator_names=False, universe_id=None):
                                     object=group,
                                     resolve_name='group',
                                     template_name=TW_SORT_TABLE_TEMPLATE,
-                                    order_by=('name'),
+                                    order_by=('creator'),
                                     universe_id=link_universe_id)
     return generic_sortable_list(request, creators, table, template, context)
 
