@@ -1173,9 +1173,12 @@ def test_item_that_leaves_the_filter_keeps_its_place(client, site):
     """An item of the filter "I want" that an edit sets to "I own" still
     has its neighbors in the filter on the page after the edit; they step
     past it."""
-    CollectionItem.objects.filter(collections=site.have).update(own=False)
+    site.have.own_used = True
+    site.have.save()
+    CollectionItem.objects.filter(collections=site.have).exclude(
+      id=site.items['Echo'].id).update(own=False)
     response = _filter(client, site.have, 'own', 'False')
-    assert _shown(response) == BY_NAME
+    assert _shown(response) == [name for name in BY_NAME if name != 'Echo']
     page = _to_item(client, response, site.items['Charlie'])
     page = _submit(client, _edit_dialog(client, page), 'keywords',
                    own='True')
