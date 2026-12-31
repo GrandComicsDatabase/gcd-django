@@ -26,15 +26,15 @@
     <td class="pe-1"> {{ diff_list|show_diff:"change" }} </td>
           {% endif %}
         {% else %}
-    <td class="pe-1"> {{ prev_rev|field_value:field }} </td>
-    <td class="pe-1"> {{ revision|field_value:field }} </td>
+    <td class="pe-1"> {{ prev_rev|cell_value:field }} </td>
+    <td class="pe-1"> {{ revision|cell_value:field }} </td>
         {% endif %}
       {% else %}
         {% if prev_rev %}
           {% if field|is_markdown_field %}
     <td class="pe-1"> {{ prev_rev|field_value:field|render_markdown }} </td>
           {% else %}
-    <td class="pe-1"> {{ prev_rev|field_value:field }} </td>
+    <td class="pe-1"> {{ prev_rev|cell_value:field }} </td>
           {% endif %}
         {% elif table_prev_rev %}
     <td class="pe-1"></td>
@@ -43,7 +43,7 @@
           {% if field|is_markdown_field %}
     <td class="pe-1"> {{ revision|field_value:field|render_markdown }} </td>
           {% else %}
-    <td class="pe-1"> {{ revision|field_value:field }} </td>
+    <td class="pe-1"> {{ revision|cell_value:field }} </td>
           {% endif %}
         {% endif %}
       {% endif %}
