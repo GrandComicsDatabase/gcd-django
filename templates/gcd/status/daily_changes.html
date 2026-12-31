@@ -52,6 +52,7 @@ Switch to <a href="{{ other_url }}">my changes</a>.
   {% endif %}
 
   {% if creators %}
+<a id="{{ creators.object_name }}"></a>
 <table class="sortable_listing mb-2">
   <tr class="sortable_heading">
     <th> {% trans "Creator" %} ({{ creators.count }}) </th>

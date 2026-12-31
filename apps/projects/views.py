@@ -28,27 +28,27 @@ def issues_with_several_covers(request):
         'plural_suffix': 's',
     }
 
-    if (request.GET):
-        form = IssuesWithCoversForm(request.GET)
-        form.is_valid()
+    query = request.GET.copy()
+    if 'publisher' in query:
+        form = IssuesWithCoversForm(query)
         if form.is_valid():
             data = form.cleaned_data
 
             # Extra filters
             if data['publisher']:
                 qargs['series__publisher__id'] = data['publisher']
-
-        get_copy = request.GET.copy()
-        get_copy.pop('page', None)
-        vars['query_string'] = get_copy.urlencode()
     else:
+        # The language or the page of an address chooses no publisher.
         form = IssuesWithCoversForm()
-        issues = issues.filter(series__publisher__id=709) #need to keep #issues smaller
-        # for the pagination bar and select box
-        vars['query_string'] = 'publisher=709'
-        get_copy = request.GET.copy()
-        get_copy['items'] = [('publisher', 709),]
-        request.GET = get_copy
+        # need to keep #issues smaller
+        query['publisher'] = form['publisher'].initial
+        qargs['series__publisher__id'] = query['publisher']
+        # for the page field, that sends the fields of the address
+        request.GET = query
+    # for the pagination bar
+    get_copy = query.copy()
+    get_copy.pop('page', None)
+    vars['query_string'] = get_copy.urlencode()
     issues = issues.filter(**qargs).order_by(*qorder)
     vars['form'] = form
     vars['advanced_search'] = True
