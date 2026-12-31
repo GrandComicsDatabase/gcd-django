@@ -374,7 +374,10 @@ def test_download_page_in_italian(client, italian, member, settings,
 
 
 def test_second_download_in_italian(client, italian, member):
-    """The error of a download started again too soon is in Italian."""
+    """
+    The error of a download started again too soon is in Italian, on a
+    page that states Italian.
+    """
     Download.objects.create(user=member, description=repr(
       {'file': settings.MYSQL_DUMP}))
     client.force_login(member)
@@ -387,6 +390,7 @@ def test_second_download_in_italian(client, italian, member):
     _assert_italian(response.content, (
       'You have started a download of this file within the last %d '
       'minutes.' % settings.DOWNLOAD_DELTA,))
+    assert '<html lang="it"' in response.content.decode()
 
 
 @pytest.mark.django_db
