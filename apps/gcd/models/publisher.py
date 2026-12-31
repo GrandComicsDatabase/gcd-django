@@ -16,15 +16,9 @@ from apps.stddata.models import Country
 from .gcddata import GcdData, GcdLink
 from .image import Image
 from .support_tables import render_publisher, TW_COLUMN_ALIGN_RIGHT, \
-                            DailyChangesTable
+                            DailyChangesTable, UncertainColumn, \
+                            _display_year
 from .datasource import ExternalLink
-
-
-def _display_year(year, flag):
-    if year:
-        return str(year) + (' ?' if flag else '')
-    else:
-        return '?'
 
 
 class BasePublisher(GcdData):
@@ -496,8 +490,8 @@ class IndiciaPrinter(BasePublisher):
 
 class PublisherBaseTable(tables.Table):
     name = tables.Column()
-    year_began = tables.Column(verbose_name='Began')
-    year_ended = tables.Column(verbose_name='Ended')
+    year_began = UncertainColumn(verbose_name='Began')
+    year_ended = UncertainColumn(verbose_name='Ended')
     issue_count = tables.Column(verbose_name='Issues',
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
