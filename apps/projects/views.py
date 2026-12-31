@@ -24,7 +24,6 @@ def issues_with_several_covers(request):
 
     vars = {
         'heading': _('Issues'),
-        'search_item': _('with several covers'),
         'item_name': 'issue',
         'plural_suffix': 's',
     }

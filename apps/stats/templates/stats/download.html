@@ -100,7 +100,7 @@ If you are interested in automating a different dump format, please join
     {% if size is not None %}({{ size|filesizeformat }}){% endif %}
 {% endfor %}
 </ul>
-<form method="POST" action="{% url 'stats:download' %}" class="download">
+<form method="POST" action="" class="download">
   {% csrf_token %}
   <p>
     <label for="purpose">{{ form.purpose.label }}</label>

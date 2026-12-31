@@ -54,7 +54,7 @@ def download(request):
                       "window.  If you need to start a new download, please "
                       "wait at least %(minutes)d minutes in order to avoid "
                       "consuming excess bandwidth.",
-                      delta) % {'minutes': delta})
+                      delta) % {'minutes': delta}, redirect=False)
 
             desc = {'file': file, 'accepted license': True}
             if 'purpose' in cd and cd['purpose']:

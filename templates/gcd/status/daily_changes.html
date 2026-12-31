@@ -23,7 +23,7 @@
     {% if section.count %}
     <a class="font-bold px-1 link-with-text-color hover:bg-blue-400 hover:no-underline"
        href="#{{ section.object_name }}">
-      {{ section.object_name }} ({{ section.count }})
+      {% trans section.object_name %} ({{ section.count }})
     </a>
     {% endif %}
   {% endfor %}

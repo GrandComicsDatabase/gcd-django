@@ -25,6 +25,7 @@ from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.template.defaultfilters import pluralize
+from django.utils.translation import gettext_noop
 from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
@@ -3196,8 +3197,8 @@ def covers_to_replace(request, starts_with=None):
     heading = _('marked for replacement')
     if starts_with:
         covers = covers.filter(issue__series__name__startswith=starts_with)
-        heading += ' ' + _('for series starting with %(letter)s') % {
-            'letter': starts_with}
+        heading = _('marked for replacement for series starting with '
+                    '%(letter)s') % {'letter': starts_with}
     covers = covers.order_by("issue__series__name",
                              "issue__series__year_began",
                              "issue__key_date")
@@ -3354,7 +3355,7 @@ def daily_changes(request, show_date=None, user=False):
     creator_revisions = list(_get_daily_revisions(CreatorRevision, args,
                                                   'creator', user=user))
     creators = Creator.objects.filter(id__in=creator_revisions).distinct()
-    creators.object_name = 'Creators'
+    creators.object_name = gettext_noop('Creators')
     data.append(creators)
 
     publisher_revisions = list(_get_daily_revisions(PublisherRevision, args,
@@ -3365,7 +3366,7 @@ def daily_changes(request, show_date=None, user=False):
       publishers, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'))
     publisher_table.no_export = True
     publisher_table.count = publishers.count()
-    publisher_table.object_name = 'Publishers'
+    publisher_table.object_name = gettext_noop('Publishers')
     RequestConfig(request, paginate=False).configure(publisher_table)
     data.append(publisher_table)
 
@@ -3374,14 +3375,14 @@ def daily_changes(request, show_date=None, user=False):
                                                       user=user))
     brand_groups = BrandGroup.objects.filter(id__in=brand_group_revisions)\
                              .distinct().select_related('parent__country')
-    brand_groups.object_name = 'Brand Groups'
+    brand_groups.object_name = gettext_noop('Brand Groups')
     data.append(brand_groups)
 
     brand_revisions = list(_get_daily_revisions(BrandRevision, args, 'brand',
                                                 user=user))
     brands = Brand.objects.filter(id__in=brand_revisions).distinct()\
                           .prefetch_related('group__parent__country')
-    brands.object_name = 'Brand Emblems'
+    brands.object_name = gettext_noop('Brand Emblems')
     data.append(brands)
 
     ind_pub_revisions = list(_get_daily_revisions(IndiciaPublisherRevision,
@@ -3390,7 +3391,7 @@ def daily_changes(request, show_date=None, user=False):
     indicia_publishers = IndiciaPublisher.objects.filter(
       id__in=ind_pub_revisions).distinct()\
                                .select_related('parent__country')
-    indicia_publishers.object_name = 'Indicia Publishers'
+    indicia_publishers.object_name = gettext_noop('Indicia Publishers')
     data.append(indicia_publishers)
 
     series_revisions = list(_get_daily_revisions(SeriesRevision, args,
@@ -3402,7 +3403,7 @@ def daily_changes(request, show_date=None, user=False):
       series, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'))
     series_table.no_export = True
     series_table.count = series.count()
-    series_table.object_name = 'Series'
+    series_table.object_name = gettext_noop('Series')
     RequestConfig(request, paginate=False).configure(series_table)
     data.append(series_table)
 
@@ -3411,7 +3412,7 @@ def daily_changes(request, show_date=None, user=False):
                                                       user=user))
     series_bonds = SeriesBond.objects.filter(id__in=series_bond_revisions)\
                              .distinct().select_related('origin', 'target')
-    series_bonds.object_name = 'Series Bonds'
+    series_bonds.object_name = gettext_noop('Series Bonds')
     data.append(series_bonds)
 
     feature_revisions = list(_get_daily_revisions(FeatureRevision, args,
@@ -3422,7 +3423,7 @@ def daily_changes(request, show_date=None, user=False):
       features, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'))
     feature_table.no_export = True
     feature_table.count = features.count()
-    feature_table.object_name = 'Features'
+    feature_table.object_name = gettext_noop('Features')
     RequestConfig(request, paginate=False).configure(feature_table)
     data.append(feature_table)
 
@@ -3434,7 +3435,7 @@ def daily_changes(request, show_date=None, user=False):
       characters, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'))
     character_table.no_export = True
     character_table.count = characters.count()
-    character_table.object_name = 'Characters'
+    character_table.object_name = gettext_noop('Characters')
     RequestConfig(request, paginate=False).configure(character_table)
     data.append(character_table)
 
@@ -3447,7 +3448,7 @@ def daily_changes(request, show_date=None, user=False):
       group=True)
     group_table.no_export = True
     group_table.count = groups.count()
-    group_table.object_name = 'Groups'
+    group_table.object_name = gettext_noop('Groups')
     RequestConfig(request, paginate=False).configure(group_table)
     data.append(group_table)
 
@@ -3462,7 +3463,7 @@ def daily_changes(request, show_date=None, user=False):
       issues, template_name=TW_SORT_TABLE_TEMPLATE)
     issue_table.no_export = True
     issue_table.count = issues.count()
-    issue_table.object_name = 'Issues'
+    issue_table.object_name = gettext_noop('Issues')
     RequestConfig(request, paginate=False).configure(issue_table)
     data.append(issue_table)
 
@@ -3474,18 +3475,19 @@ def daily_changes(request, show_date=None, user=False):
     brand_images = Brand.objects.filter(
       image_resources__id__in=brand_revisions).distinct()
     if brand_images:
-        images.append((brand_images, '', 'Brand emblem', 'brand'))
+        images.append((brand_images, '', _('Brand emblem'), 'brand'))
 
     indicia_revisions = list(image_revisions.filter(type__name='IndiciaScan'))
     indicia_issues = Issue.objects.filter(
       image_resources__id__in=indicia_revisions)
     if indicia_issues:
-        images.append((indicia_issues, 'image/', 'Indicia Scan', 'issue'))
+        images.append((indicia_issues, 'image/', _('Indicia Scan'),
+                       'issue'))
 
     soo_revisions = list(image_revisions.filter(type__name='SoOScan'))
     soo_issues = Issue.objects.filter(image_resources__id__in=soo_revisions)
     if soo_issues:
-        images.append((soo_issues, 'image/', 'Statement of ownership',
+        images.append((soo_issues, 'image/', _('Statement of ownership'),
                        'issue'))
     if date_after is not None:
         choose_url_after = urlresolvers.reverse(
@@ -3837,6 +3839,28 @@ def int_stats_country(request):
     return int_stats(request, Country, choices)
 
 
+def _int_stats_link(obj, object_name):
+    """
+    The link in the heading of a language or country of int_stats: its
+    name, after the flag of a country and before the native name of a
+    language, leads to the series of that language or country.
+    """
+    flag = native_name = ''
+    if object_name == 'country':
+        flag = format_html(
+          '<img class="inline mb-1" src="{}img/gcd/flags/{}.png" alt="{}"> ',
+          settings.STATIC_URL, obj.code.lower(), obj)
+    elif obj.native_name:
+        native_name = ' (%s)' % obj.native_name
+    url = urlresolvers.reverse('process_advanced_search', query={
+      'target': 'series', 'method': 'icontains', 'logic': 'False',
+      'order1': 'series', 'order2': 'date', 'order3': '',
+      object_name: obj.code})
+    return format_html(
+      '<a class="text-white visited:text-white underline" href="{}">'
+      '{}{}{}</a>', url, flag, obj, native_name)
+
+
 def int_stats(request, object_type, choices):
     """
     Display the international stats
@@ -3855,7 +3879,8 @@ def int_stats(request, object_type, choices):
     stats = []
     for obj in objects:
         kwargs = {object_name: obj}
-        stats.append((obj, CountStats.objects.filter(**kwargs)))
+        stats.append((_int_stats_link(obj, object_name),
+                      CountStats.objects.filter(**kwargs)))
 
     return render(
       request, 'gcd/status/international_stats.html',
