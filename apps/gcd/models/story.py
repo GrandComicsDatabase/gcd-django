@@ -20,7 +20,7 @@ from .character import CharacterNameDetail, CharacterRelation, Group, \
                        GroupNameDetail, Universe, Multiverse
 from .creator import CreatorNameDetail, CreatorSignature
 from .feature import Feature, FeatureLogo, FeatureNameDetail
-from .support_tables import render_publisher
+from .support_tables import render_publisher, UncertainColumn
 
 # TODO rename STORY_TYPES to SEQUENCE_TYPES
 STORY_TYPES = {
@@ -574,11 +574,7 @@ def show_characters(story, url=True, css_style=True, compare=False,
         if universes.exists() and key_date:
             for universe_id in universes:
                 universe = Universe.objects.get(id=universe_id)
-                if universe.year_first_published and \
-                   int(key_date[:4]) < universe.year_first_published:
-                    disambiguation += '<br><br>Note: Universe "%s" used ' \
-                      'before its year first published %d.' % (
-                        universe, universe.year_first_published)
+                disambiguation += universe.early_use_note(key_date)
 
     if characters and url:
         if css_style:
@@ -1357,8 +1353,8 @@ class StoryTable(tables.Table):
                               verbose_name='Publisher')
     publication_date = tables.Column(accessor='issue__publication_date',
                                      verbose_name='Publication Date')
-    on_sale_date = tables.Column(accessor='issue__on_sale_date',
-                                 verbose_name='On-sale Date')
+    on_sale_date = UncertainColumn(accessor='issue__on_sale_date',
+                                   verbose_name='On-sale Date')
 
     class Meta:
         model = Story

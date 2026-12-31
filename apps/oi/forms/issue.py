@@ -439,6 +439,14 @@ def get_issue_revision_form(publisher, series=None, revision=None,
                             'changing the variant cover status please first '
                             'delete the cover scan in a separate change.')
 
+                    if revision.changeset.change_type == CTYPES['variant_add']:
+                        if revision.changeset.coverrevisions.filter(
+                          issue=revision.variant_of, deleted=False).exists():
+                            raise forms.ValidationError(
+                              'A cover move exists for this variant. Before '
+                              'setting the variant cover status to "No '
+                              'Difference" please first undo the cover move.')
+
             if cd['no_title'] and cd['title']:
                 raise forms.ValidationError(
                     'You cannot specify a title and check "no title" at the '
