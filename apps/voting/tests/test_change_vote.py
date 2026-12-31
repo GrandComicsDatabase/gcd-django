@@ -22,6 +22,8 @@ NO_OPTION = 'You must choose at least one option to vote.'
 CHANGE = 'value="Change My Vote"'
 CONTACT = 'contact an administrator'
 CHECKED = re.compile(r'value="(\d+)"\s+checked>')
+RANK_FIELD = re.compile(r'name="option_\d+"\s+value="([^"]*)"\s*>([^<]*?)\s*<')
+RANK_ROW = re.compile(r'<td> ([^<]*) </td>\s*<td> ([^<]*) </td>')
 
 
 def _voter(username='voter'):
@@ -77,6 +79,32 @@ def _rank(client, topic, ranks):
     data = {'option_%d' % topic.options.get(name=name).id: rank
             for name, rank in ranks.items()}
     return client.post(reverse('vote'), data, follow=True)
+
+
+def _ranks_in_form(client, topic):
+    """Return the ranks that the form of `topic` shows, by option name."""
+    page = client.get(topic.get_absolute_url()).content.decode()
+    return {name: rank for rank, name in RANK_FIELD.findall(page)}
+
+
+def _rows_of_the_current_vote(client, topic):
+    """Return the option and the rank of each row of the current vote."""
+    return RANK_ROW.findall(
+      client.get(topic.get_absolute_url()).content.decode())
+
+
+def _winners(client, topic):
+    """
+    Close the ballot of `topic`, open its page, which counts the votes, and
+    return the names of the options that won, and whether it is invalid.
+    """
+    topic.deadline = timezone.now() - datetime.timedelta(days=1)
+    topic.save()
+    client.get(topic.get_absolute_url())
+    topic.refresh_from_db()
+    assert topic.result_calculated
+    return [option.name for option in topic.options.filter(result=True)], \
+        topic.invalid
 
 
 def _names(votes):
@@ -325,8 +353,8 @@ def test_ranking_with_all_ranks_blank_is_refused(client):
 @pytest.mark.django_db
 def test_ranking_with_one_rank_blank_ranks_it_last(client):
     """
-    A changed ranking that leaves an option blank replaces the old one,
-    and the blank option gets a rank after the numbered ones.
+    A changed ranking that leaves an option blank replaces the old one:
+    the blank option is last in the current vote and in the count.
     """
     topic = _ballot(ranked=True)
     client.force_login(_voter())
@@ -334,5 +362,57 @@ def test_ranking_with_one_rank_blank_ranks_it_last(client):
 
     _rank(client, topic, {'For': '', 'Against': 3})
 
-    assert {vote.option.name: vote.rank for vote in Vote.objects.all()} == \
-        {'For': 4, 'Against': 3}
+    assert _rows_of_the_current_vote(client, topic) == \
+        [('Against', '3'), ('For', '&mdash;')]
+    assert _winners(client, topic) == (['Against'], False)
+
+
+@pytest.mark.django_db
+def test_rank_0_comes_before_rank_1(client):
+    """
+    "Your preferred option gets the lowest number": an option ranked 0 is
+    before one ranked 1, also when another member ranked them otherwise.
+    """
+    topic = _ballot(ranked=True)
+    client.force_login(_voter('other'))
+    _rank(client, topic, {'For': 5, 'Against': 4})
+    client.force_login(_voter())
+
+    _rank(client, topic, {'For': 0, 'Against': 1})
+
+    assert _ranks_in_form(client, topic) == {'For': '0', 'Against': '1'}
+    assert _rows_of_the_current_vote(client, topic) == \
+        [('For', '0'), ('Against', '1')]
+
+
+@pytest.mark.django_db
+def test_rank_left_blank_stays_blank_in_the_form(client):
+    """
+    An option left blank comes back blank in the form, so that an option
+    ranked in a later change is before the options still left blank.
+    """
+    topic = _ballot(ranked=True)
+    topic.options.create(name='Neither', ballot_position=2)
+    client.force_login(_voter())
+    _rank(client, topic, {'For': 1, 'Against': '', 'Neither': ''})
+
+    ranks = _ranks_in_form(client, topic)
+    assert ranks == {'For': '1', 'Against': '', 'Neither': ''}
+    _rank(client, topic, {**ranks, 'For': '', 'Against': 2})
+
+    assert _winners(client, topic) == (['Against'], False)
+
+
+@pytest.mark.django_db
+def test_count_when_only_options_left_blank_remain(client):
+    """
+    When the only option that a voter ranked is removed from the ballot,
+    the options left blank are equal, so the count ends in a tie.
+    """
+    topic = _ballot(ranked=True)
+    topic.options.create(name='Neither', ballot_position=2)
+    client.force_login(_voter())
+    _rank(client, topic, {'For': 1, 'Against': '', 'Neither': ''})
+    topic.options.get(name='For').delete()
+
+    assert _winners(client, topic) == (['Against', 'Neither'], True)
