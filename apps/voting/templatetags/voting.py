@@ -5,10 +5,6 @@ from django.utils.html import conditional_escape as esc
 
 register = template.Library()
 
-def order_by(queryset, args):
-    args = [x.strip() for x in args.split(',')]
-    return queryset.order_by(*args)
-
 
 def show_rank(option, user):
     """
@@ -21,5 +17,4 @@ def show_rank(option, user):
             return vote.rank
     raise ObjectDoesNotExist('%s has no vote of %s' % (option, user))
 
-register.filter(order_by)
 register.filter(show_rank)

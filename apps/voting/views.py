@@ -5,7 +5,7 @@ from py3votecore.schulze_method import SchulzeMethod
 from py3votecore.condorcet import CondorcetHelper
 
 from django.conf import settings
-from django.db.models import Prefetch, Q
+from django.db.models import F, Prefetch, Q
 import django.urls as urlresolvers
 from django.core.mail import send_mail
 from django.http import HttpResponseRedirect
@@ -195,12 +195,13 @@ def _calculate_results(unresolved):
             ballots = []
             for voter in voters:
                 votes = Vote.objects.filter(option__in=options, voter=voter)\
-                                    .order_by('rank')
+                                    .order_by(
+                                      F('rank').asc(nulls_last=True))
                 ordered_votes = []
-                last_rank = votes[0].rank-1
+                last_rank = None
                 current_rank = 0
                 for vote in votes:
-                    if vote.rank == last_rank:
+                    if ordered_votes and vote.rank == last_rank:
                         ordered_votes[-1].append(vote.option_id)
                     else:
                         ordered_votes.append([vote.option_id])
@@ -211,8 +212,8 @@ def _calculate_results(unresolved):
                 # Abstain is not a candidate of the count, so it cannot
                 # win; the other ranks of the voter count as ranked.  A
                 # voter who ranks Abstain first and all the other options
-                # together after it gives no ballot: the form stores the
-                # options left blank at one last rank.
+                # together after it gives no ballot: the options left
+                # blank have no rank and are together after the others.
                 if len(ordered_votes) <= 2 and \
                    abstain_ids.issuperset(ordered_votes[0]):
                     continue
@@ -358,7 +359,11 @@ def topic(request, id):
         # current vote and of the form.
         own_votes = Prefetch('votes',
                              queryset=Vote.objects.filter(voter=request.user))
+        # An option left blank in a ranking has no rank and comes last.
         votes = topic.options.filter(votes__voter=request.user) \
+                             .order_by(
+                               F('votes__rank').asc(nulls_last=True),
+                               'ballot_position', 'name', 'id') \
                              .prefetch_related(own_votes)
         options = topic.options.prefetch_related(own_votes)
     else:
@@ -379,6 +384,13 @@ def topic(request, id):
 
 @permission_required('indexer.can_vote')
 def vote(request):
+    """
+    Save the vote that the form of the ballot page sends, on one ballot
+    that is open. On a ballot that is not secret it replaces the voter's
+    earlier vote; on a secret one a second vote is refused.
+    A rank is saved as the voter typed it. An option left blank in a
+    ranking is saved with no rank, and counts after all the ranked ones.
+    """
     if request.method != 'POST':
         return render_error(
           request, 'Please access this page through the correct form.')
@@ -474,15 +486,8 @@ def vote(request):
                   'change your vote, please contact the voting administrator '
                   'at ' + settings.EMAIL_VOTING_ADMIN)
 
-        if not option_params:
-            # for ranked choice options can be empty, set these last in ranking
-            if option.id in ranks:
-                rank = ranks[option.id]
-            if not rank:
-                rank = max(v for v in ranks.values() if v is not None) + 1
-        else:
-            rank = None
-        new_votes.append(Vote(option=option, voter=voter, rank=rank))
+        new_votes.append(Vote(option=option, voter=voter,
+                              rank=ranks.get(option.id)))
     # One insert for all the options of the vote.
     Vote.objects.bulk_create(new_votes)
 

@@ -58,10 +58,10 @@ Your current vote{{ votes.count|pluralize }}:
     <th> Rank </th>
     <th> Text </th>
   </tr>
-            {% for vote in votes|order_by:"votes__rank" %}
+            {% for vote in votes %}
   <tr class="hover:bg-blue-50 mb-4 border border-gray-200 [&_td]:px-1">
     <td> {{ vote.name }} </td>
-    <td> {{ vote|show_rank:request.user }} </td>
+    <td> {{ vote|show_rank:request.user|default_if_none:"&mdash;" }} </td>
     <td> {{ vote.text }}</td>
   </tr>
             {% endfor %}
@@ -177,7 +177,7 @@ Total number of voters: {{ topic.num_voters }}
   <div>
     <input class="me-2" type="text" name="option_{{ option.id }}"
           {% if option in votes %}
-           value="{{ option|show_rank:request.user }}"
+           value="{{ option|show_rank:request.user|default_if_none:"" }}"
           {% endif %}>{{ option.name }}
   </div>
         {% endif %}
