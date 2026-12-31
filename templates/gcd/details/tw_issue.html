@@ -424,10 +424,22 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
     {% with object=issue.series object_name='Series' object_class='series' %}
       {% include "gcd/bits/tw_status_banner.html" %}
     {% endwith %}
-    {% if perms.indexer.can_approve and issue.variant_of or perms.indexer.can_approve and issue.has_variants %}
+    {% if perms.indexer.can_approve %}
+    {% if issue.variant_of or issue.active_variant_issues.exists %}
     <btn class="btn btn-blue-editing"><a href="{% url 'reorder_series' series_id=issue.series.id %}">
     Reorder Issues</a></btn>
     {% endif %}
+    {% endif %}
+  {% endif %}
+  {% if user.is_authenticated %}
+    {% for linked_issue in issues_edited_here %}
+      {% with name=linked_issue.get_relation_type_display|title %}
+  <div class="flex label-gcd-blue">Editing {{ name }} Issue</div>
+      {% endwith %}
+      {% with object=linked_issue object_class='issue' object_name='issue' %}
+        {% include "gcd/bits/tw_status_banner.html" %}
+      {% endwith %}
+    {% endfor %}
   {% endif %}
 {% endblock editing %}
 

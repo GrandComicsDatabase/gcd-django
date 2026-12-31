@@ -14,8 +14,8 @@ from apps.api_v2.filters.common import (
     StrictBooleanFilter,
     TimestampFilterSet,
 )
-from apps.gcd.models import Issue
-from apps.gcd.models.issue import issues_for_iso_week
+from apps.gcd.models import Issue, IssueRelationType
+from apps.gcd.models.issue import issues_for_iso_week, non_variants
 
 
 def validate_iso_week(value):
@@ -106,9 +106,18 @@ class IssueFilterSet(TimestampFilterSet):
         ) + TIMESTAMP_FILTER_FIELDS
 
     def filter_variant_of(self, queryset, name, value):
-        """Filter by whether an issue is a variant."""
+        """Filter by whether an issue is a variant.
+
+        An also known as record has the issue it names in variant_of, but
+        is no variant of it, so it is with the other issues.
+        """
         del name
-        return queryset.filter(variant_of__isnull=not value)
+        if value:
+            return queryset.filter(
+                variant_of__isnull=False,
+                relation_type=IssueRelationType.VARIANT,
+            )
+        return queryset.filter(non_variants())
 
     def filter_on_sale_iso_week(self, queryset, name, value):
         """Filter issues to the Monday-Sunday window for an ISO week."""

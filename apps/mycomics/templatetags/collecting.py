@@ -1,11 +1,13 @@
 from django.utils.safestring import mark_safe
 
 from django import template
+from django.db.models import Q
 from django.conf import settings
 from django.template.defaultfilters import pluralize
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
-from apps.mycomics.models import Collection
+from apps.gcd.models.issue import IssueRelationType
+from apps.mycomics.models import Collection, CollectionItem
 
 register = template.Library()
 
@@ -41,9 +43,13 @@ def show_have_want(issue, user):
 
 @register.filter
 def item_collections(issue, user):
-    items = issue.collectionitem_set.filter(collections__collector__user=user)\
-                                    .distinct()
-    return items
+    """
+    The copies of the issue in the collections of the user; for an also
+    known as record those of the issue it names (#1179), found by its id.
+    """
+    issue_id = issue.variant_of_id if issue.is_also_known_as else issue.id
+    return CollectionItem.objects.filter(
+      issue_id=issue_id, collections__collector__user=user).distinct()
 
 
 @register.filter
@@ -69,8 +75,13 @@ def item_url(item, collection):
 
 @register.filter
 def show_cover_tag(issue, zoom_level=ZOOM_SMALL):
+    """
+    The cover of the issue, for the subscriptions, reading lists and items
+    of My Comics; for an also known as record the cover of the issue it
+    names, since a record has none of its own (#1179).
+    """
     if issue:
-        return get_image_tags_per_issue(issue, alt_text='',
+        return get_image_tags_per_issue(issue.indexed_issue, alt_text='',
                                         zoom_level=zoom_level)
     else:
         return ""
@@ -86,12 +97,23 @@ def show_series_cover_tag(series):
     """
     Shows the first cover of the first issue of a series, as a medium cover
     on the grid of the series page. A cover with a limited display may only
-    be shown small, so it is.
+    be shown small, so it is. An also known as record that comes first shows
+    the cover of the issue it names (#1179). When the first issue has no
+    cover, the first issue with one is shown; a later record counts with
+    the cover of the issue it names, as on the series page.
     """
     issue = series.first_issue
+    if issue:
+        issue = issue.indexed_issue
     if not issue or not issue.active_covers().exists():
-        issue = (series.active_issues().filter(cover__deleted=False)
+        issue = (series.active_issues()
+                 .filter(Q(cover__deleted=False)
+                         | Q(relation_type=IssueRelationType.ALSO_KNOWN_AS,
+                             variant_of__cover__deleted=False))
+                 .select_related('variant_of')
                  .order_by('sort_code', 'id').first())
+        if issue:
+            issue = issue.indexed_issue
     if not issue:
         return ''
     covers = issue.active_covers()

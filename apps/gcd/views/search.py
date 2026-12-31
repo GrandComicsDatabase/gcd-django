@@ -41,12 +41,13 @@ from apps.gcd.models import Publisher, Series, Issue, IssueCredit, Cover, \
                             CreatorArtInfluence, CreatorNonComicWork, \
                             CreatorNameDetail, SeriesPublicationType, \
                             Award, ReceivedAward, Character, Group, Universe, \
-                            Printer, StoryArc, Reprint
+                            Printer, StoryArc, Reprint, IssueRelationType
 from apps.gcd.models.character import CharacterSearchTable
 from apps.gcd.models.cover import CoverIssuePublisherEditTable
 from apps.gcd.models.creator import CreatorSearchTable
 from apps.gcd.models.feature import FeatureSearchTable
-from apps.gcd.models.issue import INDEXED, IssuePublisherTable, \
+from apps.gcd.models.issue import INDEXED, indexed_value, \
+                                  IssuePublisherTable, \
                                   BarcodePublisherIssueTable, \
                                   ISBNPublisherIssueTable
 from apps.gcd.models.publisher import PublisherSearchTable, \
@@ -2028,7 +2029,9 @@ def search_brands(data, op):
                                        end_name='%syear_ended' % prefix))
     if data['brand_emblem']:
         if data['brand_emblem'] == IS_EMPTY and target == 'issue':
-            return Q(**{'%sisnull' % prefix: True}) & Q(**{'no_brand': False})
+            # an also known as record has no brand of its own to miss
+            return Q(**{'%sisnull' % prefix: True}) & \
+              Q(no_brand=False, relation_type=IssueRelationType.VARIANT)
         if data['brand_emblem'] == IS_NONE and target == 'issue':
             return Q(**{'no_brand': True})
         q_objs.append(
@@ -2061,7 +2064,9 @@ def search_indicia_publishers(data, op):
                                        end_name='%syear_ended' % prefix))
     if data['indicia_publisher']:
         if data['indicia_publisher'] == IS_EMPTY and target == 'issue':
-            return Q(**{'%sisnull' % prefix: True})
+            # nor does an also known as record miss an indicia publisher
+            return Q(**{'%sisnull' % prefix: True}) & \
+              Q(relation_type=IssueRelationType.VARIANT)
         q_objs.append(
           Q(**{'%sname__%s' % (prefix, op): data['indicia_publisher']}))
     if data['ind_pub_notes']:
@@ -2166,6 +2171,27 @@ def search_series(data, op):
     return compute_qobj(data, q_and_only, q_objs)
 
 
+def shown_date_qobj(target, prefix, field, tests):
+    """
+    Return the condition `tests(name)` on a date field of an issue. In a
+    search for issues an also known as record, whose own dates are empty,
+    is tested by the date it shows, that of the issue it names (#1179).
+
+    One query reads the ids of these records first, through the index of
+    relation_type. With the empty date beside the ids the search stays on
+    the index of the date; a join, or the ids alone, would read the table.
+    """
+    if target != 'issue':
+        # a record has no cover and no sequence
+        return tests(prefix + field)
+    records = Issue.objects.filter(
+      tests('variant_of__' + field),
+      relation_type=IssueRelationType.ALSO_KNOWN_AS).order_by()
+    return (Q(relation_type=IssueRelationType.VARIANT) & tests(field)) | \
+        Q(**{field: '', 'id__in': list(records.values_list('id',
+                                                           flat=True))})
+
+
 def issue_date_formatter(date, start_end):
     month = date.month
     if start_end and date.day == 1:
@@ -2185,15 +2211,16 @@ def search_issues(data, op, stories_q=None):
     prefix = compute_prefix(target, 'issue')
 
     q_and_only = []
-    if target in ['issue', 'cover', 'issue_cover', 'feature', 'sequence']:
-        if data['use_on_sale_date']:
-            q_and_only.extend(search_dates(data, issue_date_formatter,
-                                           '%son_sale_date' % prefix,
-                                           '%son_sale_date' % prefix))
-        else:
-            q_and_only.extend(search_dates(data, issue_date_formatter,
-                                           '%skey_date' % prefix,
-                                           '%skey_date' % prefix))
+    if target in ['issue', 'cover', 'issue_cover', 'feature', 'sequence'] \
+       and (data['start_date'] or data['end_date']):
+        field = 'on_sale_date' if data['use_on_sale_date'] else 'key_date'
+
+        def date_range(name):
+            """Return the chosen range of dates on the field `name`."""
+            return reduce(lambda x, y: x & y,
+                          search_dates(data, issue_date_formatter, name, name))
+
+        q_and_only.append(shown_date_qobj(target, prefix, field, date_range))
 
     if data['price']:
         q_and_only.append(Q(**{'%sprice__%s' % (prefix, op): data['price']}))
@@ -2210,11 +2237,16 @@ def search_issues(data, op, stories_q=None):
     if data['variant_name']:
         q_objs.append(Q(**{'%svariant_name__%s' % (prefix, op):
                         data['variant_name']}))
+    # an also known as record is not a variant (#1179): it counts as an
+    # issue of its series
+    relation = '%srelation_type' % prefix
     if data['is_variant'] is not None:
         if data['is_variant'] is True:
-            q_objs.append(~Q(**{'%svariant_of' % prefix: None}))
+            q_objs.append(~Q(**{'%svariant_of' % prefix: None}) &
+                          Q(**{relation: IssueRelationType.VARIANT}))
         else:
-            q_objs.append(Q(**{'%svariant_of' % prefix: None}))
+            q_objs.append(Q(**{'%svariant_of' % prefix: None}) |
+                          Q(**{relation: IssueRelationType.ALSO_KNOWN_AS}))
     if data['has_variant_name'] is not None:
         # a negated exact through a join to several issues would reject the
         # whole publisher as soon as one of its issues has no name
@@ -2222,18 +2254,23 @@ def search_issues(data, op, stories_q=None):
         q_objs.append(Q(**{'%svariant_name__%s' % (prefix, lookup): ''}))
     if data['has_variants'] is not None:
         variants = Exists(Issue.objects.filter(
-          variant_of=OuterRef('%sid' % prefix), deleted=False))
+          variant_of=OuterRef('%sid' % prefix), deleted=False,
+          relation_type=IssueRelationType.VARIANT))
         q_objs.append(variants if data['has_variants'] else ~variants)
     if data['issue_date']:
-        q_objs.append(
-          Q(**{'%spublication_date__%s' % (prefix, op): data['issue_date']}))
+        q_objs.append(shown_date_qobj(
+          target, prefix, 'publication_date',
+          lambda name: Q(**{'%s__%s' % (name, op): data['issue_date']})))
     if data['cover_needed']:
         # an issue needs a cover if it has no active cover, or an active
-        # cover marked for replacement; deleted covers do not count
+        # cover marked for replacement; deleted covers do not count. An
+        # also known as record needs none, as in Series.issues_without_covers
         active_covers = Cover.objects.filter(
           issue_id=OuterRef('%sid' % prefix), deleted=False)
-        q_objs.append(~Exists(active_covers) |
-                      Exists(active_covers.filter(marked=True)))
+        q_objs.append(Q(**{'%srelation_type' % prefix:
+                           IssueRelationType.VARIANT}) &
+                      (~Exists(active_covers) |
+                       Exists(active_covers.filter(marked=True))))
     if data['is_indexed'] is not None:
         if data['is_indexed'] is True:
             q_objs.append(Q(**{'%sis_indexed' % prefix: INDEXED['full']}) &
@@ -2254,9 +2291,12 @@ def search_issues(data, op, stories_q=None):
             q_objs.append(
               Q(**{'%simage_resources__type__name' % prefix: 'IndiciaScan'}))
         if 'needs_indicia' in data['image_resources']:
+            # the scan of the indicia belongs to the indexed issue too
             q_objs.append(
-              (~Q(**{'%simage_resources__type__name' % prefix: 'IndiciaScan'}))
-              | Q(**{'%simage_resources__marked' % prefix: True}))
+              Q(**{'%srelation_type' % prefix: IssueRelationType.VARIANT}) &
+              ((~Q(**{'%simage_resources__type__name' % prefix:
+                      'IndiciaScan'}))
+               | Q(**{'%simage_resources__marked' % prefix: True})))
     if data['indexer']:
         q_objs.append(
           Q(**{'%srevisions__changeset__indexer__indexer__in' % prefix:
@@ -2771,10 +2811,11 @@ def compute_order(data):
 
         elif target == 'issue':
             if order == 'date':
+                # the date shown: a record has that of the issue it names
                 if data['use_on_sale_date']:
-                    terms.append('on_sale_date')
+                    terms.append(indexed_value('on_sale_date'))
                 else:
-                    terms.append('key_date')
+                    terms.append(indexed_value('key_date'))
             elif order == 'series':
                 terms.append('series')
             elif order == 'indicia_publisher':

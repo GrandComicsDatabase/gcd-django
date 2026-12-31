@@ -135,9 +135,10 @@ class GCDReferenceInlineProcessor(InlineProcessor):
                 el.text = link_name
             else:
                 el.text = str(issue.full_name())
-            if ref_type == 'issue_with_date' and issue.publication_date:
+            publication_date = issue.indexed_issue.publication_date
+            if ref_type == 'issue_with_date' and publication_date:
                 # append the publication date to the text
-                el.text += f" ({issue.publication_date})"
+                el.text += f" ({publication_date})"
         elif ref_type in ['story', 'story_with_date']:
             try:
                 story = get_object_or_404(Story, id=ref_id)

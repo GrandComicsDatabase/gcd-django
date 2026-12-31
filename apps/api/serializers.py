@@ -73,7 +73,8 @@ class IssueSerializer(serializers.HyperlinkedModelSerializer):
                   'variant_name', 'title', 'publication_date', 'key_date',
                   'price', 'page_count', 'editing', 'indicia_publisher',
                   'brand_emblem', 'isbn', 'barcode', 'rating', 'on_sale_date',
-                  'indicia_frequency', 'notes', 'variant_of', 'series',
+                  'indicia_frequency', 'notes', 'variant_of',
+                  'relation_type', 'series',
                   'indicia_printer', 'keywords', 'story_set', 'cover']
 
     story_set = StorySerializer(many=True, read_only=True)
@@ -127,12 +128,35 @@ class IssueSerializer(serializers.HyperlinkedModelSerializer):
     series_name = serializers.StringRelatedField(read_only=True,
                                                  source="series")
 
+    relation_type = serializers.SerializerMethodField()
+
+    def get_relation_type(self, obj) -> str | None:
+        """Return what the issue is to variant_of: "variant" or "also known
+        as", None without one."""
+        if obj.variant_of_id is None:
+            return None
+        return obj.get_relation_type_display()
+
+    def to_representation(self, issue):
+        """
+        An also known as record has the data of the issue it names (#1179),
+        under its own address, series and number.
+        """
+        data = super().to_representation(issue.indexed_issue)
+        if issue.is_also_known_as:
+            own = super().to_representation(issue)
+            data.update((field, own[field]) for field in (
+              'api_url', 'series_name', 'descriptor', 'number', 'volume',
+              'series', 'variant_of', 'relation_type') if field in own)
+        return data
+
 
 class IssueOnlySerializer(IssueSerializer):
     class Meta:
         model = Issue
         fields = ['api_url', 'series_name', 'descriptor', 'publication_date',
-                  'price', 'page_count', 'variant_of', 'series',]
+                  'price', 'page_count', 'variant_of', 'relation_type',
+                  'series',]
 
 
 class SeriesOverviewItemSerializer(serializers.ModelSerializer):
@@ -145,6 +169,9 @@ class SeriesOverviewItemSerializer(serializers.ModelSerializer):
     - longest_story: the longest comic-story sequence (type 19) for the issue,
       or null if none exists.  Variant issues fall back to their parent's story,
       matching the HTML table behaviour.
+
+    An also known as record keeps its id, number and descriptor; its dates,
+    cover and longest story are those of the issue it names (#1179).
     """
 
     class Meta:
@@ -155,6 +182,10 @@ class SeriesOverviewItemSerializer(serializers.ModelSerializer):
         ]
 
     issue_id = serializers.IntegerField(source='id')
+    publication_date = serializers.CharField(
+        source='indexed_issue.publication_date')
+    on_sale_date = serializers.CharField(source='indexed_issue.on_sale_date')
+    key_date = serializers.CharField(source='indexed_issue.key_date')
 
     descriptor = serializers.SerializerMethodField()
 
@@ -164,7 +195,7 @@ class SeriesOverviewItemSerializer(serializers.ModelSerializer):
     cover_url = serializers.SerializerMethodField()
 
     def get_cover_url(self, obj) -> str:
-        covers = getattr(obj, 'active_covers_list', [])
+        covers = getattr(obj.indexed_issue, 'active_covers_list', [])
         if covers:
             cover = covers[0]
             return cover.get_base_url() + ("/w400/%d.jpg" % cover.id)
@@ -173,7 +204,7 @@ class SeriesOverviewItemSerializer(serializers.ModelSerializer):
     longest_story = serializers.SerializerMethodField()
 
     def get_longest_story(self, obj):
-        stories = getattr(obj, 'longest_story_list', [])
+        stories = getattr(obj.indexed_issue, 'longest_story_list', [])
         if stories:
             return StorySerializer(stories[0]).data
         return None

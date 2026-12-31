@@ -11,7 +11,9 @@
     <form class="inline max-sm:hidden" method="GET"
           action="{% url 'issue_select_form' %}">
       <input type="hidden" name="extra" value="{{ extra }}{% querystring issue_detail=None %}">
-      <select class="bg-blue-100 hover:bg-blue-300 rounded border-2 border-gray-300 py-0.5" name="id" id="id">
+      <select name="id"
+              class="bg-blue-100 hover:bg-blue-300 rounded border-2
+                     border-gray-300 py-0.5">
     {% for other_issue in issue.series.active_base_issues_variant_count %}
         <option value="{{ other_issue.id }}"
       {% if issue == other_issue or issue.variant_of == other_issue %}

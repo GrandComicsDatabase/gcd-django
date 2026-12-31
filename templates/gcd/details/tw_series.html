@@ -103,7 +103,7 @@
 
   {% with brand_counts=series.brand_info_counts %}
 
-    {% if brand_counts.no_brand != series.active_issues.count %}
+    {% if brand_counts.no_brand != series.active_own_issues.count %}
           <div class="md:columns-2">
             <h3>Publisher's Brands:</h3>
             <ul class="break-inside-avoid-column columns-1 object-page-link-list">
@@ -122,7 +122,7 @@
             </ul>
     {% endif %}
   {% endwith %}
-{% if series.active_issues.count %}
+{% if series.active_own_issues.count %}
             <div class="break-inside-avoid-column">
               <h3>Indicia Publishers:</h3>
               <ul class="object-page-link-list columns-1">

@@ -7,7 +7,7 @@ import pytest
 
 from apps.stddata.models import Country, Language
 from apps.stats.models import CountStats
-from apps.gcd.models.issue import INDEXED
+from apps.gcd.models.issue import INDEXED, IssueRelationType
 
 
 ANY_LANGUAGE = Language(id=1, code='XZZ', name='Test Language')
@@ -103,7 +103,7 @@ def test_init_stats_language(patched_filters):
         i_filter.assert_has_calls([
             mock.call(variant_of=None, **i_kwargs),
             mock.call().count(),
-            mock.call(**i_kwargs),
+            mock.call(relation_type=IssueRelationType.VARIANT, **i_kwargs),
             mock.call().exclude(variant_of=None),
             mock.call().exclude().count(),
             mock.call(variant_of=None, **i_kwargs),
@@ -141,7 +141,7 @@ def test_init_stats_country(patched_filters):
         i_filter.assert_has_calls([
             mock.call(variant_of=None, **i_kwargs),
             mock.call().count(),
-            mock.call(**i_kwargs),
+            mock.call(relation_type=IssueRelationType.VARIANT, **i_kwargs),
             mock.call().exclude(variant_of=None),
             mock.call().exclude().count(),
             mock.call(variant_of=None, **i_kwargs),
@@ -183,7 +183,7 @@ def test_init_stats_neither(patched_filters):
         i_filter.assert_has_calls([
             mock.call(variant_of=None, **i_kwargs),
             mock.call().count(),
-            mock.call(**i_kwargs),
+            mock.call(relation_type=IssueRelationType.VARIANT, **i_kwargs),
             mock.call().exclude(variant_of=None),
             mock.call().exclude().count(),
             mock.call(variant_of=None, **i_kwargs),

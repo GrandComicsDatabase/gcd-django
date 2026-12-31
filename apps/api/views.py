@@ -8,7 +8,8 @@ from apps.api.serializers import SeriesSerializer, PublisherSerializer, \
                                  SeriesOverviewItemSerializer
 
 from apps.gcd.models import Series, Publisher, Issue, Cover
-from apps.gcd.models.issue import issues_for_iso_week
+from apps.gcd.models.issue import issues_for_iso_week, non_variants, \
+                                  place_key_date
 from apps.gcd.models.story import Story
 
 
@@ -82,10 +83,10 @@ class IssuesList(generics.ListAPIView):
         if 'year' in self.kwargs:
             year = self.kwargs['year']
 
-            return Issue.objects.filter(series__name__icontains=name,
-                                        number=number,
-                                        key_date__startswith=year,
-                                        deleted=False)
+            # an also known as record has the key date of the issue it names
+            return Issue.objects.annotate(shown_key_date=place_key_date()) \
+                .filter(series__name__icontains=name, number=number,
+                        shown_key_date__startswith=year, deleted=False)
         return Issue.objects.filter(series__name__icontains=name,
                                     number=number,
                                     deleted=False)
@@ -106,31 +107,36 @@ class IssuesByOnSaleWeek(generics.ListAPIView):
 class SeriesOverviewList(generics.ListAPIView):
     """
     Returns the cover URL and longest comic story for each non-variant issue
-    in a series, mirroring the data shown at /series/<id>/overview/.
+    in a series, mirroring the data shown at /series/<id>/overview/. An
+    also known as record is one of them, with the data of the issue it
+    names (#1179).
     """
     serializer_class = SeriesOverviewItemSerializer
 
     def get_queryset(self):
         series_id = self.kwargs['series_id']
         series = get_object_or_404(Series, id=series_id, deleted=False)
-        return (
-            series.active_issues()
-            .filter(variant_of=None)
-            .prefetch_related(
+        lookups = []
+        for issue in ['', 'variant_of__']:
+            lookups += [
                 Prefetch(
-                    'cover_set',
+                    issue + 'cover_set',
                     queryset=Cover.objects.filter(deleted=False)
                                           .order_by('position', 'id'),
                     to_attr='active_covers_list'
                 ),
                 Prefetch(
-                    'story_set',
+                    issue + 'story_set',
                     queryset=Story.objects.filter(type_id=19, deleted=False)
                     .order_by('-page_count', 'sequence_number')
                     .prefetch_related('credits__creator__creator'),
                     to_attr='longest_story_list'
                 )
-            )
+            ]
+        return (
+            series.active_issues()
+            .filter(non_variants())
+            .prefetch_related(*lookups)
             .select_related('series__publisher')
         )
 

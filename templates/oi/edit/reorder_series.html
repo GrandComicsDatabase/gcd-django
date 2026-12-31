@@ -89,11 +89,13 @@ Alternately, you can change the sort codes directly to reorder issues.
   {% endif %}
           > </td>
       <td> <a href="{{ issue.get_absolute_url }}">{{ issue }}</a> </td>
+      {% with issue=issue.indexed_issue %}
       <td> {{ issue.publication_date }} </td>
       <td> {{ issue.key_date }} </td>
       {% if series.has_barcode %}
         <td> {{ issue.barcode }} </td>
       {% endif %}
+      {% endwith %}
     </tr>
 {% endfor %}
   </tbody>

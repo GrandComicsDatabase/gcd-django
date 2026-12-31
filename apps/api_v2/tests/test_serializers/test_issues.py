@@ -128,6 +128,7 @@ def test_issue_serializers_expose_prd_fields(issue, publisher, country):
         'indicia_frequency',
         'notes',
         'variant_of',
+        'relation_type',
         'keywords',
         'created',
         'modified',

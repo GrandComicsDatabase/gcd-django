@@ -178,15 +178,16 @@ class SeriesRelativeBond(object):
             if self.far_issue.sort_code != other.far_issue.sort_code:
                 return self.far_issue.sort_code < other.far_issue.sort_code
 
-        if self.far_issue.on_sale_date and other.far_issue.on_sale_date:
-            return self.far_issue.on_sale_date < other.far_issue.on_sale_date
-        if self.far_issue.key_date and other.far_issue.key_date:
-            return self.far_issue.key_date < other.far_issue.key_date
+        # an also known as record has the dates of the issue it names
+        self_dated = self.far_issue.indexed_issue
+        other_dated = other.far_issue.indexed_issue
+        if self_dated.on_sale_date and other_dated.on_sale_date:
+            return self_dated.on_sale_date < other_dated.on_sale_date
+        if self_dated.key_date and other_dated.key_date:
+            return self_dated.key_date < other_dated.key_date
 
-        self_mixed_date = (self.far_issue.on_sale_date or
-                           self.far_issue.key_date)
-        other_mixed_date = (other.far_issue.on_sale_date or
-                            other.far_issue.key_date)
+        self_mixed_date = self_dated.on_sale_date or self_dated.key_date
+        other_mixed_date = other_dated.on_sale_date or other_dated.key_date
         if None not in (self_mixed_date, other_mixed_date):
             return self_mixed_date < other_mixed_date
 

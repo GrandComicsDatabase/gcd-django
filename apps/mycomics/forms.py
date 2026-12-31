@@ -2,7 +2,7 @@ from django.forms import ModelForm, Form, ChoiceField, Select, RadioSelect, \
                          ValidationError, ModelChoiceField
 from django.db.models import Q
 
-from apps.gcd.models import Issue
+from apps.gcd.models import Issue, IssueRelationType
 from apps.mycomics.models import Collector, Collection, CollectionItem, \
                                  Location, PurchaseLocation, ConditionGrade, \
                                  ReadingOrder, ReadingOrderItem
@@ -111,14 +111,16 @@ class CollectionItemForm(ModelForm):
     def __init__(self, user, *args, **kwargs):
         super(CollectionItemForm, self).__init__(*args, **kwargs)
         instance = kwargs['instance']
-        # The item can be moved to the base issue or one of its variants.
+        # The item can be moved to the base issue or one of its variants,
+        # not to its also known as record, whose page leads to the base.
         # Each of the three conditions is an index lookup; the issues come
         # with what their labels read, so the queries do not grow with them.
         issue = instance.issue
         base_id = issue.variant_of_id or issue.id
         issues = Issue.objects.filter(
           Q(id=issue.id) | Q(id=base_id, deleted=False) |
-          Q(variant_of_id=base_id, deleted=False))
+          Q(variant_of_id=base_id, deleted=False,
+            relation_type=IssueRelationType.VARIANT))
         if issues.count() > 1:
             self.fields['issue'].queryset = issues.select_related(
               'series', 'variant_of')

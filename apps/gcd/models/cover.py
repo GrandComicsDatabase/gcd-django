@@ -9,8 +9,8 @@ from django.template import engines
 
 import django_tables2 as tables
 
-from .issue import Issue, IssueTable, IssuePublisherTable, IssueColumn, \
-                   PublisherCodeNumber
+from .issue import Issue, IndexedIssueTable, IssuePublisherTable, \
+                   IssueColumn, PublisherCodeNumber
 
 # TODO: should not be importing oi app into gcd app, dependency should be
 # the other way around.  Probably.
@@ -265,8 +265,15 @@ class CoverToReplaceTable(CoverIssuePublisherEditTable):
                            'Upload Replacement Cover')
 
 
-class CoverIssueStoryTable(IssueTable):
-    cover = CoverColumn(accessor='active_covers',
+class CoverIssueStoryTable(IndexedIssueTable):
+    """
+    Issues with their cover, cover sequence and longest comic story. An
+    also known as record shows those of the issue it names, with its dates
+    (#1179: cover, sequences and issue data are shown from the indexed
+    issue), and is sorted by them. Used by the overview of a series and by
+    the issue lists of features, characters and code numbers.
+    """
+    cover = CoverColumn(accessor='indexed_issue__active_covers',
                         verbose_name='Cover', orderable=False)
     issue = IssueColumn(accessor='id', verbose_name='Issue',
                         template_name='gcd/bits/sortable_issue_overview.html',

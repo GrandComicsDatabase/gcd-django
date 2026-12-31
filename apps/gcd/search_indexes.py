@@ -64,14 +64,14 @@ class IssueIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
         return "issue"
 
     def prepare_year(self, obj):
-        if obj.key_date:
-            return int(obj.key_date[:4])
+        if obj.indexed_issue.key_date:
+            return int(obj.indexed_issue.key_date[:4])
         else:
             return 9999
 
     def prepare_date(self, obj):
-        if obj.key_date:
-            year, month, day = on_sale_date_fields(obj.key_date)
+        if obj.indexed_issue.key_date:
+            year, month, day = on_sale_date_fields(obj.indexed_issue.key_date)
             if not month or month < 1 or month > 12:
                 month = 1
             if not day or day < 1 or day > 31:
@@ -84,8 +84,8 @@ class IssueIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
             return None
 
     def prepare_key_date(self, obj):
-        if obj.key_date:
-            return obj.key_date
+        if obj.indexed_issue.key_date:
+            return obj.indexed_issue.key_date
         else:
             return "9999-99-99"
 

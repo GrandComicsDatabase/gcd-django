@@ -35,6 +35,7 @@ def test_classification():
         'volume_not_printed': gf('volume_not_printed'),
         'display_volume_with_number': gf('display_volume_with_number'),
         'variant_of': gf('variant_of'),
+        'relation_type': gf('relation_type'),
         'variant_name': gf('variant_name'),
         'variant_cover_status': gf('variant_cover_status'),
         'isbn': gf('isbn'),
