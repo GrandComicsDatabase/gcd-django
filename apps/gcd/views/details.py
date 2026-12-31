@@ -3527,8 +3527,8 @@ def _on_sale_url(request, url_name, **kwargs):
     filters and the order of this one. Its page number stays behind, and
     so does a date in the query: the path names the list to open.
     """
-    query = request.GET.copy()
-    for name in ('page', 'year', 'month', 'week'):
+    query = _query_to_keep(request)
+    for name in ('year', 'month', 'week'):
         query.pop(name, None)
     return urlresolvers.reverse(url_name, kwargs=kwargs, query=query)
 
@@ -3744,9 +3744,9 @@ def do_on_sale_monthly(request, year=None, month=None):
                           .exclude(on_sale_date__contains='?') \
                           .order_by('on_sale_date')[0]
 
-    # The week of the 8th lies in this month and names its own ISO year.
-    week_year, week = (start_date + timedelta(weeks=1)).isocalendar()[0:2]
-    cross_link = {'year': week_year, 'week': week}
+    # The 8th, unlike the 1st, is never in a week of another year.
+    cross_link = {'year': start_date.year,
+                  'week': (start_date + timedelta(weeks=1)).isocalendar()[1]}
 
     vars = {
         'items': issues_on_sale,
