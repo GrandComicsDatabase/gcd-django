@@ -33,11 +33,13 @@
           is approved.
         {% endblocktranslate %}
       </p>
-      <form hx-post="{% url 'move_creator_name' creator_name_id=name.id %}"
+      {# The autocomplete is 20em wide or more: room for it at 375 px. #}
+      <form class="-mx-2"
+            hx-post="{% url 'move_creator_name' creator_name_id=name.id %}"
             hx-target="#move-creator-name" hx-select="#move-creator-name"
             hx-swap="outerHTML">
         {% csrf_token %}
-        <table class="editing table-fixed w-full text-sm">
+        <table class="editing table-fixed w-full">
           {{ form.as_table }}
         </table>
         <div class="flex flex-wrap">

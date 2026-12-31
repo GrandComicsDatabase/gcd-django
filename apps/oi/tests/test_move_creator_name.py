@@ -1891,8 +1891,9 @@ def test_the_fields_stay_inside_a_narrow_window(client, creators, editor):
 
     table = re.search(r'<table class="([^"]*)"', html).group(1).split()
     comments = re.search(r'<textarea[^>]*class="([^"]*)"', html)
-    # Smaller text: the autocomplete is 20em wide or more, 245 px here.
-    assert {'editing', 'table-fixed', 'w-full', 'text-sm'} <= set(table)
+    # The autocomplete is 20em wide or more, wider than the window's text.
+    assert re.search(r'<form class="-mx-2"\s+hx-post=', html)
+    assert {'editing', 'table-fixed', 'w-full'} <= set(table)
     assert comments and 'max-w-full' in comments.group(1).split()
     assert 'data-width="100%"' in re.search(r'<select[^>]*>', html).group(0)
 

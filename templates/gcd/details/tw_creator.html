@@ -155,11 +155,23 @@
   </ol>
 {% if can_move_names %}
   <div id="move-name-window"></div>
-{% translate "You are logged out, or may not move names. Log in in another tab, then come back and try again." as failed_login %}
-{% translate "This name does not exist any more. Reload the page." as failed_404 %}
-{% translate "The site had an error and changed nothing. Try again later." as failed_500 %}
-{% translate "The site was busy and changed nothing. Try again." as failed_503 %}
-{% translate "The site did not answer. Look at your changes in the queue before you try again." as failed_other %}
+{% blocktranslate trimmed asvar failed_login %}
+  You are logged out, or may not move names. Log in in another tab, then
+  come back and try again.
+{% endblocktranslate %}
+{% blocktranslate trimmed asvar failed_404 %}
+  This name does not exist any more. Reload the page.
+{% endblocktranslate %}
+{% blocktranslate trimmed asvar failed_500 %}
+  The site had an error and changed nothing. Try again later.
+{% endblocktranslate %}
+{% blocktranslate trimmed asvar failed_503 %}
+  The site was busy and changed nothing. Try again.
+{% endblocktranslate %}
+{% blocktranslate trimmed asvar failed_other %}
+  The site did not answer. Look at your changes in the queue before you
+  try again.
+{% endblocktranslate %}
 <script>
 {
   // The part of the page with the links that open the window, and with it.
