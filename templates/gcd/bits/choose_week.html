@@ -1,6 +1,7 @@
 {% load i18n %}
 {% with no=None %}
 {% querystring page=no year=no month=no week=no day=no as kept_query %}
+{% if kept_query == '?' %}{% firstof '' as kept_query %}{% endif %}
 
 <div class="sm:h-8 flex">
   <a class="rounded-s-lg flex items-center justify-center sm:h-8
