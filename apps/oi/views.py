@@ -6075,7 +6075,8 @@ def move_creator_name(request, creator_name_id):
       new_creator.search_result_name(), credit_count)
     if form.cleaned_data['comments']:
         notes = '%s\n%s' % (notes, form.cleaned_data['comments'])
-    changeset.submit(notes=notes)
+    # A move gives no points: nothing else differs from the last revision.
+    changeset.submit(notes=notes, imps_calculated=True)
     # htmx follows this header with the whole browser window.
     response = HttpResponse()
     response['HX-Redirect'] = urlresolvers.reverse('editing')
