@@ -3,6 +3,7 @@
 import datetime
 import re
 
+import polib
 import pytest
 
 from django.contrib.auth.models import Permission, User
@@ -18,6 +19,7 @@ from apps.voting.models import Agenda, Receipt, Topic, Vote, VoteType, \
 
 ALREADY = 'You have already voted on this ballot.'
 NOT_OPEN = 'This ballot is not open for votes.'
+ONE_BALLOT = 'You can vote on only one ballot at a time.'
 NO_OPTION = 'You must choose at least one option to vote.'
 CHANGE = 'value="Change My Vote"'
 CONTACT = 'contact an administrator'
@@ -423,3 +425,52 @@ def test_count_when_only_options_left_blank_remain(client):
     topic.options.get(name='For').delete()
 
     assert _winners(client, topic) == (['Against', 'Neither'], True)
+
+
+@pytest.fixture
+def italian(settings, tmp_path):
+    """
+    The Italian message file holds only the texts of this page, each
+    translated as itself after "[it] "; a page asked with ?lang=it uses it.
+    """
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
+    for text in ('Vote', 'Change My Vote', ONE_BALLOT, NOT_OPEN):
+        catalog.append(polib.POEntry(msgid=text, msgstr='[it] ' + text))
+    folder = tmp_path / 'it' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+
+
+@pytest.mark.django_db
+def test_button_in_the_language_of_the_page(client, italian):
+    """The button is translated, before the first vote and after it."""
+    topic = _ballot()
+    client.force_login(_voter())
+    url = topic.get_absolute_url()
+
+    before = client.get(url, {'lang': 'it'}).content.decode()
+    _vote(client, topic, 'For')
+    after = client.get(url, {'lang': 'it'}).content.decode()
+
+    assert 'value="[it] Vote"' in before
+    assert 'value="[it] Change My Vote"' in after
+
+
+@pytest.mark.django_db
+def test_refusals_in_the_language_of_the_page(client, italian):
+    """
+    The refusal of a vote on two ballots and the one of a vote on a
+    ballot that is not open are translated.
+    """
+    first, second = _ballot(is_open=False), _ballot()
+    ids = [topic.options.get(name='For').id for topic in (first, second)]
+    client.force_login(_voter())
+    url = reverse('vote') + '?lang=it'
+
+    two_ballots = client.post(url, {'option': ids}).content.decode()
+    not_open = client.post(url, {'option': ids[0]}).content.decode()
+
+    assert '[it] ' + ONE_BALLOT in two_ballots
+    assert '[it] ' + NOT_OPEN in not_open
