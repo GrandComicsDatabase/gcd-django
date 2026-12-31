@@ -521,6 +521,95 @@ def test_each_control_of_the_list_has_a_label(
                 '%s %s' % (words, day)
 
 
+def _names_on_a_narrow_screen(page):
+    """Return the names that the cells of each row of the list show only on
+    a narrow screen, where the headings are hidden: the name and whether a
+    screen reader skips it."""
+    listed = page.content.decode().split('No issue</td>')
+    assert listed[0].count('<thead class="max-sm:hidden">') == 1
+    rows = re.findall('<tr>.*?</tr>', listed[1], re.S)
+    return [[(' '.join(name.split()), 'aria-hidden="true"' in attributes)
+             for attributes, name in re.findall(
+               r'<span class="sm:hidden"([^>]*)>(.*?)</span>', row, re.S)]
+            for row in rows]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('method, volume', [
+  ('number', []), ('volume', [('Volume', False)])])
+def test_each_cell_of_the_list_has_a_name_on_a_narrow_screen(
+      adding_client, any_added_series, add_values, method, volume):
+    """Under 640 pixels the cells stand one under the other, so that no
+    heading is above them: each one shows its own name. A box has a label
+    for screen readers, so its name is not read a second time. A date
+    without an issue has text, not boxes: the name is read."""
+    action = _url(any_added_series, method)
+    page = _list(adding_client, any_added_series, add_values, method,
+                 number_of_issues='2', first_on_sale_date='1989-11',
+                 on_sale_date_uncertain='on')
+
+    page = _post(adding_client, page, action, {'dates-1-skip': 'on'},
+                 button='preview')
+
+    dates = ['Publication date', 'Keydate', 'On-sale date (uncertain)']
+    with_issue = (volume + [('Number', False)] +
+                  [(name, True) for name in dates + ['No issue']])
+    without = [(name, False) for name in dates] + [('No issue', True)]
+    assert _names_on_a_narrow_screen(page) == [
+      with_issue, without, with_issue]
+
+
+@pytest.mark.django_db
+def test_date_not_uncertain_has_its_plain_name_on_a_narrow_screen(
+      adding_client, any_added_series, add_values):
+    """Without the tick the name of the on-sale date says no "uncertain".
+    A date without an issue and without an on-sale date names no such
+    date."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='1')
+
+    page = _post(adding_client, page, action, {'dates-0-skip': 'on'},
+                 button='preview')
+
+    without, with_issue = _names_on_a_narrow_screen(page)
+    assert ('On-sale date', True) in with_issue
+    assert without == [('Publication date', False), ('Keydate', False),
+                       ('No issue', True)]
+
+
+@pytest.mark.django_db
+def test_boxes_of_the_ten_character_dates_leave_room_for_the_text(
+      adding_client, any_added_series, add_values):
+    """From 640 to 1023 pixels the key date and the on-sale date are no
+    wider than their ten characters need, and the publication date has at
+    least the room of a text such as 30 September 1996."""
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='1')
+
+    boxes = {re.search('name="dates-0-([^"]*)"', box)[1]:
+             re.findall('class="([^"]*)"', box)
+             for box in re.findall('<input type="text" name="dates-0-.*?>',
+                                   page.content.decode(), re.S)}
+    assert boxes == {'publication_date': ['w-full sm:min-w-44'],
+                     'key_date': ['sm:w-36 lg:w-auto'],
+                     'on_sale_date': ['sm:w-36 lg:w-auto']}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('method', METHODS)
+def test_issue_to_add_after_is_not_wider_than_the_screen(
+      adding_client, any_added_series, method):
+    """The names in the list "Add these issues after" are long: the list
+    does not push the form out of a narrow screen."""
+    content = adding_client.get(
+      _url(any_added_series, method)).content.decode()
+
+    box = re.search('<select name="after"[^>]*>', content)[0]
+    assert 'max-w-[calc(100vw-0.5rem)]' in re.search(
+      'class="([^"]*)"', box)[1].split()
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize('method', METHODS)
 def test_list_posted_as_rendered_saves_its_dates(
@@ -1323,6 +1412,25 @@ def test_compare_page_spaces_the_cells_of_the_dated_issues(
     assert content.count('<tr class="[&>td]:px-1.5">\n  <td> ') == 12
 
 
+@pytest.mark.django_db
+def test_compare_page_keeps_a_wide_table_in_a_box_that_scrolls(
+      adding_client, any_added_series, add_values):
+    """On a narrow screen the table of the new issues with their dates is
+    wider than the screen: it scrolls in its box, and the page does not."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    _post(adding_client, page, action, {})
+
+    content = _compare_page(adding_client, any_added_series)
+
+    assert content.count('<div class="overflow-y-auto">') == 1
+    box = content.split('<div class="overflow-y-auto">')[1].split('</div>')[0]
+    assert box.strip().startswith('<table>')
+    assert box.strip().endswith('</table>')
+    assert '<th> On-sale Date </th>' in box
+    assert box.count('<tr class="[&>td]:px-1.5">') == 12
+
+
 # What the credits row of the add form shows when it is checked with
 # nothing in it: no creator, no credit description, and the credit type
 # taken away by its form.
@@ -1422,8 +1530,10 @@ def _ticked(rows):
 
 
 def _numbers(response):
-    """Return the volume and number cells of the list, row by row."""
-    listed = response.content.decode().split('Keydate</td>')[1]
+    """Return the volume and number cells of the list, row by row, without
+    the names that they show on a narrow screen."""
+    listed = re.sub('<span class="sm:hidden">[^<]*</span>', '',
+                    response.content.decode().split('Keydate</td>')[1])
     return [tuple(' '.join(re.sub('<[^>]*>', '', cell).split())
                   for cell in re.findall('<td.*?</td>', row, re.S)[1:3])
             for row in re.findall('<tr>.*?</tr>', listed, re.S)][:12]
