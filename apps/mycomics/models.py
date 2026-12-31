@@ -449,6 +449,18 @@ class CollectionItemFilter(django_filters.FilterSet):
         except ValueError:
             return []
 
+    def used_values(self):
+        """
+        The values of the request that filter the items, by their names in
+        the address; without those that are empty, refused or of no filter.
+        """
+        fields = self.form.fields
+        used = [name for name in fields if self.form.cleaned_data.get(name)]
+        return {key: value for key, value in self.data.items()
+                if value and any(
+                  not fields[name].widget.value_omitted_from_data(
+                    {key: value}, {}, name) for name in used)}
+
     class Meta:
         model = CollectionItem
         fields = ['publisher',

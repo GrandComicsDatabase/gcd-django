@@ -142,6 +142,21 @@ def collections_list(request):
     return render(request, COLLECTION_LIST_TEMPLATE, vars)
 
 
+def filter_items(request, collection, items, **choices):
+    """
+    The filter of the items of a collection by the values of the request,
+    for its page and the pages of its items, so that both read an address
+    in the same way. The owner may only filter by own locations.
+    """
+    if request.user.is_authenticated and \
+       collection.collector == request.user.collector:
+        collector = request.user.collector
+        choices['locations'] = collector.location_set.all()
+        choices['purchase_locations'] = collector.purchaselocation_set.all()
+    return CollectionItemFilter(request.GET, queryset=items,
+                                collection=collection, **choices)
+
+
 def view_collection(request, collection_id):
     collection = get_object_or_404(Collection, id=collection_id)
     if request.user.is_authenticated and \
@@ -186,17 +201,11 @@ def view_collection(request, collection_id):
                                     flat=True).order_by().distinct())
     if request.user.is_authenticated and \
        collection.collector == request.user.collector:
-        locations = request.user.collector.location_set.all()
-        purchase_locations = request.user.collector.purchaselocation_set.all()
         csrf_token = csrf.get_token(request)
     else:
-        locations = None
-        purchase_locations = None
         csrf_token = None
-    f = CollectionItemFilter(request.GET, queryset=items,
-                             collection=collection, publishers=publishers,
-                             series=series, locations=locations,
-                             purchase_locations=purchase_locations)
+    f = filter_items(request, collection, items, publishers=publishers,
+                     series=series)
     vars['filter'] = f
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
@@ -456,29 +465,29 @@ def shown_collection_url(request, collection):
 def place_in_collection(request, item, collection):
     """
     Returns the ids of the items before and after the item, None at the
-    ends, and the address of the page of the collection that shows it: in
-    the list of view_collection with the filters and the sort of the
-    request. An item that left the filter with an edit keeps its place.
-    Reads the ids alone. Used for the arrows and the way back of the page
-    of the item.
+    ends, the address of the page of the collection that shows it, and the
+    sort and filters of that address: those of the request that the list
+    of view_collection takes, and no other value. An item that left the
+    filter with an edit keeps its place. Reads the ids alone. Used for the
+    arrows and the way back of the page of the item.
     """
-    found = CollectionItemFilter(request.GET,
-                                 queryset=collection.items.all(),
-                                 collection=collection).qs
+    found = filter_items(request, collection, collection.items.all())
     items = collection.items.filter(
-      Q(id=item.id) | Q(id__in=found.order_by().values('id')))
+      Q(id=item.id) | Q(id__in=found.qs.order_by().values('id')))
     table = CollectionItemCoverTable(items, collection=collection,
                                      csrf_token=None, item_query='')
     RequestConfig(request, paginate=False).configure(table)
     ids = list(table.data.data.values_list('id', flat=True))
     place = ids.index(item.id)
-    query = request.GET.copy()
-    query['page'] = place // get_default_per_page(request) + 1
+    query = found.used_values()
+    if table.order_by:
+        query['sort'] = table.order_by
+    page = place // get_default_per_page(request) + 1
     return (ids[place - 1] if place else None,
             ids[place + 1] if place + 1 < len(ids) else None,
             urlresolvers.reverse('view_collection',
                                  kwargs={'collection_id': collection.id},
-                                 query=query))
+                                 query={**query, 'page': page}), query)
 
 
 @login_required
@@ -503,16 +512,17 @@ def delete_item(request, item_id, collection_id):
 
     check_item_is_in_collection(request, item, collection)
 
-    card_url = shown_collection_url(request, collection)
-    # the place is read before the item leaves it
-    url = card_url or place_in_collection(request, item, collection)[2]
+    # the address of the card, or the place read before the item leaves it
+    url = in_list = shown_collection_url(request, collection)
+    if not url:
+        url, in_list = place_in_collection(request, item, collection)[2:]
     messages.success(
       request,
       mark_safe(_("Item <b>%s</b> removed from %s") % (
                   esc(item.issue.full_name()),
                   esc(collection))))
     deleted = remove_items_from_collection([item], collection)
-    if not (deleted or card_url or request.GET):
+    if not (deleted or in_list):
         url = urlresolvers.reverse(
           'view_item',
           kwargs={'item_id': item.id,
@@ -698,7 +708,7 @@ def view_item(request, item_id, collection_id):
         other_collections = None
 
     item_before, item_after, collection_url = \
-        place_in_collection(request, item, collection)
+        place_in_collection(request, item, collection)[:3]
     return render(request, COLLECTION_ITEM_TEMPLATE,
                   {'item': item,
                    'item_before': item_before,
