@@ -6,6 +6,7 @@ import io
 import pytest
 from PIL import Image as pyImage
 
+from django import forms
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.loader import render_to_string
@@ -18,7 +19,7 @@ from apps.oi import states
 from apps.oi.forms import get_revision_form
 from apps.oi.forms.creator import CreatorSignatureRevisionForm
 from apps.oi.forms.feature import FeatureLogoRevisionForm
-from apps.oi.forms.image import UploadImageForm
+from apps.oi.forms.image import ImageUploadInput, UploadImageForm
 from apps.oi.forms.publisher import BrandRevisionForm
 from apps.oi.forms.support import GENERIC_ERROR_MESSAGE
 from apps.oi.models import (BrandRevision, Changeset,
@@ -94,6 +95,18 @@ def test_card_of_required_image_has_no_remove():
     """The image upload page needs a file, so its card has no "Remove"."""
     html = render_to_string('oi/bits/image_upload_card.html',
                             {'field': UploadImageForm()['image']})
+
+    assert 'data-upload="change"' in html
+    assert 'data-upload="remove"' not in html
+
+
+def test_widget_of_required_image_has_no_remove():
+    """The card of a form field has no "Remove" when the field is required."""
+    class RequiredImageForm(forms.Form):
+        """A form that is not valid without its image."""
+        image = forms.ImageField(widget=ImageUploadInput)
+
+    html = str(RequiredImageForm()['image'])
 
     assert 'data-upload="change"' in html
     assert 'data-upload="remove"' not in html
