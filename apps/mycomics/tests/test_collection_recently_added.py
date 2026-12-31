@@ -1385,8 +1385,10 @@ def test_delete_ignores_what_the_list_does_not_take(client, site, query):
       'view_item', site.items['Alpha'], site.want)
 
 
-@pytest.mark.parametrize('query', ['sort=-added', 'sort=issue',
-                                   'price_paid_min=4', 'price_paid_max=6'])
+@pytest.mark.parametrize('query', [
+  'sort=-added', 'sort=issue', 'price_paid_min=4', 'price_paid_max=6',
+  'price_paid_min=4&price_paid_max=',
+  'price_paid_max=6&publication_date_before=2100-01-01'])
 def test_delete_in_a_list_leads_back_to_it(client, site, query):
     """One sort or one filter is enough for Delete from collection to come
     back to that list, though the item stays in another collection; what the
