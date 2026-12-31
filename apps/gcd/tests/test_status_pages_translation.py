@@ -7,6 +7,8 @@ plural forms of the language.
 """
 import html
 import re
+import runpy
+import sys
 from datetime import date
 from types import SimpleNamespace
 from urllib.parse import parse_qsl, urlsplit
@@ -16,7 +18,6 @@ import pytest
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser, User
 from django.contrib.contenttypes.models import ContentType
-from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import translation
 from django.utils.translation import trans_real
@@ -59,13 +60,17 @@ DAILY_CHANGES = (
     'Daily Changes', 'Images', 'Creator (1)', 'Brand Group (1)',
     'Brand (1)', 'Indicia Publisher (1)', 'Parent', '# Issues',
     'Year Began', 'Year Ended', 'Group', 'Surrogate?', 'Yes',
-    'Numbering From', 'Continues In', 'Image', 'Change History')
+    'Numbering From', 'Continues In', 'Image', 'Change History',
+    'Creators (1)', 'Brand Groups (1)', 'Brand Emblems (1)',
+    'Indicia Publishers (1)', 'Series Bonds (1)', 'Brand emblem',
+    'Indicia Scan', 'Statement of ownership')
 COVERS = (
-    'Covers To Replace', 'for series starting with T', 'all marked covers',
-    'marked for replacement', 'A click on the cover leads',
-    'Upload Replacement Cover')
+    'Covers To Replace', 'all marked covers',
+    'marked for replacement for series starting with T',
+    'A click on the cover leads', 'Upload Replacement Cover')
 SEVERAL_COVERS = (
-    'Issues with Several Covers', 'Issues: [it] with several covers',
+    'Issues with Several Covers', 'Issues: with several covers',
+    'Displaying 1 to 1 of 1 issue with several covers.',
     'Submit', 'Publisher', 'Series', 'Issue')
 PAGES = (
     ('projects_toc', ('Projects Overview',
@@ -98,6 +103,18 @@ class _Bracketed(trans_real.DjangoTranslation):
     def ngettext(self, singular, plural, number):
         """The form for the number after "[it] "."""
         return '[it] ' + (singular if number == 1 else plural)
+
+
+class _Enclosed(_Bracketed):
+    """
+    The test translation with " [end]" after every marked text too: a
+    name inside a sentence comes before it, one added after the marked
+    text comes after it.
+    """
+
+    def gettext(self, message):
+        """The message between "[it] " and " [end]"."""
+        return super().gettext(message) + ' [end]'
 
 
 @pytest.fixture
@@ -134,7 +151,8 @@ def _assert_shown(content, texts):
 def site_data():
     """
     A member with an approved change of today of a creator, a brand group,
-    a brand, an indicia publisher, a series bond and a brand emblem; the
+    a brand, an indicia publisher, a series bond, a brand emblem and the
+    scans of the indicia and of the ownership statement of an issue; the
     statistics of a language and a country; an issue on sale today with
     two covers, one marked for replacement, from the publisher that the
     list of issues with several covers shows first. Returns the member.
@@ -179,12 +197,14 @@ def site_data():
       bond_type=SeriesBondType.objects.get_or_create(
         id=1, defaults={'name': 'numbering',
                         'description': 'numbering continues'})[0])
-    emblem = ImageType.objects.get_or_create(
-      name='BrandScan', defaults={'description': 'brand emblem',
-                                  'unique': True})[0]
-    image = Image.objects.create(
-      content_type=ContentType.objects.get_for_model(brand),
-      object_id=brand.id, type=emblem)
+    images = []
+    for name, pictured in (('BrandScan', brand), ('IndiciaScan', issue),
+                           ('SoOScan', issue)):
+        image_type = ImageType.objects.get_or_create(
+          name=name, defaults={'description': name, 'unique': True})[0]
+        images.append(Image.objects.create(
+          content_type=ContentType.objects.get_for_model(pictured),
+          object_id=pictured.id, type=image_type))
     for change_type, model, values in (
       ('creator', CreatorRevision, {'creator': creator}),
       ('brand_group', BrandGroupRevision, {'brand_group': brand_group}),
@@ -192,8 +212,9 @@ def site_data():
       ('indicia_publisher', IndiciaPublisherRevision,
        {'indicia_publisher': indicia_publisher, 'country': country}),
       ('series_bond', SeriesBondRevision, {'series_bond': bond}),
-      ('image', ImageRevision,
-       {'image': image, 'type': emblem})):
+      *[('image', ImageRevision, {'image': image, 'type': image.type})
+        for image in images],
+    ):
         model.objects.create(changeset=Changeset.objects.create(
           indexer=member, state=states.APPROVED,
           change_type=CTYPES[change_type]), **values)
@@ -211,10 +232,12 @@ PLURALS = (
      '%(minutes)d minutes.  Please check your download window.  If you '
      'need to start a new download, please wait at least %(minutes)d '
      'minutes in order to avoid consuming excess bandwidth.',
-     'minutes %(minutes)d'),)
-PLAIN = ('Covers To Replace', 'all marked covers',
-         'marked for replacement',
-         'for series starting with %(letter)s')
+     'minutes %(minutes)d'),
+    ('Displaying %(start)s to %(end)s of %(total)s issue with several '
+     'covers.',
+     'Displaying %(start)s to %(end)s of %(total)s issues with several '
+     'covers.',
+     'issues %(total)s'))
 # The plural rule of each language, and the form it gives 0, 1, 2 and 5.
 PLURAL_FORMS = {
     'it': ('nplurals=2; plural=(n != 1);', {0: 1, 1: 0, 2: 1, 5: 1}),
@@ -225,9 +248,9 @@ PLURAL_FORMS = {
            'n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);',
            {0: 2, 1: 0, 2: 1, 5: 2}),
     'ja': ('nplurals=1; plural=0;', {0: 0, 1: 0, 2: 0, 5: 0})}
-# The series whose names start with these letters have 0, 1, 2 and 5
-# covers to replace.
-COUNTS = {0: 'D', 1: 'A', 2: 'B', 5: 'C'}
+# The publishers of the list of issues with several covers that have so
+# many of them: each is a choice of the list.
+COUNTS = {0: 1984, 1: 1082, 2: 4475, 5: 78}
 
 
 @pytest.fixture
@@ -235,7 +258,7 @@ def catalogs(settings, tmp_path):
     """
     A message file in each of the six languages, with its plural rule:
     each form of a text with a number is "[<language> <form>]" and the
-    number, and a plain text is "[<language>]" and the text.
+    number.
     """
     for language, (rule, _) in PLURAL_FORMS.items():
         catalog = polib.POFile()
@@ -247,9 +270,6 @@ def catalogs(settings, tmp_path):
               msgid=one, msgid_plural=more, msgstr_plural={
                 form: '[%s %d] %s' % (language, form, shown)
                 for form in range(forms)}))
-        for text in PLAIN:
-            catalog.append(polib.POEntry(
-              msgid=text, msgstr='[%s] %s' % (language, text)))
         folder = tmp_path / language / 'LC_MESSAGES'
         folder.mkdir(parents=True)
         catalog.save_as_mofile(str(folder / 'django.mo'))
@@ -259,21 +279,24 @@ def catalogs(settings, tmp_path):
 @pytest.fixture
 def counted(member):
     """
-    For each count of COUNTS, a series with as many issues, each with a
-    cover marked for replacement.
+    For each count of COUNTS, a series of its publisher with as many
+    issues, each with two covers.
     """
-    publisher = Publisher.objects.get(id=709)
     language = Language.objects.get(id=961)
-    for count, letter in COUNTS.items():
+    country = Country.objects.get(id=961)
+    for count, publisher_id in COUNTS.items():
+        name = 'Publisher %d' % publisher_id
         series = Series.objects.create(
-          name='%s Series' % letter, sort_name='%s Series' % letter,
-          year_began=1990, country=publisher.country, language=language,
-          publisher=publisher, is_comics_publication=True,
-          publication_dates='1990')
+          name=name, sort_name=name, year_began=1990, country=country,
+          language=language, is_comics_publication=True,
+          publication_dates='1990', publisher=Publisher.objects.create(
+            id=publisher_id, name=name, country=country, year_began=1990))
         for number in range(1, count + 1):
-            Cover.objects.create(issue=Issue.objects.create(
+            issue = Issue.objects.create(
               number=str(number), series=series, sort_code=number,
-              publication_date='1990', key_date='1990-01-00'), marked=True)
+              publication_date='1990', key_date='1990-01-00')
+            for _ in range(2):
+                Cover.objects.create(issue=issue)
 
 
 @pytest.fixture
@@ -319,6 +342,19 @@ def test_calendar_in_italian(client, italian):
     _assert_italian(response.content, ('Calendar',))
 
 
+def _form_address(content, address, marker):
+    """
+    Where the browser sends the form that holds the marker: the action of
+    the form, or the address of the page when the action is empty.
+    """
+    form = [form for form in re.findall('<form.*?</form>',
+                                        content.decode(), re.DOTALL)
+            if marker in form]
+    assert len(form) == 1
+    action = re.match('<form[^>]*action="([^"]*)"', form[0])
+    return html.unescape(action.group(1)) or address
+
+
 def test_download_page_in_italian(client, italian, member, settings,
                                   tmp_path):
     """
@@ -330,8 +366,10 @@ def test_download_page_in_italian(client, italian, member, settings,
     client.force_login(member)
     address = reverse('stats:download') + '?lang=it'
 
-    _assert_italian(client.get(address).content, DOWNLOAD)
-    _assert_italian(client.post(address).content, (
+    page = client.get(address).content
+    _assert_italian(page, DOWNLOAD)
+    target = _form_address(page, address, 'mysqldump')
+    _assert_italian(client.post(target).content, (
       'You must check the box indicating your acceptance',))
 
 
@@ -340,9 +378,11 @@ def test_second_download_in_italian(client, italian, member):
     Download.objects.create(user=member, description=repr(
       {'file': settings.MYSQL_DUMP}))
     client.force_login(member)
+    address = reverse('stats:download') + '?lang=it'
+    target = _form_address(client.get(address).content, address,
+                           'mysqldump')
 
-    response = client.post(reverse('stats:download') + '?lang=it',
-                           {'accept_license': 'on'}, follow=True)
+    response = client.post(target, {'accept_license': 'on'}, follow=True)
 
     _assert_italian(response.content, (
       'You have started a download of this file within the last %d '
@@ -358,18 +398,64 @@ def test_countries_refused_in_italian(client, italian):
       'You are not allowed to access this page.',))
 
 
-@pytest.mark.parametrize('kind, phrases', (
-  ('language', ('Statistics by language, ordered by number of',
-                'Statistics for comics in')),
-  ('country', ('Statistics by country, ordered by number of',
-               'Statistics for comics published in'))))
-def test_international_statistics_in_italian(client, italian, member, kind,
-                                             phrases):
-    """The statistics by language and by country are in Italian."""
+@pytest.mark.parametrize('kind, order, heading', (
+  ('language', 'Statistics by language, ordered by number of',
+   'Statistics for comics in Testish Q (Testisch)'),
+  ('country', 'Statistics by country, ordered by number of',
+   'Statistics for comics published in Testland Q')))
+def test_international_statistics_in_italian(client, italian, monkeypatch,
+                                             member, kind, order, heading):
+    """
+    The statistics by language and by country are in Italian, each
+    heading as one sentence with the name of the language or country.
+    """
+    monkeypatch.setitem(trans_real._translations, 'it', _Enclosed('it'))
+    Language.objects.filter(id=961).update(native_name='Testisch')
+
     response = client.get(reverse('international_stats_' + kind) +
                           '?lang=it')
 
-    _assert_italian(response.content, STATISTICS + phrases)
+    _assert_italian(response.content, STATISTICS + (order,))
+    _assert_italian(re.sub('<[^>]+>', '', response.content.decode()),
+                    (heading + ' [end]',))
+
+
+@pytest.mark.parametrize('kind', ('language', 'country'))
+def test_statistics_link_to_the_series(client, member, kind):
+    """
+    The name in a heading links to the series of that language or
+    country, by name and then date.
+    """
+    content = client.get(
+      reverse('international_stats_' + kind)).content.decode()
+
+    href = re.search('href="([^"]*logic=False[^"]*)"', content).group(1)
+    address = urlsplit(html.unescape(href))
+    assert address.path == reverse('process_advanced_search')
+    assert parse_qsl(address.query) == [
+      ('target', 'series'), ('method', 'icontains'), ('logic', 'False'),
+      ('order1', 'series'), ('order2', 'date'), (kind, 'q6')]
+
+
+@pytest.mark.parametrize('name, marker', (
+  ('international_stats_language', 'Reorder'),
+  ('international_stats_country', 'Reorder'),
+  ('issues_with_several_covers', 'imp_in_use_form')))
+def test_form_keeps_the_language(client, italian, member, name, marker):
+    """The form that reloads the page sends the language of the page."""
+    content = client.get(reverse(name) + '?lang=it').content.decode()
+    english = client.get(reverse(name)).content.decode()
+
+    def fields(page):
+        """The hidden fields of the form with the marker."""
+        form = [form for form in re.findall('<form.*?</form>', page,
+                                            re.DOTALL) if marker in form]
+        assert len(form) == 1
+        return re.findall('<input type="hidden" name="([^"]*)" '
+                          'value="([^"]*)">', form[0])
+
+    assert fields(content) == [('lang', 'it')]
+    assert fields(english) == []
 
 
 @pytest.mark.parametrize('name, switch', (
@@ -385,15 +471,22 @@ def test_daily_changes_in_italian(client, italian, member, name, switch):
     response = client.get(reverse(name, kwargs=today) + '?lang=it')
 
     _assert_italian(response.content, DAILY_CHANGES)
+    assert 'href="#Brand Groups"' in response.content.decode()
+    assert '<a id="Brand Groups">' in response.content.decode()
     assert re.search(r'\[it\] Switch to <a href="[^"]+">%s</a>\.' % switch,
                      response.content.decode())
 
 
 def test_covers_to_replace_in_italian(client, italian, member):
-    """The list of the covers marked for replacement is in Italian."""
+    """
+    The list of the covers marked for replacement is in Italian, its
+    heading as one text for all covers and for those of a letter.
+    """
     response = client.get('/covers_to_replace/with/T/?lang=it')
+    all_covers = client.get('/covers_to_replace/?lang=it')
 
     _assert_italian(response.content, COVERS)
+    _assert_italian(all_covers.content, ('marked for replacement',))
 
 
 def test_issues_with_several_covers_in_italian(client, italian, member):
@@ -404,19 +497,42 @@ def test_issues_with_several_covers_in_italian(client, italian, member):
     _assert_italian(response.content, SEVERAL_COVERS)
 
 
+@pytest.fixture
+def site_down(settings, monkeypatch):
+    """The addresses of the site as they are while it is down."""
+    settings.SITE_DOWN = True
+    settings.SITE_DOWN_MESSAGE = ''
+    monkeypatch.setitem(sys.modules, 'urls_of_the_site_down',
+                        SimpleNamespace(**runpy.run_module('urls')))
+    settings.ROOT_URLCONF = 'urls_of_the_site_down'
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize('back_up_at, texts', (
   ('', ('We are working to bring the site back online',)),
   ('10:00 UTC', ('We expect the site to be back up at 10:00 UTC.',))))
-def test_site_down_page_in_italian(italian, back_up_at, texts):
-    """The notice that the site is down is in Italian."""
-    with translation.override('it'):
-        page = render_to_string('site_down.html', {
-          'settings': SimpleNamespace(SITE_DOWN_MESSAGE='',
-                                      SITE_BACK_UP_AT=back_up_at)})
+def test_site_down_page_in_italian(client, italian, site_down, settings,
+                                   back_up_at, texts):
+    """
+    A visitor of any page in Italian gets the notice that the site is
+    down in Italian.
+    """
+    settings.SITE_BACK_UP_AT = back_up_at
 
-    _assert_italian(page, texts + (
+    response = client.get('/series/1/?lang=it', follow=True)
+
+    _assert_italian(response.content, texts + (
       'GCD Down for Upgrade', 'The GCD is Down for Maintenance', 'thanks,',
       '-The GCD Tech Team'))
+
+
+@pytest.mark.django_db
+def test_site_down_page_in_english(client, site_down):
+    """An address without a language leads to the notice in English."""
+    response = client.get('/series/1/', follow=True)
+
+    assert response.redirect_chain == [('/site-down/', 302)]
+    _assert_shown(response.content, ('The GCD is Down for Maintenance',))
 
 
 @pytest.mark.django_db
@@ -442,22 +558,20 @@ def test_date_help_text_in_italian(italian):
 
 
 @pytest.mark.parametrize('language', PLURAL_FORMS)
-def test_covers_count_in_six_languages(client, catalogs, counted, language):
+def test_several_covers_count_in_six_languages(client, catalogs, counted,
+                                               language):
     """
-    The list of the covers to replace takes the title, the heading and
-    the link back to all marked covers from the catalog of each of the
-    six languages, whatever the count of the covers: the count line is
-    the shared list header, which the Tailwind page does not translate.
+    The number of the issues with several covers takes the plural form
+    of the language.
     """
-    for count, letter in COUNTS.items():
-        response = client.get('/covers_to_replace/with/%s/?lang=%s'
-                              % (letter, language))
+    forms = PLURAL_FORMS[language][1]
+    for count, publisher in COUNTS.items():
+        response = client.get(
+          reverse('issues_with_several_covers') +
+          '?publisher=%d&lang=%s' % (publisher, language))
 
         _assert_shown(response.content, (
-          '[%s] Covers To Replace' % language,
-          '[%s] marked for replacement' % language,
-          '[%s] for series starting with %s' % (language, letter),
-          '[%s] all marked covers' % language))
+          '[%s %d] issues %d' % (language, forms[count], count),))
 
 
 @pytest.mark.parametrize('language', PLURAL_FORMS)
@@ -471,27 +585,17 @@ def test_download_minutes_in_six_languages(client, catalogs, member,
     Download.objects.create(user=member, description=repr(
       {'file': settings.MYSQL_DUMP}))
     client.force_login(member)
+    address = reverse('stats:download') + '?lang=' + language
+    target = _form_address(client.get(address).content, address,
+                           'mysqldump')
     for minutes in (1, 2, 5):
         settings.DOWNLOAD_DELTA = minutes
 
-        response = client.post(
-          reverse('stats:download') + '?lang=' + language,
-          {'accept_license': 'on'}, follow=True)
+        response = client.post(target, {'accept_license': 'on'},
+                               follow=True)
 
         _assert_shown(response.content, (
           '[%s %d] minutes %d' % (language, forms[minutes], minutes),))
-
-
-@pytest.mark.parametrize('letter, shown', (
-  ('A', '1 to 1 of 1 cover marked for replacement for series starting '
-        'with A'),
-  ('B', '1 to 2 of 2 covers marked for replacement for series starting '
-        'with B')))
-def test_covers_count_in_english(client, counted, letter, shown):
-    """In English one cover is "1 cover", more are "covers"."""
-    response = client.get('/covers_to_replace/with/%s/' % letter)
-
-    _assert_shown(response.content, (shown,))
 
 
 # The links of the download and projects pages, as the pages write them.
