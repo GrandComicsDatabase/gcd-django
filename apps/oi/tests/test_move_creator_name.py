@@ -3,12 +3,16 @@
 
 import json
 import re
+import shutil
+import subprocess
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urljoin
 
 import polib
 import pytest
 
+from django.conf import settings as site_settings
 from django.contrib.auth.models import Permission, User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -29,6 +33,8 @@ from apps.oi.models import (Changeset, CreatorNameDetailRevision,
 from apps.oi.templatetags.editing import is_locked
 from apps.oi.tests.test_add_official_name import rendered_form
 from apps.stddata.models import Date, Script
+
+NODE = shutil.which('node')
 
 
 def _script():
@@ -2098,3 +2104,340 @@ def test_a_name_revision_is_read_again_as_the_caller_asks(client, creators,
     with pytest.raises(CreatorNameDetailRevision.DoesNotExist):
         revision.refresh_from_db(
           from_queryset=CreatorNameDetailRevision.objects.none())
+
+
+# A page as small as the scripts of the creator page need, for Node.js: the
+# event given to fire() reaches the scripts as htmx and the window send it.
+PAGE_IN_NODE = r"""
+const assert = require('assert').strict;
+const vm = require('vm');
+const scripts = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const listeners = {};
+const listen = (name, handler) =>
+  (listeners[name] = listeners[name] || []).push(handler);
+const fire = (name, detail = {}) => {
+  const event = {detail};
+  (listeners[name] || []).forEach(handler => handler(event));
+  return event;
+};
+const notice = () => {
+  const classes = new Set(['hidden']);
+  return {classList: {remove: name => classes.delete(name)},
+          querySelector: () => ({}),
+          hidden: () => classes.has('hidden')};
+};
+const notices = [notice(), notice()];
+let reasons = [];
+let focused;
+const element = name => ({name, focus() { focused = name; }});
+const names = {addEventListener: listen,
+               querySelector: () => ({querySelector: () =>
+                                      element('field')})};
+const link = {...element('link'),
+              parentElement: {append: reason => reasons.push(reason)}};
+let ajaxComplete;
+const jQuery = () => ({ajaxComplete: handler => { ajaxComplete = handler; }});
+const document = {
+  addEventListener: listen,
+  cookie: 'other=1; csrftoken=new; last=2',
+  createElement: () => ({
+    setAttribute() {},
+    remove() { reasons = reasons.filter(reason => reason !== this); }}),
+  getElementById: id => id === 'move-name-window' ?
+    {parentElement: names} : reasons.find(reason => reason.id === id),
+  querySelectorAll: () => notices};
+scripts.forEach(script => vm.runInNewContext(
+  script, {document, jQuery, window: {document, jQuery}}));
+const answer = (status, serverResponse = '', headers = {}, verb = 'get') => {
+  const detail = {
+    serverResponse, shouldSwap: true, requestConfig: {elt: link, verb},
+    xhr: {status, getResponseHeader: name => headers[name] || null}};
+  fire('htmx:beforeSwap', detail);
+  fire('htmx:afterRequest', detail);
+  return detail.shouldSwap;
+};
+const said = () => reasons.map(reason => reason.textContent);
+"""
+
+
+def _run_in_page(html, check):
+    """
+    Run the check in Node.js, next to the script of the creator page and
+    the one that looks for a challenge of Cloudflare.
+    """
+    own = [script for script in re.findall(
+             r'<script>(.*?)</script>', html, re.DOTALL)
+           if 'moveFailures' in script]
+    assert len(own) == 1
+    challenge = Path(site_settings.STATICFILES_DIRS[0], 'js',
+                     'cloudflare_challenge.js')
+    result = subprocess.run(
+      [NODE, '-e', PAGE_IN_NODE + check], capture_output=True, text=True,
+      input=json.dumps(own + [challenge.read_text(encoding='utf-8')]))
+    assert result.returncode == 0, result.stderr
+
+
+def _page_with_a_name(client, creator):
+    """Return the html of the page of the creator, with a name to move."""
+    _other_name(creator)
+    return client.get(creator.get_absolute_url()).content.decode()
+
+
+in_node = pytest.mark.skipif(NODE is None,
+                             reason='the script runs in Node.js')
+
+
+@in_node
+@pytest.mark.django_db
+def test_the_keyboard_goes_into_the_window_and_back_to_the_link(
+        client, creators, editor):
+    """The focus is in the window once it is open, on the link after it."""
+    _run_in_page(_page_with_a_name(client, creators[0]), """
+      assert.equal(answer(200, '<div id="move-creator-name">'), true);
+      assert.deepEqual(said(), []);
+      fire('htmx:afterSettle');
+      assert.equal(focused, 'field');
+      fire('closeModal');
+      assert.equal(focused, 'link');
+    """)
+
+
+@in_node
+@pytest.mark.django_db
+@pytest.mark.parametrize('status, reason', [
+  (200, 'login'), (403, 'login'), (404, '404'), (500, '500'),
+  (503, '503'), (502, 'other')])
+def test_an_answer_without_the_window_says_its_reason(
+        client, creators, editor, status, reason):
+    """The page puts the reason once, and nothing of the answer."""
+    html = _page_with_a_name(client, creators[0])
+    _run_in_page(html, """
+      const expected = [%s];
+      assert.equal(answer(%d, 'another page'), false);
+      assert.deepEqual(said(), expected);
+      assert.equal(answer(%d, 'another page'), false);
+      assert.deepEqual(said(), expected);
+      assert(notices.every(notice => notice.hidden()));
+    """ % (json.dumps(_failure_texts(html)[reason]), status, status))
+
+
+@in_node
+@pytest.mark.django_db
+def test_a_lost_connection_says_its_reason_until_the_next_request(
+        client, creators, editor):
+    """No answer came: the page says so, and a new try takes it away."""
+    html = _page_with_a_name(client, creators[0])
+    _run_in_page(html, """
+      fire('htmx:sendError', {requestConfig: {elt: link}});
+      assert.deepEqual(said(), [%s]);
+      fire('htmx:beforeRequest');
+      assert.deepEqual(said(), []);
+    """ % json.dumps(_failure_texts(html)['other']))
+
+
+@in_node
+@pytest.mark.django_db
+def test_the_form_goes_with_the_token_of_the_last_login(client, creators,
+                                                        editor):
+    """A login in another tab gave a new token; the link sends none."""
+    _run_in_page(_page_with_a_name(client, creators[0]), """
+      const sent = verb => fire('htmx:configRequest', {
+        verb, parameters: {csrfmiddlewaretoken: 'old'}}).detail.parameters;
+      assert.equal(sent('post').csrfmiddlewaretoken, 'new');
+      assert.equal(sent('get').csrfmiddlewaretoken, 'old');
+    """)
+
+
+@in_node
+@pytest.mark.django_db
+@pytest.mark.parametrize('request_of', ['answer(403, "", challenge)',
+                                        'ajaxComplete({}, xhr)'])
+def test_a_challenge_of_cloudflare_shows_the_notice_of_the_site(
+        client, creators, editor, request_of):
+    """
+    The link and the form ask by htmx, the list of creators by jQuery: both
+    show the last notice, that of the window when it is open, and no reason
+    of the page next to it.
+    """
+    _run_in_page(_page_with_a_name(client, creators[0]), """
+      const challenge = {'cf-mitigated': 'challenge'};
+      const xhr = {getResponseHeader: name => challenge[name] || null};
+      %s;
+      assert.deepEqual(notices.map(notice => notice.hidden()),
+                       [true, false]);
+      assert.deepEqual(said(), []);
+    """ % request_of)
+
+
+@pytest.mark.django_db
+def test_the_notice_of_cloudflare_is_on_the_page_and_in_the_window(
+        client, creators, editor):
+    """
+    The window lies over the notice of the page, so it has its own. A
+    reader, who cannot move names, gets none; a form of the site has it.
+    """
+    notice = 'Cloudflare verification is required.'
+    name = _other_name(creators[0])
+    page = client.get(creators[0].get_absolute_url()).content.decode()
+    form = client.get(reverse('add_creator_relation',
+                              kwargs={'creator_id': creators[0].id}))
+
+    assert page.split('id="move-name-window"')[0].count(notice) == 1
+    assert client.get(_url(name)).content.decode().count(notice) == 1
+    assert form.content.decode().count(notice) == 1
+    client.logout()
+    assert notice not in client.get(
+      creators[0].get_absolute_url()).content.decode()
+
+
+@pytest.mark.django_db
+def test_the_move_itself_asks_the_same_queries_for_any_number_of_names(
+        client, editor, any_indexer):
+    """
+    The move reserves the creator and submits the change as every edit
+    does, and these two ask for each name. What the move adds to them is
+    the same for a creator with 2 names and for one with 20.
+    """
+    inside = []
+
+    def counted(function):
+        """Return the function, which notes the queries that it asks."""
+        def call(*args, **kwargs):
+            """Call the function and note its queries."""
+            with CaptureQueriesContext(connection) as queries:
+                result = function(*args, **kwargs)
+            inside.append(len(queries))
+            return result
+        return call
+
+    added = {}
+    # The first move only fills the caches of the first requests.
+    for count in (1, 2, 20):
+        old = _creator('Old Creator %d' % count, any_indexer)
+        names = [_other_name(old, 'Name %d' % number)
+                 for number in range(count - 1)]
+        names.append(_other_name(old))
+        new = _creator('New Creator %d' % count, any_indexer)
+        del inside[:]
+        with patch.object(views, '_do_reserve', counted(views._do_reserve)), \
+                patch.object(Changeset, 'submit',
+                             counted(Changeset.submit)), \
+                CaptureQueriesContext(connection) as move:
+            _submit_move(client, names[-1], new)
+        assert len(inside) == 2
+        added[count] = len(move) - sum(inside)
+
+    assert added[2] == added[20], added
+
+
+@pytest.mark.django_db
+def test_the_compare_page_escapes_the_new_creator(client, creators, editor):
+    """A name with characters of HTML shows as it is written."""
+    wrong, right = creators
+    right.gcd_official_name = 'Tom & <b>Jerry</b>'
+    right.save()
+    changeset = _submit_move(client, _other_name(wrong), right)
+
+    html = client.get(reverse('compare', kwargs={
+      'id': changeset.id})).content.decode()
+
+    assert 'Tom &amp; &lt;b&gt;Jerry&lt;/b&gt;</a>' in html
+    assert '<b>Jerry</b>' not in html
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('of_another, deleted', [(True, False),
+                                                 (False, True)])
+def test_a_signed_credit_that_does_not_stop_a_move(
+        client, creators, editor, any_added_story, of_another, deleted):
+    """
+    The signature of another creator, or one on a deleted credit, says
+    nothing about the present creator of the name.
+    """
+    wrong, right = creators
+    name = _other_name(wrong)
+    StoryCredit.objects.create(
+      story=any_added_story, creator=name, credit_type=_credit_type(),
+      deleted=deleted, signature=CreatorSignature.objects.create(
+        creator=right if of_another else wrong, name='Scrawl'))
+
+    _submit_move(client, name, right)
+
+
+@pytest.mark.django_db
+def test_the_list_of_creators_asks_the_same_for_any_number_of_them(
+        client, editor, any_indexer):
+    """The list shows the year of birth and asks nothing more for it."""
+    asked = []
+    for number in range(1, 5):
+        _creator('Creator %d' % number, any_indexer)
+        with CaptureQueriesContext(connection) as queries:
+            results = client.get(reverse('creator_autocomplete'),
+                                 {'q': 'Creator'}).json()['results']
+        assert len(results) == number
+        asked.append(len(queries))
+
+    # The first request also fills the caches.
+    assert len(set(asked[1:])) == 1, asked
+
+
+@pytest.mark.django_db
+def test_a_comment_of_blanks_adds_nothing_to_the_note(client, creators,
+                                                      editor):
+    """The note then ends with its own text, without an empty line."""
+    wrong, right = creators
+    changeset = _submit_move(client, _other_name(wrong), right, ' \n ')
+
+    assert changeset.comments.latest('created').text.endswith(
+      'follow the name.')
+
+
+@pytest.mark.django_db
+def test_the_history_of_the_old_creator_says_what_changed(
+        client, creators, editor, any_country):
+    """
+    The move changed the names of the old creator too. An edit without a
+    move lists no names, and more moves ask no more about the names.
+    """
+    wrong, right = creators
+    changes = []
+    for name in ('First Name', 'Second Name', None):
+        change = _submit_move(client, _other_name(wrong, name), right) \
+            if name else _open_edit(client, wrong)
+        if not name:
+            change.submit()
+        change.assign(editor)
+        change.approve()
+        changes.append(change)
+
+    with CaptureQueriesContext(connection) as queries:
+        html = _history(client, wrong)
+
+    rows = [html.split(reverse('compare', kwargs={'id': change.id}))[1]
+            .split('</tr>')[0] for change in changes]
+    assert ['Creator Names' in row for row in rows] == [True, True, False]
+    names = 'FROM `oi_creator_name_detail_revision`'
+    assert sum(names in query['sql'] for query in queries) <= 1
+
+
+@pytest.mark.django_db
+def test_a_retracted_move_says_why_two_fields_are_closed(client, creators,
+                                                         editor):
+    """
+    The row of the name says where it goes and how to choose another
+    creator. The rows of the other names, open as ever, do not.
+    """
+    wrong, right = creators
+    right.gcd_official_name = 'Tom & <b>Jerry</b>'
+    right.save()
+    changeset = _submit_move(client, _other_name(wrong), right)
+    _retract(client, changeset)
+
+    html = client.get(reverse('edit', kwargs={
+      'id': changeset.id})).content.decode()
+
+    text = ('This name goes to Tom &amp; &lt;b&gt;Jerry&lt;/b&gt;, so this '
+            'field cannot change. For another creator, discard this change '
+            'and move the name again.')
+    assert html.count(text) == 2
+    assert '<b>Jerry</b>' not in html
