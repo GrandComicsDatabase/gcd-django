@@ -19,6 +19,9 @@ after issue
 <span class="changed p-1">{{ changeset.ordered_issue_revisions.0.after }}</span>
 {% if changeset.issuerevisions.count > 1 %}
 the following issues (links open in new windows):
+{# overflow-y-auto lets the box scroll sideways too: a table wider than #}
+{# the screen moves in it, and the page does not. #}
+<div class="overflow-y-auto">
 <table>
 <tr{% if dated_issues %} class="[&>th]:px-1.5"{% endif %}>
   <th> Volume </th>
@@ -48,6 +51,7 @@ the following issues (links open in new windows):
 </tr>
   {% endfor %}
 </table>
+</div>
 
 <p>
 The following fields are set for all issues in the issue range.  Keep in mind

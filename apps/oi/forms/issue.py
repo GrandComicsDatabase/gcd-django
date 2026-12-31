@@ -912,7 +912,9 @@ def get_bulk_issue_revision_form(series, method, user=None):
                                   .filter(series=series)
                                   .order_by('sort_code'),
             empty_label="[add as initial issues]",
-            label="Add these issues after")
+            label="Add these issues after",
+            widget=forms.Select(attrs={
+              'class': 'max-w-[calc(100vw-0.5rem)]'}))
 
         def as_table(self):
             if not user or user.indexer.show_wiki_links:
@@ -1497,17 +1499,24 @@ class IssueDateRowForm(forms.Form):
     # The dates of an issue, in the order of the list.
     DATES = ('publication_date', 'key_date', 'on_sale_date')
 
+    # From 640 to 1023 pixels the two dates of ten characters are no wider
+    # than their text needs, so that the publication date can be read too.
+    TEN_CHARACTERS = 'sm:w-36 lg:w-auto'
+
     day = forms.CharField(widget=forms.HiddenInput)
     volume = forms.CharField(required=False, widget=forms.HiddenInput)
     number = forms.CharField(required=False, widget=forms.HiddenInput)
     by_rule = forms.CharField(required=False, widget=forms.HiddenInput)
     publication_date = forms.CharField(
         max_length=255, required=False,
-        widget=forms.TextInput(attrs={'class': 'w-full'}))
-    key_date = forms.CharField(required=False, label='Keydate')
+        widget=forms.TextInput(attrs={'class': 'w-full sm:min-w-44'}))
+    key_date = forms.CharField(
+        required=False, label='Keydate',
+        widget=forms.TextInput(attrs={'class': TEN_CHARACTERS}))
     on_sale_date = OnSaleDateField(
         required=False, input_formats=FIRST_DATE_FORMATS + ['%Y'],
-        label='On-sale date')
+        label='On-sale date',
+        widget=forms.DateInput(attrs={'class': TEN_CHARACTERS}))
     skip = forms.BooleanField(required=False, label='No issue')
 
     @classmethod
