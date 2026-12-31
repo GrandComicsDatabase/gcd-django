@@ -6,7 +6,9 @@ import pytest
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
 from django.urls import reverse
+from django.utils import translation
 from django.utils.html import strip_tags
+from django.utils.translation import trans_real
 from PIL import Image as PillowImage
 
 from apps.gcd.models import BrandGroup, BrandUse, ImageType, \
@@ -17,6 +19,22 @@ from apps.oi.models import (
     ImageRevision, IndiciaPublisherRevision, IssueRevision,
     PublisherRevision, SeriesRevision)
 from apps.oi.templatetags.compare import field_value
+
+
+class _Marked(trans_real.DjangoTranslation):
+    """A test translation: "[it] " before every text that is marked."""
+
+    def gettext(self, message):
+        """The message after "[it] "."""
+        return '[it] ' + message
+
+
+@pytest.fixture
+def italian(monkeypatch):
+    """Italian uses the test translation, until the end of the test."""
+    monkeypatch.setitem(trans_real._translations, 'it', _Marked('it'))
+    yield
+    translation.deactivate()
 
 
 @pytest.mark.parametrize('field', ['has_about_comics',
@@ -634,3 +652,52 @@ def test_compare_page_notes_series_years_outside_publisher_years(
     assert response.status_code == 200
     assert response.content.decode().count(
       '1965 (note: before the first year 1970 of the publisher)') == 1
+
+
+def test_note_of_a_series_year_is_marked_for_translation(italian):
+    '''On a page in Italian the note on each year is translated.'''
+    publisher_years = {'year_began': 1970, 'year_ended': 2000}
+    with translation.override('it'):
+        assert _series_year_value('year_began', {'year_began': 1965},
+                                  publisher_years) == \
+            '1965 [it] (note: [it] before the first year 1970 of the ' \
+            'publisher)'
+        assert _series_year_value('year_ended', {'year_ended': 2005},
+                                  publisher_years) == \
+            '2005 [it] (note: [it] after the last year 2000 of the ' \
+            'publisher)'
+
+
+@pytest.mark.django_db
+def test_note_that_names_publishers_is_marked_for_translation(
+        emblem_revision, any_country, italian):
+    '''The name of the publisher is a part of the translated phrase.'''
+    other = Publisher.objects.create(
+      name='Other Test', country=any_country, year_began=1950,
+      year_ended=1990)
+    first = emblem_revision.group.get().parent
+    emblem_revision.group.add(BrandGroup.objects.create(
+      name='Other Test Group', parent=other))
+    with translation.override('it'):
+        assert field_value(emblem_revision, 'year_began') == \
+            '1965 [it] (note: [it] before the first year 1970 of the ' \
+            'publisher %s)' % first
+        assert field_value(emblem_revision, 'year_ended') == \
+            '2005 [it] (note: [it] after the last year 2000 of the ' \
+            'publisher %s; [it] after the last year 1990 of the ' \
+            'publisher Other Test)' % first
+
+
+@pytest.mark.django_db
+def test_note_on_the_children_is_marked_for_translation(
+        publisher_with_children, italian):
+    '''The note with the count is one translated phrase for each side.'''
+    with translation.override('it'):
+        assert _publisher_value(publisher_with_children, 'year_began',
+                                year_began=1980) == \
+            '1980 [it] (note: [it] indicia publishers, brand groups, ' \
+            'brand uses and comics series with a year before 1980: 3)'
+        assert _publisher_value(publisher_with_children, 'year_ended',
+                                year_ended=1990) == \
+            '1990 [it] (note: [it] indicia publishers, brand groups, ' \
+            'brand uses and comics series with a year after 1990: 1)'

@@ -4,12 +4,15 @@ publisher: the indexer confirms the submission on a page first (issue
 #1289). The indexer can still submit, since the publisher years may be
 wrong.
 """
+import re
 from html.parser import HTMLParser
 
 import pytest
 
 from django.contrib.auth.models import Permission
 from django.urls import reverse
+from django.utils import translation
+from django.utils.translation import trans_real
 
 from apps.gcd.models import Publisher
 from apps.oi import states
@@ -58,6 +61,22 @@ def _confirm_form(content):
     forms = [form for form in parser.forms if 'confirm' in form['submit']]
     assert len(forms) == 1
     return forms[0]
+
+
+class _Marked(trans_real.DjangoTranslation):
+    """A test translation: "[it] " before every text that is marked."""
+
+    def gettext(self, message):
+        """The message after "[it] "."""
+        return '[it] ' + message
+
+
+@pytest.fixture
+def italian(monkeypatch):
+    """Italian uses the test translation, until the end of the test."""
+    monkeypatch.setitem(trans_real._translations, 'it', _Marked('it'))
+    yield
+    translation.deactivate()
 
 
 @pytest.fixture
@@ -198,6 +217,37 @@ def test_cancel_without_a_comment_adds_none(client, indexer, series):
     assert response.status_code == 302
     assert response.url == reverse('edit', kwargs={'id': changeset.id})
     assert not changeset.comments.exists()
+
+
+@pytest.mark.django_db
+def test_question_is_in_the_language_of_the_page(client, indexer, series,
+                                                 italian):
+    '''The title, the question, the reason and both buttons are marked for
+    translation, each as one phrase.'''
+    changeset = _open_change(series, indexer, year_began=1965,
+                             year_ended=2005)
+    client.force_login(indexer)
+
+    page = client.post(
+      reverse('submit', kwargs={'id': changeset.id}) + '?lang=it',
+      {'comments': COMMENT}).content.decode()
+
+    texts = [' '.join(text.split()) for text in re.findall(
+      '<title>(.*?)</title>.*?<h2>(.*?)</h2>.*?'
+      '<p class="comparison_highlight">(.*?)</p>.*?'
+      'name="confirm">(.*?)</button>.*?name="cancel">(.*?)</button>',
+      page, re.DOTALL)[0]]
+    publisher = series.publisher
+    assert texts == [
+      'GCD :: [it] Confirm [it] Submission',
+      '[it] %s %s?' % (QUESTION, changeset),
+      '[it] The years of the series are outside the years of the publisher '
+      '%s: [it] [it] Year Began 1965 is [it] before the first year 1970 of '
+      'the publisher; [it] [it] Year Ended 2005 is [it] after the last year '
+      '2000 of the publisher. The years of the publisher may be wrong: you '
+      'can still submit the change.' % publisher,
+      '[it] Confirm [it] Submission',
+      '[it] Cancel']
 
 
 @pytest.mark.django_db
