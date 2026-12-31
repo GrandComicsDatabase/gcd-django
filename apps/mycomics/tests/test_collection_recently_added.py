@@ -19,7 +19,8 @@ from apps.gcd.models import Issue, Publisher, Series
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import CollectionItem, Collector, \
-                                 ConditionGradeScale
+                                 ConditionGradeScale, Location, \
+                                 PurchaseLocation
 from apps.stddata.models import Country, Language
 
 # The series of the issues, in the order in which the issues are created, in
@@ -1204,6 +1205,66 @@ def test_unknown_value_in_the_address_keeps_the_page(client, site):
     assert _shown(response) == ['Charlie', 'Delta']
 
 
+def test_items_per_page_in_the_address_keep_the_way_back(client, site):
+    """From a list with its own number of items per page in the address, the
+    name of the collection on the item page opens a page with the item."""
+    _per_page(site.owner, 2)
+    response = _get(client, _address(_view(client, site.have)) +
+                    '?per_page=3')
+    assert _shown(response) == ['Alpha', 'Bravo', 'Charlie']
+    page = _to_item(client, response, site.items['Charlie'])
+    assert 'Charlie' in _shown(_back(client, page, site.have))
+
+
+def _located(site, field, user):
+    """Gives the first and the last item by name a new location of the user
+    in the field, which the have collection uses, and returns its id."""
+    model = {'location': Location, 'purchase_location': PurchaseLocation}
+    location = model[field].objects.create(user=user.collector, name='Shelf')
+    setattr(site.have, field + '_used', True)
+    site.have.save()
+    for name in ('Alpha', 'Echo'):
+        setattr(site.items[name], field, location)
+        site.items[name].save()
+    return location.id
+
+
+@pytest.mark.parametrize('field', ['location', 'purchase_location'])
+@pytest.mark.parametrize('reader', ['owner', 'reader'])
+def test_arrows_step_through_the_items_of_a_location(client, site, reader,
+                                                     field):
+    """The items of a location of the owner are a list like those of any
+    other filter, for every reader of the collection."""
+    site.have.public = True
+    location = _located(site, field, site.owner)
+    client.force_login(getattr(site, reader))
+    _per_page(getattr(site, reader), 1)
+    response = _filter(client, site.have, field, location)
+    assert _shown(response) == ['Alpha']
+    page = _to_item(client, response, site.items['Alpha'])
+    ids, _ = _walk(client, page, site.have, NEXT)
+    assert _names(ids) == ['Alpha', 'Echo']
+
+
+@pytest.mark.parametrize('field', ['location', 'purchase_location'])
+def test_refused_location_leaves_the_whole_list(client, site, field):
+    """The list of the owner refuses a location of another collector and
+    shows all items; the page of an item of that list steps through the same
+    items and leads back to its page."""
+    _per_page(site.owner, 2)
+    location = _located(site, field, site.reader)
+    response = _get(client, '%s?%s=%d&page=2' % (
+      _address(_view(client, site.have)), field, location))
+    assert INVALID in response.content.decode()
+    assert _shown(response) == ['Charlie', 'Delta']
+    page = _to_item(client, response, site.items['Charlie'])
+    assert _shown(_back(client, page, site.have)) == ['Charlie', 'Delta']
+    for arrow, name in ((PREVIOUS, 'Bravo'), (NEXT, 'Delta')):
+        neighbor = _next(client, page, arrow)
+        assert neighbor.request['PATH_INFO'] == _item_url(
+          'view_item', site.items[name], site.have)
+
+
 @pytest.mark.parametrize('way', ['dialog', 'page', 'cancel', 'name'])
 def test_edit_of_an_item_leads_back_to_the_sorted_page(client, site, way):
     """The item page that comes after its edit, in the dialog or on the edit
@@ -1300,6 +1361,39 @@ def test_delete_on_the_item_page_of_the_default_page(client, site):
       client, collection, site.items['Alpha']))
     assert _address(page) == _item_url('view_item', site.items['Alpha'],
                                        site.want)
+
+
+def _delete_copied(client, site, query):
+    """The page after Delete from collection on the page of an item that is
+    also in the want collection, opened with the query."""
+    site.have.price_paid_used = True
+    site.have.save()
+    CollectionItem.objects.filter(collections=site.have).update(price_paid=5)
+    _send_to(client, site.items['Alpha'], site.have, site.want, 'copy')
+    page = _get(client, _item_url('view_item', site.items['Alpha'],
+                                  site.have) + '?' + query)
+    return _delete_on_item_page(client, page)
+
+
+@pytest.mark.parametrize('query', [
+  'fbclid=x', 'per_page=3', 'page=2', 'sort=', 'sort=price', 'publisher=',
+  'publisher=x', 'price_paid_min=x', 'own=True'])
+def test_delete_ignores_what_the_list_does_not_take(client, site, query):
+    """A value that neither sorts nor filters the list is as none: Delete
+    from collection opens the item in the collection where it stays."""
+    assert _address(_delete_copied(client, site, query)) == _item_url(
+      'view_item', site.items['Alpha'], site.want)
+
+
+@pytest.mark.parametrize('query', ['sort=-added', 'sort=issue',
+                                   'price_paid_min=4', 'price_paid_max=6'])
+def test_delete_in_a_list_leads_back_to_it(client, site, query):
+    """One sort or one filter is enough for Delete from collection to come
+    back to that list, though the item stays in another collection; what the
+    address holds besides is left behind."""
+    page = _delete_copied(client, site, query + '&fbclid=x')
+    assert page.request['PATH_INFO'] == _address(_view(client, site.have))
+    assert _values(page) == {'page': ['1'], **parse_qs(query)}
 
 
 def test_deleted_issue_leads_back_to_its_place(client, site):
