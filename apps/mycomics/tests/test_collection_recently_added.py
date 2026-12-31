@@ -1395,7 +1395,8 @@ def test_delete_in_a_list_leads_back_to_it(client, site, query):
     address holds besides is left behind."""
     page = _delete_copied(client, site, query + '&fbclid=x')
     assert page.request['PATH_INFO'] == _address(_view(client, site.have))
-    assert _values(page) == {'page': ['1'], **parse_qs(query)}
+    assert parse_qs(page.request['QUERY_STRING'], keep_blank_values=True) == {
+      'page': ['1'], **parse_qs(query)}
 
 
 def test_deleted_issue_leads_back_to_its_place(client, site):
