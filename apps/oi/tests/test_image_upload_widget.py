@@ -8,6 +8,7 @@ from PIL import Image as pyImage
 
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.template.loader import render_to_string
 from django.test import override_settings
 from django.urls import reverse
 
@@ -17,7 +18,9 @@ from apps.oi import states
 from apps.oi.forms import get_revision_form
 from apps.oi.forms.creator import CreatorSignatureRevisionForm
 from apps.oi.forms.feature import FeatureLogoRevisionForm
+from apps.oi.forms.image import UploadImageForm
 from apps.oi.forms.publisher import BrandRevisionForm
+from apps.oi.forms.support import GENERIC_ERROR_MESSAGE
 from apps.oi.models import (BrandRevision, Changeset,
                             CreatorSignatureRevision, CTYPES)
 from apps.stddata.models import Date
@@ -77,6 +80,35 @@ def test_image_field_is_shown_as_card(form_class, name):
     assert 'id="id_%s"' % name in html
     assert 'for="id_%s"' % name in html
     assert 'max-w-md' in html
+
+
+@pytest.mark.parametrize('form_class, name', IMAGE_FIELDS)
+def test_card_of_optional_image_can_be_emptied(form_class, name):
+    """The image of the three forms is optional: its card has "Remove"."""
+    html = str(form_class()[name])
+
+    assert html.count('data-upload="remove"') == 1
+
+
+def test_card_of_required_image_has_no_remove():
+    """The image upload page needs a file, so its card has no "Remove"."""
+    html = render_to_string('oi/bits/image_upload_card.html',
+                            {'field': UploadImageForm()['image']})
+
+    assert 'data-upload="change"' in html
+    assert 'data-upload="remove"' not in html
+
+
+@pytest.mark.parametrize('form_class, name', IMAGE_FIELDS)
+def test_page_does_not_hide_the_file_input(form_class, name):
+    """
+    Only the script hides the file input of the browser: without JavaScript
+    it stays visible and shows the name of the chosen file.
+    """
+    html = str(form_class()[name])
+
+    assert 'data-shown="[&_input]:sr-only"' in html
+    assert html.count('sr-only') == 1
 
 
 @pytest.mark.parametrize('form_class', [form for form, _ in IMAGE_FIELDS])
@@ -181,6 +213,20 @@ def test_add_brand_page_shows_card_after_keywords(client, add_url):
             < _name_at(html, 'comments'))
 
 
+GENERIC_AND_IMAGE = {
+  'brand_emblem_image': 'Either mark the brand emblem as generic or upload '
+                        'an image, not both.',
+  'feature_logo_image': 'Either mark the feature logo as generic or upload '
+                        'an image, not both.',
+  'signature': 'Either mark the signature as generic or upload an image.',
+}
+
+
+def _good_image():
+    """Return an uploaded PNG image."""
+    return SimpleUploadedFile('scan.png', _png(), 'image/png')
+
+
 def _no_image():
     """Return an uploaded file that is no image, named like one."""
     return SimpleUploadedFile('scan.png', b'not an image', 'image/png')
@@ -232,6 +278,8 @@ def test_add_page_refuses_file_that_is_no_image(client, add_requests, name,
 
     assert response.status_code == 200
     form = response.context['form']
+    # The file is refused once: no second message asks for an image.
+    assert form.non_field_errors() == [GENERIC_ERROR_MESSAGE]
     assert form.errors[name] == [
       'Upload a valid image. The file you uploaded was either not an image '
       'or a corrupted image.']
@@ -243,22 +291,62 @@ def test_add_page_refuses_file_that_is_no_image(client, add_requests, name,
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('generic', [False, True])
-def test_edit_signature_refuses_file_that_is_no_image(
-      any_indexer, any_adding_changeset, add_requests, generic):
-    """The form of a change that adds a signature refuses the file too."""
-    revision = CreatorSignatureRevision(
-      changeset=any_adding_changeset, creator=Creator.objects.get(),
-      name='Some Name')
-    data = {'name': 'Some Name'}
-    if generic:
-        data['generic'] = 'on'
+@pytest.mark.parametrize('name', [name for _, name in IMAGE_FIELDS])
+def test_add_page_refuses_generic_with_an_image(client, add_requests, name):
+    """Generic together with a good image is refused on the add pages."""
+    url, values = add_requests[name]
+    changes = Changeset.objects.count()
 
-    form = get_revision_form(revision, user=any_indexer)(
-      data, {'signature': _no_image()}, instance=revision)
+    response = client.post(url, {'name': 'Some Name', 'generic': 'on',
+                                 name: _good_image(), **values})
+
+    assert response.status_code == 200
+    form = response.context['form']
+    assert form.errors == {'__all__': [GENERIC_AND_IMAGE[name]]}
+    assert Changeset.objects.count() == changes
+
+
+@pytest.fixture
+def edit_signature_form(any_indexer, any_adding_changeset, add_requests):
+    """
+    Return the function that fills the form of a change that adds a
+    signature, with or without Generic and a file.
+    """
+    def fill(generic=False, file=None):
+        """Return the form with these values."""
+        revision = CreatorSignatureRevision(
+          changeset=any_adding_changeset, creator=Creator.objects.get(),
+          name='Some Name')
+        data = {'name': 'Some Name'}
+        if generic:
+            data['generic'] = 'on'
+        files = {'signature': file} if file else {}
+        return get_revision_form(revision, user=any_indexer)(
+          data, files, instance=revision)
+    return fill
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('generic', [False, True])
+def test_edit_signature_refuses_file_that_is_no_image(edit_signature_form,
+                                                      generic):
+    """The form of a change that adds a signature refuses the file too."""
+    form = edit_signature_form(generic, _no_image())
 
     assert not form.is_valid()
+    assert form.non_field_errors() == [GENERIC_ERROR_MESSAGE]
     assert len(form.errors['signature']) == 1
+
+
+@pytest.mark.django_db
+def test_edit_signature_is_generic_or_has_an_image(edit_signature_form):
+    """The form of a change that adds a signature takes one of the two."""
+    refused = {'__all__': [GENERIC_AND_IMAGE['signature']]}
+
+    assert edit_signature_form().errors == refused
+    assert edit_signature_form(True, _good_image()).errors == refused
+    assert edit_signature_form(True).is_valid()
+    assert edit_signature_form(False, _good_image()).is_valid()
 
 
 @pytest.mark.django_db
