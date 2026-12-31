@@ -609,7 +609,7 @@ def _lock_current(display_obj, changeset=None):
 
 
 def _do_reserve(indexer, display_obj, model_name, delete=False,
-                changeset=None):
+                changeset=None, revision_lock=None):
     """
     The creation of the revision and if needed changeset happens here.
     Returns either the changeset, False (when indexer cannot reserve more)
@@ -617,12 +617,14 @@ def _do_reserve(indexer, display_obj, model_name, delete=False,
     both False and None as return values.
     The revision starts from the object as it is once its lock is taken;
     an object deleted or removed by then gives None.
+    A caller that has taken the lock already gives it as revision_lock, and
+    deletes it if the return value is False.
     """
     if model_name != 'cover' and (delete is False or indexer.indexer.is_new)\
        and indexer.indexer.can_reserve_another() is False:
         return False
 
-    revision_lock = _lock_current(display_obj)
+    revision_lock = revision_lock or _lock_current(display_obj)
     if not revision_lock:
         return None
 
@@ -5984,26 +5986,40 @@ def _reserve_for_move(indexer, form, creator, new_creator):
     Reserve both creators for a move of a name, or none of them. Return the
     changeset, or None with the reason among the errors of the form.
     """
-    lock = _lock_current(new_creator)
-    if not lock:
-        form.add_error('creator',
-                       _('This creator is reserved by another change.'))
-        return None
-    # An approval may have given the name to the new creator before the lock.
-    form.full_clean()
+    reserved = _('%(creator)s is reserved by another change.') % {
+      'creator': creator}
+    locks = {}
     changeset = None
-    if form.is_valid():
-        changeset = _do_reserve(indexer, creator, 'creator')
-        if changeset is False:
-            form.add_error(None, REACHED_CHANGE_LIMIT)
-        elif changeset is None:
-            form.add_error(None, _('%(creator)s is reserved by another '
-                                   'change.') % {'creator': creator})
+    # In the order of the ids: of two opposite moves at the same moment the
+    # second then waits for the first, and MySQL finds no deadlock.
+    for one in sorted((creator, new_creator), key=lambda one: one.id):
+        lock = _lock_current(one)
+        if lock is None and one == new_creator:
+            form.add_error('creator',
+                           _('This creator is reserved by another change.'))
+            break
+        if lock is None:
+            form.add_error(None, reserved)
+            break
+        locks[one] = lock
+    else:
+        # An approval before the locks may have changed the name, or given
+        # the same name to the new creator.
+        form.name.refresh_from_db()
+        form.full_clean()
+        if form.is_valid():
+            changeset = _do_reserve(indexer, creator, 'creator',
+                                    revision_lock=locks[creator])
+            if changeset is False:
+                form.add_error(None, REACHED_CHANGE_LIMIT)
+            elif changeset is None:
+                form.add_error(None, reserved)
     if not changeset:
-        lock.delete()
+        RevisionLock.objects.filter(
+          id__in=[lock.id for lock in locks.values()]).delete()
         return None
-    lock.changeset = changeset
-    lock.save()
+    locks[new_creator].changeset = changeset
+    locks[new_creator].save()
     return changeset
 
 

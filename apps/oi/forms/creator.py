@@ -104,9 +104,14 @@ class MoveCreatorNameForm(forms.Form):
         # the part that scrolls, next to its field.
         widget=autocomplete.ModelSelect2(
           url='creator_autocomplete',
-          attrs={'data-dropdown-parent': '#move-creator-name'}))
-    comments = forms.CharField(label=gettext_lazy('Comments'),
-                               widget=forms.Textarea, required=False)
+          attrs={'data-dropdown-parent': '#move-creator-name',
+                 'data-width': '100%'}))
+    comments = forms.CharField(
+        label=gettext_lazy('Comments'), required=False,
+        widget=forms.Textarea(attrs={'class': 'max-w-full'}))
+    # The creator that the window shows as the one who has the name.
+    present_creator = forms.IntegerField(widget=forms.HiddenInput,
+                                         required=False)
 
     def __init__(self, *args, name, **kwargs):
         """Keep the name that the form moves, for the checks."""
@@ -119,6 +124,7 @@ class MoveCreatorNameForm(forms.Form):
         # The list leaves out the creator who has the name already; the
         # creator page makes the form without a name, for its scripts.
         if name is not None:
+            self.fields['present_creator'].initial = name.creator_id
             self.fields['creator'].widget.forward = [
               forward.Const(name.creator_id, 'exclude_creator')]
 
@@ -132,6 +138,18 @@ class MoveCreatorNameForm(forms.Form):
             raise forms.ValidationError(
               _('This creator already has this name.'))
         return creator
+
+    def clean(self):
+        """Refuse a name that is not any more as the window shows it."""
+        cleaned_data = super().clean()
+        shown = cleaned_data.get('present_creator') or \
+            self.fields['present_creator'].initial
+        if self.name.deleted or self.name.creator_id != shown or \
+           not self.name.is_plain_other_name():
+            raise forms.ValidationError(
+              _('The name has changed since you opened this window. Reload '
+                'the page.'))
+        return cleaned_data
 
 
 class CreatorNameDetailRevisionForm(forms.ModelForm):

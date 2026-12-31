@@ -37,7 +37,7 @@
             hx-target="#move-creator-name" hx-select="#move-creator-name"
             hx-swap="outerHTML">
         {% csrf_token %}
-        <table class="editing">
+        <table class="editing table-fixed w-full text-sm">
           {{ form.as_table }}
         </table>
         <div class="flex flex-wrap">

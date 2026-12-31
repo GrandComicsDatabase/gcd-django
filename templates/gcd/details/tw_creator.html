@@ -155,6 +155,65 @@
   </ol>
 {% if can_move_names %}
   <div id="move-name-window"></div>
+{% translate "You are logged out, or may not move names. Log in in another tab, then come back and try again." as failed_login %}
+{% translate "This name does not exist any more. Reload the page." as failed_404 %}
+{% translate "The site had an error and changed nothing. Try again later." as failed_500 %}
+{% translate "The site was busy and changed nothing. Try again." as failed_503 %}
+{% translate "The site did not answer. Look at your changes in the queue before you try again." as failed_other %}
+<script>
+{
+  // The part of the page with the links that open the window, and with it.
+  const names = document.getElementById('move-name-window').parentElement;
+  const moveFailures = {
+    login: '{{ failed_login|escapejs }}',
+    404: '{{ failed_404|escapejs }}',
+    500: '{{ failed_500|escapejs }}',
+    503: '{{ failed_503|escapejs }}',
+    other: '{{ failed_other|escapejs }}',
+  };
+  let openedBy;
+  const removeReason = () =>
+    document.getElementById('move-name-failure')?.remove();
+  // The reason stands after the link, or after the form, which stays as it
+  // is with the comment typed.
+  const sayReason = (event, reason) => {
+    removeReason();
+    const message = document.createElement('p');
+    message.id = 'move-name-failure';
+    message.className = 'bg-red-100 rounded px-1 mt-1';
+    message.setAttribute('role', 'alert');
+    message.textContent = reason;
+    event.detail.requestConfig.elt.parentElement.append(message);
+  };
+  names.addEventListener('htmx:configRequest', event => {
+    // A login in another tab gives a new token; the form has the old one.
+    const token = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+    if (token && event.detail.verb === 'post')
+      event.detail.parameters.csrfmiddlewaretoken = token[1];
+  });
+  names.addEventListener('htmx:beforeRequest', removeReason);
+  names.addEventListener('htmx:beforeSwap', event => {
+    const {xhr, serverResponse, requestConfig} = event.detail;
+    if (xhr.status === 200 &&
+        serverResponse.includes('id="move-creator-name"')) {
+      if (requestConfig.verb === 'get')
+        openedBy = requestConfig.elt;
+      return;
+    }
+    event.detail.shouldSwap = false;
+    // A request without a login ends on the login page, with status 200.
+    sayReason(event, moveFailures[xhr.status === 200 ? 'login' : xhr.status]
+                     || moveFailures.other);
+  });
+  names.addEventListener('htmx:sendError', event =>
+    sayReason(event, moveFailures.other));
+  // The keyboard goes into the window, and back to the link on closing.
+  names.addEventListener('htmx:afterSettle', () =>
+    names.querySelector('.modal-content')?.querySelector(
+      'select, textarea, button').focus());
+  names.addEventListener('closeModal', () => openedBy.focus());
+}
+</script>
 {% endif %}
 {% endif %}
  </div>

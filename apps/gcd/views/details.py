@@ -396,7 +396,8 @@ def show_creator(request, creator, preview=False):
     # the page shows the type of each other name
     other_names = creator.active_names().filter(is_official_name=False)\
                          .select_related('type')
-    can_move_names = not preview and \
+    # my.comics.org has no addresses for the editing
+    can_move_names = not preview and not settings.MYCOMICS and \
         request.user.has_perms(['indexer.can_approve',
                                 'indexer.can_reserve']) and \
         not is_locked(creator)

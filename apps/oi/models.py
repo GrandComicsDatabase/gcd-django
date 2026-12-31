@@ -10557,10 +10557,13 @@ class CreatorNameDetailRevision(Revision):
     # Old methods. t.b.c, if deprecated.
 
     def _moves_to_other_creator(self):
-        """Say whether this revision gives the name to another creator."""
-        previous = self.previous()
-        return bool(previous and previous.creator_id and
-                    previous.creator_id != self.creator_id)
+        """
+        Say whether this revision gives the name to another creator than
+        the one whose edit it belongs to. An added name gets its creator
+        only on approval.
+        """
+        return bool(self.creator_id and self.creator_revision and
+                    self.creator_revision.creator_id != self.creator_id)
 
     def _pre_commit_check(self):
         """
