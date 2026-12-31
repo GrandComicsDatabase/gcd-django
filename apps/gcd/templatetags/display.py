@@ -459,6 +459,10 @@ def changed_fields(changeset, object):
         for field in revision._field_list():
             if revision.changed[field]:
                 changed_list.append(field_name(field))
+        if object_class is Creator and any(
+           name._moves_to_other_creator()
+           for name in changeset.creatornamedetailrevisions.all()):
+            changed_list.append(field_name('cr_creator_names'))
     return ", ".join(changed_list)
 
 

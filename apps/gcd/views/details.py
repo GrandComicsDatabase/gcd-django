@@ -126,6 +126,7 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
+                           CreatorNameDetailRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
                            RevisionLock, CTYPES
 from apps.oi.templatetags.editing import is_locked
@@ -3006,10 +3007,15 @@ def change_history(request, model_name, id):
     changesets = Changeset.objects.filter(**kwargs)
     if model_name == 'creator':
         # A move of a name to this creator has only a revision of the name.
-        changesets = changesets.union(Changeset.objects.filter(
+        moves = Changeset.objects.filter(
           creatornamedetailrevisions__creator=object,
           creatornamedetailrevisions__deleted=False,
-          state=states.APPROVED))
+          state=states.APPROVED)
+        # The names say whether a change took one from this creator.
+        names = CreatorNameDetailRevision.objects.select_related(
+          'creator_revision')
+        changesets = changesets.prefetch_related(
+          Prefetch('creatornamedetailrevisions', queryset=names)).union(moves)
     changesets = changesets.order_by('-modified', '-id')
 
     if model_name == 'issue':

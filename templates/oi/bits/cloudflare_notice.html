@@ -1,0 +1,12 @@
+{% load i18n %}
+{# Shown by js/cloudflare_challenge.js, which oi/bits/jquery.html loads. #}
+<div class="cloudflare_challenge_notice hidden" role="alert">
+  {% blocktranslate trimmed %}
+    Cloudflare verification is required.
+    <a href="/" target="_blank" rel="noopener">
+      Verify in a new tab
+    </a>,
+    close that tab, then retry this field. Your unsaved changes will
+    remain here.
+  {% endblocktranslate %}
+</div>

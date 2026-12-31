@@ -124,6 +124,9 @@
   </ul>
   {% endif %}
 {% if other_names %}
+{% if can_move_names %}
+  {% include "oi/bits/cloudflare_notice.html" %}
+{% endif %}
   <h3>Other Names:</h3>
   <ol class="object-page-numbered-list">
 {% for creator_name in other_names %}
@@ -213,8 +216,13 @@
       return;
     }
     event.detail.shouldSwap = false;
-    // A request without a login ends on the login page, with status 200.
-    sayReason(event, moveFailures[xhr.status === 200 ? 'login' : xhr.status]
+    // cloudflare_challenge.js shows the notice of the site for this one.
+    if (xhr.getResponseHeader('cf-mitigated'))
+      return;
+    // A request without a login ends on the login page, with status 200, or
+    // is refused for its old token, with status 403.
+    const loggedOut = xhr.status === 200 || xhr.status === 403;
+    sayReason(event, moveFailures[loggedOut ? 'login' : xhr.status]
                      || moveFailures.other);
   });
   names.addEventListener('htmx:sendError', event =>

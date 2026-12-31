@@ -4,6 +4,7 @@ from collections import OrderedDict
 from django import forms
 from django.forms.models import inlineformset_factory
 from django.forms.widgets import HiddenInput
+from django.utils.html import format_html
 from django.utils.translation import gettext as _, gettext_lazy
 
 from dal import autocomplete, forward
@@ -172,8 +173,14 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
             # A name on its way to another creator keeps what allowed the move.
             if self.instance.creator_id != \
                self.instance.creator_name_detail.creator_id:
-                self.fields['is_official_name'].disabled = True
-                self.fields['type'].disabled = True
+                reason = format_html(
+                  _('This name goes to {creator}, so this field cannot '
+                    'change. For another creator, discard this change and '
+                    'move the name again.'),
+                  creator=self.instance.creator.search_result_name())
+                for field in ('is_official_name', 'type'):
+                    self.fields[field].disabled = True
+                    self.fields[field].help_text = reason
             if self.instance.creator_name_detail.type and \
                self.instance.creator_name_detail.type.id in [1, 3, 4, 6, 9]:
                 self.fields['type'].queryset |= NameType.objects.filter(

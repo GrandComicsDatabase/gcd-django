@@ -9,6 +9,7 @@
 <div id="modal" class="overflow-y-auto"
      _="on closeModal add .closing then wait for animationend then remove me">
   <div class="modal-underlay" _="on click trigger closeModal"></div>
+  {% include "oi/bits/cloudflare_notice.html" %}
   <div class="modal-content">
     {# An answer to the form replaces this part: the modal stays open. #}
     <div id="move-creator-name" class="relative">

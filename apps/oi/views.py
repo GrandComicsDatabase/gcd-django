@@ -6073,9 +6073,8 @@ def move_creator_name(request, creator_name_id):
     notes = '"%s" moves from %s to %s, %d credit(s) follow the name.' % (
       name.name, creator.search_result_name(),
       new_creator.search_result_name(), credit_count)
-    comments = form.cleaned_data['comments'].strip()
-    if comments:
-        notes = '%s\n%s' % (notes, comments)
+    if form.cleaned_data['comments']:
+        notes = '%s\n%s' % (notes, form.cleaned_data['comments'])
     changeset.submit(notes=notes)
     # htmx follows this header with the whole browser window.
     response = HttpResponse()
