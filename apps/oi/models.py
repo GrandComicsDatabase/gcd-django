@@ -494,7 +494,9 @@ class Changeset(models.Model):
         if self.change_type == CTYPES['creator']:
             return (self.creatorrevisions.all(),
                     self.datasourcerevisions.all(),
-                    self.creatornamedetailrevisions.all(),
+                    # each name asks whether it moves to another creator
+                    self.creatornamedetailrevisions.select_related(
+                      'creator_revision'),
                     self.creatorartinfluencerevisions.all(),
                     self.receivedawardrevisions.all(),
                     self.creatordegreerevisions.all(),
