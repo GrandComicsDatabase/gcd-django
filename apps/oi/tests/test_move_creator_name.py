@@ -1992,3 +1992,43 @@ def test_the_keyboard_goes_into_the_window_and_back(client, creators,
 
     assert "'htmx:afterSettle'" in html
     assert "'closeModal'" in html
+
+
+@pytest.mark.django_db
+def test_a_creator_reserved_just_before_the_lock_keeps_both_free(
+        client, creators, editor):
+    """
+    Another change reserves the present creator while the move takes its
+    locks: the form says so, and the new creator is free again.
+    """
+    lower, higher = sorted(creators, key=lambda one: one.id)
+    name = _other_name(higher)
+    lock_current = views._lock_current
+
+    def reserved_meanwhile(creator, *args):
+        """The present creator has a lock already, the new one gets it."""
+        return None if creator == higher else lock_current(creator, *args)
+
+    client.raise_request_exception = False
+    with patch.object(views, '_lock_current', reserved_meanwhile):
+        response = client.post(_url(name), {'creator': lower.id,
+                                            'comments': 'my reason'})
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert html.count('%s is reserved by another change.' % higher) == 1
+    assert 'my reason' in html
+    assert not _open_changes()
+    assert not is_locked(lower)
+
+
+@pytest.mark.django_db
+def test_an_old_revision_without_its_creator_revision_is_no_move(
+        client, creators, editor):
+    """The compare page of such a revision shows the usual fields."""
+    edit = _open_edit(client, creators[0])
+    revision = edit.creatornamedetailrevisions.first()
+    revision.creator_revision = None
+    revision.save()
+
+    assert 'creator' not in revision._field_list()
