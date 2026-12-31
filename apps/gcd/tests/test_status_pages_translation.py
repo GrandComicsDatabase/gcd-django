@@ -67,6 +67,19 @@ DAILY_CHANGES = (
     'Creators (1)', 'Brand Groups (1)', 'Brand Emblems (1)',
     'Indicia Publishers (1)', 'Series Bonds (1)', 'Brand emblem',
     'Indicia Scan', 'Statement of ownership')
+# The headings of each table of the daily changes, in their order.
+DAILY_HEADINGS = {
+    'Creators': ('Creator (1)', 'Change History'),
+    'Brand Groups': ('Brand Group (1)', 'Parent', '# Issues', 'Year Began',
+                     'Year Ended', 'Change History'),
+    'Brand Emblems': ('Brand (1)', 'Group', '# Issues', 'Year Began',
+                      'Year Ended', 'Change History'),
+    'Indicia Publishers': (
+      'Indicia Publisher (1)', 'Parent', '# Issues', 'Year Began',
+      'Year Ended', 'Surrogate?', 'Change History'),
+    'Series Bonds': ('Numbering From', 'Continues In', 'Change History'),
+    'Images': ('Image', 'Change History'),
+}
 COVERS = (
     'Covers To Replace', 'all marked covers',
     'marked for replacement for series starting with T',
@@ -154,6 +167,12 @@ def _assert_marked_alone(content, tag, texts):
       re.DOTALL)]
     missing = [text for text in texts if '[it] ' + text not in held]
     assert not missing
+
+
+def _tables(content):
+    """The tables of the daily changes by the id that is before each."""
+    return dict(re.findall(r'<a id="([^"]+)"></a>\s*(<table.*?</table>)',
+                           content.decode(), re.DOTALL))
 
 
 def _assert_shown(content, texts):
@@ -332,10 +351,24 @@ def test_page_in_italian(client, italian, name, texts):
 
 @pytest.mark.django_db
 def test_donations_headline_in_italian(client, italian):
-    """The headline of the donations page is in Italian."""
+    """The title and the headline of the donations page are in Italian."""
     response = client.get(reverse('donate') + '?lang=it')
 
+    title = re.search('<title>(.*?)</title>', response.content.decode(),
+                      re.DOTALL).group(1)
+    assert _text(title) == 'GCD :: [it] Donations'
     _assert_marked_alone(response.content, 'h2', ('Donations',))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('query', ('', '?lang=it'))
+def test_privacy_page_links_to_the_profile(client, italian, query):
+    """The privacy policy links to the profile page of the reader."""
+    response = client.get(reverse('privacy') + query)
+
+    links = re.findall('<a href="([^"]*)">profile page</a>',
+                       response.content.decode())
+    assert links == ['/accounts/profile/']
 
 
 @pytest.fixture
@@ -391,6 +424,9 @@ def test_download_page_in_italian(client, italian, member, settings,
 
     page = client.get(address).content
     _assert_italian(page, DOWNLOAD)
+    _assert_marked_alone(page, 'h2', (
+      'Data License', 'Technical and Licensing Contact Information',
+      'Documentation', 'Downloads'))
     target = _form_address(page, address, 'mysqldump')
     _assert_italian(client.post(target).content, (
       'You must check the box indicating your acceptance',))
@@ -502,9 +538,37 @@ def test_daily_changes_in_italian(client, italian, member, name, switch):
     response = client.get(reverse(name, kwargs=today) + '?lang=it')
 
     _assert_italian(response.content, DAILY_CHANGES)
-    _assert_marked_alone(response.content, 'th', ('Group', 'Image'))
+    headings = {
+      name: [_text(heading) for heading in re.findall(
+        '<th(?: [^>]*)?>(.*?)</th>', table, re.DOTALL)]
+      for name, table in _tables(response.content).items()}
+    assert headings == {name: ['[it] ' + text for text in texts]
+                        for name, texts in DAILY_HEADINGS.items()}
     assert re.search(r'\[it\] Switch to <a href="[^"]+">%s</a>\.' % switch,
                      response.content.decode())
+
+
+@pytest.mark.parametrize('query', ('', '?lang=it'))
+def test_daily_changes_link_to_the_histories(client, italian, member, query):
+    """
+    Each row of the changes of a day links to the change history of its own
+    record; the row of a scan links to that of the brand or the issue.
+    """
+    content = client.get(reverse('changes_by_date', kwargs={
+      'show_date': date.today().isoformat()}) + query).content
+
+    links = {name: re.findall(
+      r'<a href="([^"]*)">(?:\[it\] )?Change History</a>', table)
+      for name, table in _tables(content).items()}
+    assert links == {
+      'Creators': ['/creator/9601/history/'],
+      'Brand Groups': ['/brand_group/9601/history/'],
+      'Brand Emblems': ['/brand/9601/history/'],
+      'Indicia Publishers': ['/indicia_publisher/9601/history/'],
+      'Series Bonds': ['/series_bond/9601/history/'],
+      'Images': ['/brand/9601/history/', '/issue/9601/history/',
+                 '/issue/9601/history/'],
+    }
 
 
 @pytest.mark.parametrize('query', ('', '?lang=it'))
