@@ -6,7 +6,7 @@ import re
 from math import ceil
 from urllib.parse import urlencode, quote
 from calendar import monthrange
-from datetime import date, datetime, time, timedelta
+from datetime import MAXYEAR, date, datetime, time, timedelta
 from operator import attrgetter
 from random import randint, choice
 
@@ -140,6 +140,9 @@ KEY_DATE_REGEXP = \
 
 # TODO: Pull this from the DB somehow, but not on every page load.
 MIN_GCD_YEAR = 1800
+# The years of the date selectors: an address has four digits for the year,
+# and a page links to the date before it and to the date after it.
+SELECTOR_YEARS = range(1001, MAXYEAR)
 
 COVERS_PER_GALLERY_PAGE = 50
 
@@ -279,10 +282,24 @@ def _years_to_choose(first_year, shown_year, ahead=1):
     Return the years of the list in bits/choose_date.html and
     bits/choose_week.html, newest first: from first_year to today, and as
     far as shown_year if that is outside. One year more is offered,
-    for the issues of next year; with ahead=0 it is not.
+    for the issues of next year; with ahead=0 it is not. No year is
+    offered that _chosen_year refuses.
     """
-    return range(max(date.today().year, shown_year) + ahead,
-                 min(first_year, shown_year) - 1, -1)
+    newest = max(date.today().year, shown_year) + ahead
+    oldest = min(first_year, shown_year)
+    return range(min(newest, SELECTOR_YEARS[-1]),
+                 max(oldest, SELECTOR_YEARS[0]) - 1, -1)
+
+
+def _chosen_year(request):
+    """
+    Return the year that the reader has chosen in the date selector. Raise
+    a ValueError, as for a text, if the lists have no page for it.
+    """
+    year = int(request.GET['year'])
+    if year not in SELECTOR_YEARS:
+        raise ValueError('no list for the year %d' % year)
+    return year
 
 
 def _date_to_choose(first_year, shown_date, ahead=1):
@@ -346,7 +363,7 @@ def _handle_date_picker(request, url_reverse,
     try:
         daily = not monthly
         if 'year' in request.GET:
-            year = int(request.GET['year'])
+            year = _chosen_year(request)
             month = int(request.GET['month'])
             if daily:
                 # The list of days has 31 of them, for every month.
@@ -3608,7 +3625,7 @@ def do_on_sale_weekly(request, year=None, week=None, variant=True):
     no_variant = '' if variant else '_no_variant'
     try:
         if 'week' in request.GET:
-            year = int(request.GET['year'])
+            year = _chosen_year(request)
             # The list of weeks has 53 of them, for every year; 28 December
             # is always in the last week of its year.
             week = min(int(request.GET['week']),
