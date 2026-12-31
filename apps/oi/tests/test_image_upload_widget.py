@@ -11,13 +11,16 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 
-from apps.gcd.models import ImageType
+from apps.gcd.models import (Creator, Feature, FeatureNameDetail,
+                             FeatureType, ImageType)
 from apps.oi import states
 from apps.oi.forms import get_revision_form
 from apps.oi.forms.creator import CreatorSignatureRevisionForm
 from apps.oi.forms.feature import FeatureLogoRevisionForm
 from apps.oi.forms.publisher import BrandRevisionForm
-from apps.oi.models import BrandRevision, Changeset, CTYPES
+from apps.oi.models import (BrandRevision, Changeset,
+                            CreatorSignatureRevision, CTYPES)
+from apps.stddata.models import Date
 
 SCRIPT = 'js/oi/image_upload.js'
 IMAGE_FIELDS = [
@@ -176,3 +179,98 @@ def test_add_brand_page_shows_card_after_keywords(client, add_url):
 
     assert (_name_at(html, 'keywords') < _name_at(html, 'brand_emblem_image')
             < _name_at(html, 'comments'))
+
+
+def _no_image():
+    """Return an uploaded file that is no image, named like one."""
+    return SimpleUploadedFile('scan.png', b'not an image', 'image/png')
+
+
+@pytest.fixture
+def add_requests(add_url, any_added_brand_group1, any_language):
+    """
+    The address of each of the three add pages with the values of its
+    required fields, by the name of the image field.
+    """
+    feature = Feature.objects.create(
+      name='Test Feature', sort_name='Test Feature', genre='', notes='',
+      language=any_language,
+      feature_type=FeatureType.objects.get_or_create(name='character')[0])
+    feature_name = FeatureNameDetail.objects.create(
+      feature=feature, name=feature.name, sort_name=feature.name,
+      is_official_name=True)
+    creator = Creator.objects.create(
+      gcd_official_name='Test Creator', birth_date=Date.objects.create())
+    return {
+      'brand_emblem_image': (add_url, {'group': [any_added_brand_group1.id]}),
+      'feature_logo_image': (
+        reverse('add_feature_logo', kwargs={'feature_id': feature.id}),
+        {'feature_name': [feature_name.id]}),
+      'signature': (
+        reverse('add_creator_signature', kwargs={'creator_id': creator.id}),
+        {}),
+    }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('generic', [False, True])
+@pytest.mark.parametrize('name', [name for _, name in IMAGE_FIELDS])
+def test_add_page_refuses_file_that_is_no_image(client, add_requests, name,
+                                                generic):
+    """
+    A file that is no image is refused beside its field; the page keeps
+    the other fields. The add pages of the three forms do the same.
+    """
+    url, values = add_requests[name]
+    values = {'name': 'Some Name', 'notes': 'some notes', name: _no_image(),
+              **values}
+    if generic:
+        values['generic'] = 'on'
+    changes = Changeset.objects.count()
+
+    response = client.post(url, values)
+
+    assert response.status_code == 200
+    form = response.context['form']
+    assert form.errors[name] == [
+      'Upload a valid image. The file you uploaded was either not an image '
+      'or a corrupted image.']
+    html = response.content.decode()
+    assert form.errors[name][0] in html
+    assert 'value="Some Name"' in html
+    assert 'some notes' in html
+    assert Changeset.objects.count() == changes
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('generic', [False, True])
+def test_edit_signature_refuses_file_that_is_no_image(
+      any_indexer, any_adding_changeset, add_requests, generic):
+    """The form of a change that adds a signature refuses the file too."""
+    revision = CreatorSignatureRevision(
+      changeset=any_adding_changeset, creator=Creator.objects.get(),
+      name='Some Name')
+    data = {'name': 'Some Name'}
+    if generic:
+        data['generic'] = 'on'
+
+    form = get_revision_form(revision, user=any_indexer)(
+      data, {'signature': _no_image()}, instance=revision)
+
+    assert not form.is_valid()
+    assert len(form.errors['signature']) == 1
+
+
+@pytest.mark.django_db
+def test_add_signature_without_image_asks_for_it(client, add_requests):
+    """
+    A signature that is not generic needs an image: the page still says so
+    together with the message of another refused field.
+    """
+    url, _ = add_requests['signature']
+
+    form = client.post(url, {'name': ''}).context['form']
+
+    assert form.non_field_errors() == [
+      'Either mark the signature as generic or upload an image.']
+    assert 'name' in form.errors
