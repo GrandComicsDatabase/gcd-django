@@ -2,6 +2,7 @@
 The list of the issues with several covers says how many issues it holds.
 """
 import re
+from urllib.parse import parse_qsl
 
 import pytest
 from django.urls import reverse
@@ -11,6 +12,8 @@ from apps.stddata.models import Country, Language
 
 # The page lists the issues of this publisher when none is chosen.
 DEFAULT_PUBLISHER_ID = 709
+# Another publisher that the field of the page offers.
+OTHER_PUBLISHER_ID = 1984
 
 
 @pytest.fixture
@@ -27,6 +30,11 @@ def series(db):
       publisher=Publisher.objects.create(
         id=DEFAULT_PUBLISHER_ID, name='Test Publisher', country=country,
         year_began=1990))
+
+
+def _listed(response):
+    """The names of the series of the listed issues."""
+    return [issue.series.name for issue in response.context['items']]
 
 
 def _issue(series, number, covers):
@@ -52,3 +60,46 @@ def test_sentence_above_the_list_gives_the_count(client, series, issues,
 
     assert response.status_code == 200
     assert sentence in re.sub(r'\s+', ' ', response.content.decode())
+
+
+@pytest.mark.parametrize('query', ('', '?lang=it', '?page=1',
+                                   '?lang=it&page=1'))
+def test_list_without_a_chosen_publisher_is_the_default_one(client, series,
+                                                            query):
+    """
+    An address that names no publisher, with a language or a page too,
+    lists the issues of the default publisher, chosen in the field, and
+    its page links and page field name that publisher and the language.
+    """
+    _issue(series, 1, covers=2)
+    other = Series.objects.create(
+      name='Other Series', sort_name='Other Series', year_began=1990,
+      country=series.country, language=series.language,
+      is_comics_publication=True, publication_dates='1990',
+      publisher=Publisher.objects.create(
+        id=OTHER_PUBLISHER_ID, name='Other Publisher',
+        country=series.country, year_began=1990))
+    _issue(other, 1, covers=2)
+    language = {'lang': 'it'} if 'lang' in query else {}
+    address = reverse('issues_with_several_covers')
+
+    response = client.get(address + query)
+
+    assert _listed(response) == ['Some Series']
+    content = response.content.decode()
+    assert re.findall('<option value="([^"]*)" selected>', content) == [
+      str(DEFAULT_PUBLISHER_ID)]
+    kept = {'publisher': str(DEFAULT_PUBLISHER_ID), **language}
+    assert dict(parse_qsl(response.context['query_string'])) == kept
+    page_forms = [form for form in re.findall('<form.*?</form>', content,
+                                              re.DOTALL)
+                  if 'name="page"' in form]
+    assert page_forms
+    for form in page_forms:
+        assert dict(re.findall('<input type="hidden" name="([^"]*)" '
+                               'value="([^"]*)">', form)) == kept
+
+    for chosen, listed in (('', ['Other Series', 'Some Series']),
+                           (OTHER_PUBLISHER_ID, ['Other Series'])):
+        response = client.get(address, {'publisher': chosen, **language})
+        assert _listed(response) == listed

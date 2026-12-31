@@ -23,14 +23,17 @@ from django.utils import translation
 from django.utils.translation import trans_real
 
 from apps.gcd.models import (
-    Brand, BrandGroup, Cover, Creator, Image, ImageType, IndiciaPublisher,
-    Issue, Publisher, Series, SeriesBond, SeriesBondType, Story, StoryType)
+    Brand, BrandGroup, Character, Cover, Creator, Feature, FeatureType, Group,
+    Image, ImageType, IndiciaPublisher, Issue, Publisher, Series, SeriesBond,
+    SeriesBondType, Story, StoryType)
 from apps.gcd.views import read_only
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (
-    CTYPES, BrandGroupRevision, BrandRevision, Changeset, CreatorRevision,
-    ImageRevision, IndiciaPublisherRevision, SeriesBondRevision)
+    CTYPES, BrandGroupRevision, BrandRevision, Changeset, CharacterRevision,
+    CreatorRevision, FeatureRevision, GroupRevision, ImageRevision,
+    IndiciaPublisherRevision, IssueRevision, PublisherRevision,
+    SeriesBondRevision, SeriesRevision)
 from apps.stats.models import CountStats, Download
 from apps.stddata.forms import DateForm
 from apps.stddata.models import Country, Date, Language
@@ -59,8 +62,8 @@ STATISTICS = ('International Statistics', 'Reorder')
 DAILY_CHANGES = (
     'Daily Changes', 'Images', 'Creator (1)', 'Brand Group (1)',
     'Brand (1)', 'Indicia Publisher (1)', 'Parent', '# Issues',
-    'Year Began', 'Year Ended', 'Group', 'Surrogate?', 'Yes',
-    'Numbering From', 'Continues In', 'Image', 'Change History',
+    'Year Began', 'Year Ended', 'Surrogate?', 'Yes',
+    'Numbering From', 'Continues In', 'Change History',
     'Creators (1)', 'Brand Groups (1)', 'Brand Emblems (1)',
     'Indicia Publishers (1)', 'Series Bonds (1)', 'Brand emblem',
     'Indicia Scan', 'Statement of ownership')
@@ -71,7 +74,7 @@ COVERS = (
 SEVERAL_COVERS = (
     'Issues with Several Covers', 'Issues: with several covers',
     'Displaying 1 to 1 of 1 issue with several covers.',
-    'Submit', 'Publisher', 'Series', 'Issue')
+    'Submit')
 PAGES = (
     ('projects_toc', ('Projects Overview',
                       'Overview of Current Data Projects',
@@ -139,6 +142,18 @@ def _text(content):
 def _assert_italian(content, texts):
     """Each of the texts is on the page after "[it] "."""
     _assert_shown(content, ['[it] ' + text for text in texts])
+
+
+def _assert_marked_alone(content, tag, texts):
+    """
+    Each of the texts after "[it] " is all that an element of that tag
+    holds: a longer text that starts the same does not count.
+    """
+    held = [_text(text) for text in re.findall(
+      '<%s(?: [^>]*)?>(.*?)</%s>' % (tag, tag), content.decode(),
+      re.DOTALL)]
+    missing = [text for text in texts if '[it] ' + text not in held]
+    assert not missing
 
 
 def _assert_shown(content, texts):
@@ -315,6 +330,14 @@ def test_page_in_italian(client, italian, name, texts):
     _assert_italian(response.content, texts)
 
 
+@pytest.mark.django_db
+def test_donations_headline_in_italian(client, italian):
+    """The headline of the donations page is in Italian."""
+    response = client.get(reverse('donate') + '?lang=it')
+
+    _assert_marked_alone(response.content, 'h2', ('Donations',))
+
+
 @pytest.fixture
 def english_after():
     """After the test, a text asked outside a request is in English."""
@@ -479,10 +502,52 @@ def test_daily_changes_in_italian(client, italian, member, name, switch):
     response = client.get(reverse(name, kwargs=today) + '?lang=it')
 
     _assert_italian(response.content, DAILY_CHANGES)
-    assert 'href="#Brand Groups"' in response.content.decode()
-    assert '<a id="Brand Groups">' in response.content.decode()
+    _assert_marked_alone(response.content, 'th', ('Group', 'Image'))
     assert re.search(r'\[it\] Switch to <a href="[^"]+">%s</a>\.' % switch,
                      response.content.decode())
+
+
+@pytest.mark.parametrize('query', ('', '?lang=it'))
+def test_daily_changes_links_lead_to_their_tables(client, italian, member,
+                                                  query):
+    """
+    On a day with a change of every kind, each link of the bar leads to
+    an id of the page, in every language.
+    """
+    country = Country.objects.get(id=961)
+    language = Language.objects.get(id=961)
+    issue = Issue.objects.get(id=9601)
+    named = {'name': 'Some Name', 'sort_name': 'Some Name',
+             'language': language}
+    feature = Feature.objects.create(
+      feature_type=FeatureType.objects.get_or_create(
+        id=1, defaults={'name': 'some type'})[0], **named)
+    character = Character.objects.create(**named)
+    group = Group.objects.create(**named)
+    for change_type, model, record in (
+      ('publisher', PublisherRevision, issue.series.publisher),
+      ('series', SeriesRevision, issue.series),
+      ('feature', FeatureRevision, feature),
+      ('character', CharacterRevision, character),
+      ('group', GroupRevision, group),
+      ('issue', IssueRevision, issue),
+    ):
+        revision = model.clone(record, Changeset.objects.create(
+          indexer=member, state=states.APPROVED,
+          change_type=CTYPES[change_type]), fork=True)
+        revision.source = record
+        revision.save()
+
+    content = client.get(reverse('changes_by_date', kwargs={
+      'show_date': date.today().isoformat()}) + query).content.decode()
+
+    links = re.findall('href="#([^"]+)"', content)
+    assert links == [
+      'Creators', 'Publishers', 'Brand Groups', 'Brand Emblems',
+      'Indicia Publishers', 'Series', 'Series Bonds', 'Features',
+      'Characters', 'Groups', 'Issues', 'Images']
+    ids = re.findall('<a id="([^"]*)">', content)
+    assert [link for link in links if link not in ids] == []
 
 
 def test_covers_to_replace_in_italian(client, italian, member):
@@ -506,8 +571,11 @@ def test_issues_with_several_covers_in_italian(client, italian, member):
                           '?lang=it')
 
     _assert_italian(response.content, SEVERAL_COVERS)
+    _assert_marked_alone(response.content, 'th',
+                         ('Publisher', 'Series', 'Issue'))
     _assert_shown(response.content,
-                  ['<label for="id_publisher">[it] Publisher'])
+                  ['<label for="id_publisher">[it] Publisher',
+                   '1 to 1 of 1 issue [it] Issues </div>'])
 
 
 @pytest.fixture
