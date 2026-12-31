@@ -27,7 +27,8 @@ class ImageUploadInput(forms.FileInput):
         return render_to_string(
           'oi/bits/image_upload_widget.html',
           {'field': super().render(name, value, attrs, renderer),
-           'input_id': final_attrs.get('id')})
+           'input_id': final_attrs.get('id'),
+           'optional': not self.is_required})
 
 
 def get_cover_revision_form(revision=None, user=None):

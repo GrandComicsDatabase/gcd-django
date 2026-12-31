@@ -107,7 +107,7 @@ def test_page_does_not_hide_the_file_input(form_class, name):
     """
     html = str(form_class()[name])
 
-    assert 'data-shown="[&_input]:sr-only"' in html
+    assert 'data-shown="sr-only"' in html
     assert html.count('sr-only') == 1
 
 

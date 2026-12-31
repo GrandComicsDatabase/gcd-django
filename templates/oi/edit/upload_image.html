@@ -34,7 +34,7 @@ GCD :: Image upload for {{ display_obj }}
         <h2 class="text-gray-900">Image</h2>
         <p class="text-gray-600">The scan or picture to upload.</p>
       </div>
-      <div class="p-4">
+      <div class="min-w-0 p-4">
         {{ form.image.errors }}
         {% include "oi/bits/image_upload_card.html" with field=form.image %}
   {% if current_image %}

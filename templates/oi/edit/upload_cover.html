@@ -51,7 +51,7 @@ GCD :: Cover upload for {{ issue.series.name }} {{ issue.display_number }}
         <h2 class="text-gray-900">Cover image</h2>
         <p class="text-gray-600">A scan of the printed cover.</p>
       </div>
-      <div class="p-4">
+      <div class="min-w-0 p-4">
         {{ form.scan.errors }}
         {% include "oi/bits/image_upload_card.html" with field=form.scan prompt="Upload a scan" min_side=400 %}
   {% if replace_cover %}

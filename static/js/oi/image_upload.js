@@ -27,6 +27,8 @@ function setupImageUpload(card) {
   const scanInfo = card.querySelector('[data-upload=info]');
   const scanWarning = card.querySelector('[data-upload=warning]');
   const changeButton = card.querySelector('[data-upload=change]');
+  // Only where the form is valid without a file.
+  const removeButton = card.querySelector('[data-upload=remove]');
   // Set only where the card has a minimum size.
   const minShortSide = Number(card.dataset.minShortSide);
   let scanUrl = null;
@@ -88,8 +90,13 @@ function setupImageUpload(card) {
     }
     const file = scanInput.files[0];
     shownFile = file || null;
+    // The focused control may be hidden now: its counterpart takes the focus.
+    const focused = card.contains(document.activeElement);
     show(choose, !file);
     show(selected, Boolean(file));
+    if (focused) {
+      (file ? changeButton : scanInput).focus();
+    }
     if (!file) {
       return;
     }
@@ -145,6 +152,15 @@ function setupImageUpload(card) {
     scanInput.click();
   });
 
+  // Back to the empty card.
+  if (removeButton) {
+    removeButton.addEventListener('click', function () {
+      shownFile = null;
+      scanInput.value = '';
+      scanInput.dispatchEvent(new Event('change'));
+    });
+  }
+
   // Highlight the card while a file is dragged over it.
   ['dragenter', 'dragover'].forEach(function (type) {
     section.addEventListener(type, function (event) {
@@ -178,6 +194,9 @@ function setupImageUpload(card) {
       scanInput.dispatchEvent(new Event('change'));
     }
   });
+
+  // The card works: the drop zone takes the place of the plain input.
+  show(card.querySelector('[data-upload=input]'), true);
 }
 
 // Wire the cards once the page is parsed.
