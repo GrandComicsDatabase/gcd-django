@@ -171,10 +171,13 @@ function setupImageUpload(card) {
     }
   });
 
-  // Restore the preview of a file the browser kept, e.g. after going back.
-  if (scanInput.files.length) {
-    scanInput.dispatchEvent(new Event('change'));
-  }
+  // Show the file the browser kept, e.g. after going back: each browser has
+  // put it back in the input when the page is shown, some not earlier.
+  window.addEventListener('pageshow', function () {
+    if (scanInput.files.length) {
+      scanInput.dispatchEvent(new Event('change'));
+    }
+  });
 }
 
 // Wire the cards once the page is parsed.

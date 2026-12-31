@@ -230,7 +230,8 @@ def get_feature_logo_revision_form(revision=None, user=None):
         def clean(self):
             cd = self.cleaned_data
 
-            if cd['generic'] and cd['feature_logo_image']:
+            # A refused file is not in the cleaned data.
+            if cd['generic'] and cd.get('feature_logo_image'):
                 raise forms.ValidationError(
                   'Either mark the feature logo as generic or upload an '
                   'image, not both.')

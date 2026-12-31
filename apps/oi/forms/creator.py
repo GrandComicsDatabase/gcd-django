@@ -380,11 +380,12 @@ def get_creator_signature_revision_form(revision=None, user=None):
         def clean(self):
             cd = self.cleaned_data
 
-            if not cd['generic'] and not cd['signature'] and \
+            # A refused file is not in the cleaned data.
+            if not cd['generic'] and not cd.get('signature') and \
                not revision.image_revision and not revision.source:
                 raise forms.ValidationError('Either mark the signature as '
                                             'generic or upload an image.')
-            if cd['generic'] and cd['signature']:
+            if cd['generic'] and cd.get('signature'):
                 raise forms.ValidationError('Either mark the signature as '
                                             'generic or upload an image.')
             if cd['generic'] and revision.image_revision:
@@ -434,10 +435,11 @@ class CreatorSignatureRevisionForm(forms.ModelForm):
     def clean(self):
         cd = self.cleaned_data
 
-        if not cd['generic'] and not cd['signature']:
+        # A refused file is not in the cleaned data.
+        if not cd['generic'] and not cd.get('signature'):
             raise forms.ValidationError('Either mark the signature as generic '
                                         'or upload an image.')
-        if cd['generic'] and cd['signature']:
+        if cd['generic'] and cd.get('signature'):
             raise forms.ValidationError('Either mark the signature as generic '
                                         'or upload an image.')
         if self._errors:
