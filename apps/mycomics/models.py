@@ -670,7 +670,7 @@ class CollectionItemCoverTable(IssueCoverTable):
     def item_url(self, record):
         """
         Returns the address of the page of the item in the collection, with
-        the query that leads from there back to the shown page.
+        the sort and the filters of the shown list, which that page follows.
         """
         return urlresolvers.reverse(
           'view_item', kwargs={'item_id': record.id,

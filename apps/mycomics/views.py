@@ -12,6 +12,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 import django.urls as urlresolvers
 from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.conf import settings
 from django.middleware import csrf
 from django.utils.cache import patch_vary_headers
@@ -19,6 +20,7 @@ from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
 from django.views.decorators.vary import vary_on_headers
 
+from django_tables2 import RequestConfig
 from djqscsv import render_to_csv_response
 import csv
 
@@ -210,9 +212,9 @@ def view_collection(request, collection_id):
         extra_query_string = ''
     vars['extra_query_string'] = extra_query_string
     vars['query_string'] = get_copy.urlencode()
-    # a sorted or filtered page is kept in the links to its items, for the
-    # way back; without them the item page finds the page of the item
-    vars['item_query'] = '?' + request.GET.urlencode() if get_copy else ''
+    # the links to the items keep the sort and the filters: the item page
+    # steps through the same list and finds the page of the item in it
+    vars['item_query'] = '?' + get_copy.urlencode() if get_copy else ''
     vars['search_inside_url'] = urlresolvers.reverse(
         "advanced_search") + \
         "?target=issue&in_collection=%s" \
@@ -221,7 +223,8 @@ def view_collection(request, collection_id):
                                      template_name=COLLECTION_GRID_TEMPLATE,
                                      collection=collection,
                                      csrf_token=csrf_token,
-                                     item_query=vars['item_query'])
+                                     item_query=vars['item_query'],
+                                     order_by=('issue'))
     configure_table(request, table, page)
     vars['table'] = table
 
@@ -401,12 +404,12 @@ def get_item_for_collector(item_id, collector):
 
 
 def check_item_is_in_collection(request, item, collection):
-    if item not in collection.items.all():
+    if not collection.items.filter(id=item.id).exists():
         raise ErrorWithMessage("This item doesn't belong to given collection.")
 
 
 def check_item_is_not_in_collection(request, item, collection):
-    if item in collection.items.all():
+    if collection.items.filter(id=item.id).exists():
         raise ErrorWithMessage("This item already does belong to given "
                                "collection.")
 
@@ -440,17 +443,42 @@ def remove_items_from_collection(items, collection):
 
 def shown_collection_url(request, collection):
     """
-    The address, on this site, of the page of the collection that the reader
-    removes an item from, with its sort, filters and page: the page that
-    sent the request with htmx, or the one that the query from the page of
-    the item names; empty without them.
+    The address, on this site, of the page of the collection whose card
+    sent the request with htmx; empty for a request from another page.
     """
     shown = urlsplit(request.headers.get('HX-Current-URL', ''))
-    kwargs = {'collection_id': collection.id}
-    if shown.path == urlresolvers.reverse('view_collection', kwargs=kwargs):
-        return shown._replace(scheme='', netloc='', fragment='').geturl()
-    return urlresolvers.reverse('view_collection', kwargs=kwargs,
-                                query=request.GET) if request.GET else ''
+    if shown.path != urlresolvers.reverse(
+      'view_collection', kwargs={'collection_id': collection.id}):
+        return ''
+    return shown._replace(scheme='', netloc='', fragment='').geturl()
+
+
+def place_in_collection(request, item, collection):
+    """
+    Returns the ids of the items before and after the item, None at the
+    ends, and the address of the page of the collection that shows it: in
+    the list of view_collection with the filters and the sort of the
+    request. An item that left the filter with an edit keeps its place.
+    Reads the ids alone. Used for the arrows and the way back of the page
+    of the item.
+    """
+    found = CollectionItemFilter(request.GET,
+                                 queryset=collection.items.all(),
+                                 collection=collection).qs
+    items = collection.items.filter(
+      Q(id=item.id) | Q(id__in=found.order_by().values('id')))
+    table = CollectionItemCoverTable(items, collection=collection,
+                                     csrf_token=None, item_query='')
+    RequestConfig(request, paginate=False).configure(table)
+    ids = list(table.data.data.values_list('id', flat=True))
+    place = ids.index(item.id)
+    query = request.GET.copy()
+    query['page'] = place // get_default_per_page(request) + 1
+    return (ids[place - 1] if place else None,
+            ids[place + 1] if place + 1 < len(ids) else None,
+            urlresolvers.reverse('view_collection',
+                                 kwargs={'collection_id': collection.id},
+                                 query=query))
 
 
 @login_required
@@ -475,33 +503,21 @@ def delete_item(request, item_id, collection_id):
 
     check_item_is_in_collection(request, item, collection)
 
+    card_url = shown_collection_url(request, collection)
+    # the place is read before the item leaves it
+    url = card_url or place_in_collection(request, item, collection)[2]
     messages.success(
       request,
       mark_safe(_("Item <b>%s</b> removed from %s") % (
                   esc(item.issue.full_name()),
                   esc(collection))))
     deleted = remove_items_from_collection([item], collection)
-    shown_url = shown_collection_url(request, collection)
-    if shown_url:
-        return HttpResponseRedirect(shown_url)
-    if not deleted:
-        return HttpResponseRedirect(urlresolvers.reverse(
+    if not (deleted or card_url or request.GET):
+        url = urlresolvers.reverse(
           'view_item',
           kwargs={'item_id': item.id,
-                  'collection_id': item.collections.all()[0].id}))
-
-    position = collection.items.filter(
-      issue__series__sort_name__lte=item.issue.series.sort_name)\
-        .exclude(issue__series__sort_name=item.issue.series.sort_name,
-                 issue__series__year_began__gt=item.issue.series.year_began)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code__gte=item.issue.sort_code).count()
-
-    return HttpResponseRedirect(urlresolvers.reverse('view_collection',
-                                kwargs={'collection_id': collection_id}) +
-                                "?page=%d" % (position /
-                                              get_default_per_page(request)
-                                              + 1))
+                  'collection_id': item.collections.all()[0].id})
+    return HttpResponseRedirect(url)
 
 
 @login_required
@@ -626,8 +642,15 @@ def move_or_delete_items(request, collection_id):
     elif request.POST.get('action') == 'move' and collection_form.is_valid():
         to_collection = request.user.collector.collections.get(
           id=collection_form.cleaned_data['collection'])
+        # new rows in the order of the old ones, which Added sorts by
+        links = CollectionItem.collections.through.objects
+        added = list(links.filter(
+          collection=collection, collectionitem__in=items).order_by('id')
+          .values_list('collectionitem_id', flat=True))
         collection.items.remove(*items)
-        to_collection.items.add(*items)
+        links.bulk_create(
+          [links.model(collection=to_collection, collectionitem_id=item_id)
+           for item_id in added], ignore_conflicts=True)
         messages.success(request, mark_safe(_(
           "Items moved to <b>%s</b>: %d") % (esc(to_collection), len(items))))
         moved = CollectionItem.objects.filter(id__in=[i.id for i in items])
@@ -674,41 +697,13 @@ def view_item(request, item_id, collection_id):
         collection_form = None
         other_collections = None
 
-    # TODO with django1.6 use first/last here
-    item_before = collection.items.filter(
-      issue__series__sort_name__lte=item.issue.series.sort_name)\
-        .exclude(issue__series__sort_name=item.issue.series.sort_name,
-                 issue__series__year_began__gt=item.issue.series.year_began)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code__gt=item.issue.sort_code)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code=item.issue.sort_code,
-                 id__gte=item.id).reverse()
-
-    if item_before:
-        page = int(item_before.count() / get_default_per_page(request) + 1)
-        item_before = item_before[0]
-    else:
-        page = 1
-    item_after = collection.items.filter(
-      issue__series__sort_name__gte=item.issue.series.sort_name)\
-        .exclude(issue__series__sort_name=item.issue.series.sort_name,
-                 issue__series__year_began__lt=item.issue.series.year_began)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code__lt=item.issue.sort_code)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code=item.issue.sort_code,
-                 id__lte=item.id)
-    if item_after:
-        item_after = item_after[0]
-
-    # the page that the reader left, else the one where the item is
-    page_query = '?' + (request.GET.urlencode() or 'page=%d' % page)
+    item_before, item_after, collection_url = \
+        place_in_collection(request, item, collection)
     return render(request, COLLECTION_ITEM_TEMPLATE,
                   {'item': item,
                    'item_before': item_before,
                    'item_after': item_after,
-                   'page_query': page_query,
+                   'collection_url': collection_url,
                    'collection': collection,
                    'other_collections': other_collections,
                    'collection_form': collection_form})
