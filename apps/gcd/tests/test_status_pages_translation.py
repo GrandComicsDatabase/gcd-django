@@ -498,11 +498,16 @@ def test_covers_to_replace_in_italian(client, italian, member):
 
 
 def test_issues_with_several_covers_in_italian(client, italian, member):
-    """The list of the issues with several covers is in Italian."""
+    """
+    The list of the issues with several covers and the label of its
+    field are in Italian.
+    """
     response = client.get(reverse('issues_with_several_covers') +
                           '?lang=it')
 
     _assert_italian(response.content, SEVERAL_COVERS)
+    _assert_shown(response.content,
+                  ['<label for="id_publisher">[it] Publisher'])
 
 
 @pytest.fixture

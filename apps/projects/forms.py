@@ -1,4 +1,6 @@
 from django import forms
+from django.utils.translation import gettext_lazy as _
+
 from apps.stddata.models import Country, Language
 from apps.gcd.models import Publisher
 
@@ -23,7 +25,8 @@ class IssuesWithCoversForm(forms.Form):
     """
     Form for filtering the listing of issues with several covers.
     """
-    publisher = forms.ChoiceField(required=False,
+    publisher = forms.ChoiceField(label=_('Publisher'),
+                                  required=False,
                                   choices=SEVERAL_COVER_PUBLISHERS,
                                   initial=709)
 
