@@ -2047,3 +2047,36 @@ def test_the_names_of_a_change_ask_nothing_more_for_a_move(
 
     with django_assert_num_queries(0):
         assert not any(name._moves_to_other_creator() for name in names)
+
+
+@pytest.mark.django_db
+def test_more_names_ask_no_more_for_the_creator_revision(
+        client, creators, editor, any_country):
+    """
+    The compare page and the approval of an edit read the revision of the
+    creator as often with 1 more name as with 5 more names.
+    """
+    asked = 'FROM `oi_creator_revision` WHERE `oi_creator_revision`.`id` ='
+    approver = _editor('approver', any_country)
+    counts = []
+    for creator, names in zip(creators, (1, 5)):
+        for number in range(names):
+            _other_name(creator, 'Name %d' % number)
+        edit = _open_edit(client, creator)
+        client.post(reverse('process', kwargs={'id': edit.id}),
+                    {'submit': 'Submit', 'comments': ''})
+        edit.submit()
+        client.force_login(approver)
+        process = reverse('process', kwargs={'id': edit.id})
+        client.post(process, {'assign': 'Assign', 'comments': ''})
+        with CaptureQueriesContext(connection) as compare:
+            client.get(reverse('compare', kwargs={'id': edit.id}))
+        with CaptureQueriesContext(connection) as approval:
+            client.post(process, {'approve': 'Approve', 'comments': ''})
+        edit.refresh_from_db()
+        assert edit.state == states.APPROVED
+        counts.append([sum(asked in query['sql'] for query in queries)
+                       for queries in (compare, approval)])
+        client.force_login(editor)
+
+    assert counts[0] == counts[1]
