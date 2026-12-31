@@ -3553,6 +3553,36 @@ def _other_site_link(request, list_name):
       '{} at {}</a></div>', color, site, url, list_name, site)
 
 
+def _on_sale_buttons(request, period, year, number, variant, other_date):
+    """
+    Return the buttons above an on-sale list: the same list with or without
+    variants, the list of the other period, and the box of the other site.
+    The period is 'week' or 'month' and the number is that of the week or
+    the month; without a year the list is that of today. The other_date
+    is the date that the list of the other period opens.
+    """
+    if year:
+        shown_list, shown_date = 'on_sale_%sly', {'year': year, period: number}
+    else:
+        shown_list, shown_date = 'on_sale_this_%s', {}
+    other_period = 'month' if period == 'week' else 'week'
+    same, other = '', '_no_variant'
+    if not variant:
+        same, other = other, same
+    return format_html(
+      '<div class="flex"><div class="mt-1 flex-1"><a href="{}">'
+      '<button class="btn btn-blue">Show {} Variants</button></a></div>'
+      '<div class="mt-1"><a href="{}">'
+      '<button class="btn btn-blue">Switch to {}ly</button>'
+      '</a></div>{}</div>',
+      _on_sale_url(request, shown_list % period + other, **shown_date),
+      'Without' if variant else 'With',
+      _on_sale_url(request, 'on_sale_%sly' % other_period + same,
+                   **other_date),
+      other_period.capitalize(),
+      _other_site_link(request, '%sly on-sale list' % period.capitalize()))
+
+
 def _select_on_sale_issues(request, context):
     """
     On my.comics.org a logged in user checks the issues of the list to add
@@ -3654,36 +3684,8 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
                                           template_name=TW_SORT_TABLE_TEMPLATE,
                                           order_by=('issues'))
 
-    if variant:
-        if year:
-            switch_url = _on_sale_url(request, 'on_sale_weekly_no_variant',
-                                      year=year, week=week)
-        else:
-            switch_url = _on_sale_url(request,
-                                      'on_sale_this_week_no_variant')
-        switch_name = 'Show Without Variants'
-    else:
-        if year:
-            switch_url = _on_sale_url(request, 'on_sale_weekly',
-                                      year=year, week=week)
-        else:
-            switch_url = _on_sale_url(request,
-                                      'on_sale_this_week')
-        switch_name = 'Show With Variants'
-
-    switch_link = format_html(
-      '<div class="flex"><div class="mt-1 flex-1"><a href="{}">'
-      '<button class="btn btn-blue">{}</button></a></div>',
-      switch_url, switch_name)
-    cross_url = _on_sale_url(
-      request, 'on_sale_monthly' if variant else 'on_sale_monthly_no_variant',
-      **context['cross_link'])
-    cross_link = format_html(
-      '<div class="mt-1"><a href="{}">'
-      '<button class="btn btn-blue">Switch to Monthly</button>'
-      '</a></div>{}</div>',
-      cross_url, _other_site_link(request, 'Weekly on-sale list'))
-    context['result_disclaimer'] = mark_safe(switch_link + cross_link)
+    context['result_disclaimer'] = _on_sale_buttons(
+      request, 'week', year, week, variant, context['cross_link'])
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
     context['filter_form'] = filter.form
@@ -3778,37 +3780,8 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
         issues_on_sale = issues_on_sale.filter(variant_of=None)
     filter, issues_on_sale = filter_issues(request, issues_on_sale)
 
-    if variant:
-        if year:
-            switch_url = _on_sale_url(request, 'on_sale_monthly_no_variant',
-                                      year=year, month=month)
-        else:
-            switch_url = _on_sale_url(request,
-                                      'on_sale_this_month_no_variant')
-        switch_name = 'Show Without Variants'
-    else:
-        if year:
-            switch_url = _on_sale_url(request, 'on_sale_monthly',
-                                      year=year, month=month)
-        else:
-            switch_url = _on_sale_url(request,
-                                      'on_sale_this_month')
-        switch_name = 'Show With Variants'
-
-    switch_link = format_html(
-      '<div class="flex"><div class="mt-1 flex-1"><a href="{}">'
-      '<button class="btn btn-blue">{}</button></a></div>',
-      switch_url, switch_name)
-    cross_url = _on_sale_url(
-      request, 'on_sale_weekly' if variant else 'on_sale_weekly_no_variant',
-      **context['cross_link'])
-    cross_link = format_html(
-      '<div class="mt-1"><a href="{}">'
-      '<button class="btn btn-blue">Switch to Weekly</button>'
-      '</a></div>{}</div>',
-      cross_url, _other_site_link(request, 'Monthly on-sale list'))
-
-    context['result_disclaimer'] = mark_safe(switch_link + cross_link)
+    context['result_disclaimer'] = _on_sale_buttons(
+      request, 'month', year, month, variant, context['cross_link'])
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
     context['filter_form'] = filter.form
