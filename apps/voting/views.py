@@ -11,6 +11,7 @@ from django.core.mail import send_mail
 from django.http import HttpResponseRedirect
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.contrib.auth.decorators import permission_required
 from django.contrib.auth.models import User
 from django.contrib.auth.views import redirect_to_login
@@ -431,7 +432,7 @@ def vote(request):
     # The checks below look at the ballot of the first option only.
     if len({option.topic_id for option in options}) > 1:
         return render_error(request,
-                            'You can vote on only one ballot at a time.')
+                            _('You can vote on only one ballot at a time.'))
     for option in options:
         if first is True:
             first = False
@@ -450,7 +451,7 @@ def vote(request):
             if not topic.open or topic.result_calculated or \
                topic.deadline <= timezone.now():
                 return render_error(request,
-                                    'This ballot is not open for votes.')
+                                    _('This ballot is not open for votes.'))
 
             if topic.token is not None and \
                request.POST['token'].strip() != topic.token:

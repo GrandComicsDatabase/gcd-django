@@ -1,4 +1,5 @@
 {% extends "oi/base_view.html" %}
+{% load i18n %}
 {% load static %}
 
 {% load display %}
@@ -189,7 +190,7 @@ Total number of voters: {{ topic.num_voters }}
       {% endfor %}
     {% endwith %}
   <button class="btn btn-blue-editing"><input id="vote" type="submit"
-    value="{% if voted %}Change My Vote{% else %}Vote{% endif %}"/></button>
+    value="{% if voted %}{% trans "Change My Vote" %}{% else %}{% trans "Vote" %}{% endif %}"/></button>
 </form>
     {% endif %}
   {% endif %}
