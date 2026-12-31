@@ -35,10 +35,12 @@ def _voter(username='voter'):
     return user
 
 
-def _ballot(secret=False, ranked=False):
+def _ballot(secret=False, ranked=False, days=1, is_open=True,
+            result_calculated=False):
     """
-    Return a topic open until tomorrow with the options For and Against,
-    on a secret agenda or not, with one choice or ranked.
+    Return a topic with the options For and Against, on a secret agenda or
+    not, with one choice or ranked. Its deadline is `days` from now; it is
+    opened for votes or not, with or without its result counted.
     """
     agenda = Agenda.objects.create(
       name='Test Agenda', secret_ballot=secret,
@@ -53,9 +55,10 @@ def _ballot(secret=False, ranked=False):
           name=TYPE_PASS_FAIL, defaults={'max_votes': 1, 'max_winners': 1})[0]
     topic = Topic.objects.create(
       name='Test Motion', text='A motion.', agenda=agenda,
-      vote_type=vote_type, open=True,
+      vote_type=vote_type, open=is_open,
+      result_calculated=result_calculated,
       author=User.objects.get_or_create(username='author')[0],
-      deadline=timezone.now() + datetime.timedelta(days=1))
+      deadline=timezone.now() + datetime.timedelta(days=days))
     if ranked:
         topic.options.create(name='For', ballot_position=0)
         topic.options.create(name='Against', ballot_position=1)
