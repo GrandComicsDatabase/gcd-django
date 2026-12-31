@@ -2032,3 +2032,18 @@ def test_an_old_revision_without_its_creator_revision_is_no_move(
     revision.save()
 
     assert 'creator' not in revision._field_list()
+
+
+@pytest.mark.django_db
+def test_the_names_of_a_change_ask_nothing_more_for_a_move(
+        client, creators, editor, django_assert_num_queries):
+    """The revisions of the names come with that of their creator."""
+    for number in range(3):
+        _other_name(creators[0], 'Name %d' % number)
+    edit = _open_edit(client, creators[0])
+    names = [revision for revision in edit.revisions
+             if isinstance(revision, CreatorNameDetailRevision)]
+    assert len(names) >= 4
+
+    with django_assert_num_queries(0):
+        assert not any(name._moves_to_other_creator() for name in names)
