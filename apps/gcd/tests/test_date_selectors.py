@@ -843,6 +843,74 @@ def test_lists_with_variants_stay_with_variants(client, publisher):
       monthly_url('on_sale_monthly', publisher, 1965, 6)] * 2
 
 
+# The first and the last year of the selectors: an address has four digits
+# for the year, and a page links to the date before it and the one after.
+ENDS = 1001, 9998
+WEEKLY = ['on_sale_weekly', 'on_sale_weekly_no_variant']
+
+
+def end_url(name, publisher, year, second=False):
+    """Return the first or the second date of a year in this list."""
+    if name in DAILY:
+        return reverse(name, kwargs={
+          'show_date': '%04d-01-%02d' % (year, 1 + second)})
+    if name in WEEKLY:
+        return reverse(name, kwargs={'year': year, 'week': 1 + second})
+    return monthly_url(name, publisher, year, 1 + second)
+
+
+@pytest.mark.parametrize('year', [1000, 1001, 9998, 9999])
+@pytest.mark.parametrize('name', DAILY + MONTHLY + WEEKLY +
+                         ['on_sale_monthly_no_variant'])
+def test_go_opens_a_page_at_both_ends_of_the_years(client, indexer,
+                                                   publisher, name, year):
+    """
+    The list of years stops where a year has no page. The first and the
+    last date that Go can send open one, also in the last year of all.
+    """
+    bars = Bars(client.get(end_url(name, publisher, year, second=True)))
+
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        years = form['options'].pop('year')
+        if year < 1950:
+            assert years[-1] == str(ENDS[0])
+            chosen_year = years[-1]
+        else:
+            assert years[0] == str(ENDS[1])
+            chosen_year = years[0]
+        for end in 0, -1:
+            others = {field: values[end]
+                      for field, values in form['options'].items()}
+            url = send(client, form, year=chosen_year, **others)
+            assert chosen_year in url
+            assert client.get(url).status_code == 200
+
+
+@pytest.mark.parametrize('year', ['0', '1', '1000', '9999', '10000'])
+@pytest.mark.parametrize('name', DAILY + MONTHLY + WEEKLY +
+                         ['on_sale_monthly_no_variant'])
+def test_a_year_typed_after_the_ends_opens_today(client, indexer, publisher,
+                                                 name, year):
+    """As a year that is no number does: today, this week or this month."""
+    today = date.today()
+    fields = {'week': '1'} if name in WEEKLY else {'month': '1', 'day': '1'}
+
+    response = client.get(end_url(name, publisher, 2020),
+                          {'year': year, **fields})
+
+    if name in WEEKLY:
+        shown = today.isocalendar()
+        assert Bars(response).shown() == [
+          {'year': str(shown.year), 'week': str(shown.week)}] * 2
+    else:
+        assert response.status_code == 302
+        assert response.url == (
+          reverse(name, kwargs={'show_date': today.isoformat()})
+          if name in DAILY else
+          monthly_url(name, publisher, today.year, today.month))
+
+
 # The filters and the order of the list
 
 # A list with two dates that follow each other, the one before them, and
