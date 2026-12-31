@@ -424,7 +424,7 @@ def test_international_statistics_in_italian(client, italian, monkeypatch,
 def test_statistics_link_to_the_series(client, member, kind):
     """
     The name in a heading links to the series of that language or
-    country, by name and then date.
+    country, by name and then date; only a country has its flag.
     """
     content = client.get(
       reverse('international_stats_' + kind)).content.decode()
@@ -435,6 +435,10 @@ def test_statistics_link_to_the_series(client, member, kind):
     assert parse_qsl(address.query) == [
       ('target', 'series'), ('method', 'icontains'), ('logic', 'False'),
       ('order1', 'series'), ('order2', 'date'), (kind, 'q6')]
+    flags = re.findall('<img [^>]*src="([^"]*/flags/[^"]*)" alt="([^"]*)"',
+                       content)
+    assert flags == ([(settings.STATIC_URL + 'img/gcd/flags/q6.png',
+                       'Testland Q')] if kind == 'country' else [])
 
 
 @pytest.mark.parametrize('name, marker', (
