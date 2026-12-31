@@ -23,7 +23,8 @@ from apps.oi.forms.image import ImageUploadInput, UploadImageForm
 from apps.oi.forms.publisher import BrandRevisionForm
 from apps.oi.forms.support import GENERIC_ERROR_MESSAGE
 from apps.oi.models import (BrandRevision, Changeset,
-                            CreatorSignatureRevision, CTYPES)
+                            CreatorSignatureRevision, CTYPES,
+                            FeatureLogoRevision)
 from apps.stddata.models import Date
 
 SCRIPT = 'js/oi/image_upload.js'
@@ -317,6 +318,35 @@ def test_add_page_refuses_generic_with_an_image(client, add_requests, name):
     form = response.context['form']
     assert form.errors == {'__all__': [GENERIC_AND_IMAGE[name]]}
     assert Changeset.objects.count() == changes
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('name, model, image_type, with_image', [
+  ('feature_logo_image', FeatureLogoRevision, 'FeatureLogo', True),
+  ('signature', CreatorSignatureRevision, 'CreatorSignature', True),
+  ('signature', CreatorSignatureRevision, 'CreatorSignature', False),
+])
+def test_add_page_accepts_an_image_or_generic(
+      client, add_requests, media_root, changeset_one, name, model,
+      image_type, with_image):
+    """
+    The add pages take a good image without Generic, and a signature that
+    is generic without an image: only a sent file gets an image revision.
+    """
+    ImageType.objects.get_or_create(name=image_type,
+                                    defaults={'description': image_type})
+    url, values = add_requests[name]
+    choice = {name: _good_image()} if with_image else {'generic': 'on'}
+    changes = Changeset.objects.count()
+
+    response = client.post(url, {'name': 'Some Name', 'comments': '',
+                                 **choice, **values})
+
+    assert response.status_code == 302
+    assert Changeset.objects.count() == changes + 1
+    revision = model.objects.get(name='Some Name')
+    assert revision.generic is not with_image
+    assert (revision.image_revision is not None) is with_image
 
 
 @pytest.fixture
