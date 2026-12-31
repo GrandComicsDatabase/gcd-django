@@ -1790,3 +1790,204 @@ def test_the_move_asks_the_same_queries_for_any_number_of_credits(
           creator=name, creator__creator=new).count() == credits
 
     assert counts[1] == counts[5], counts
+
+
+def _failure_texts(html):
+    """Return the text that the creator page has for each failed request."""
+    assert 'const moveFailures = {' in html
+    return dict(re.findall(r"(\w+): '([^']+)',", html.split(
+      'const moveFailures = {')[1].split('};')[0]))
+
+
+@pytest.mark.django_db
+def test_the_creator_page_has_a_reason_for_each_failed_request(
+        client, creators, editor):
+    """
+    htmx puts no failed answer in the page, so the page itself says why:
+    logged out, name gone, error of the site, site busy, no answer.
+    """
+    _other_name(creators[0])
+
+    html = client.get(creators[0].get_absolute_url()).content.decode()
+
+    texts = _failure_texts(html)
+    assert set(texts) == {'login', '404', '500', '503', 'other'}
+    assert len(set(texts.values())) == 5
+    for event in ('htmx:beforeSwap', 'htmx:sendError'):
+        assert event in html
+
+
+@pytest.mark.django_db
+def test_only_the_window_has_the_mark_that_the_page_looks_for(
+        client, creators, editor):
+    """
+    The page shows an answer only when it is the window. The login page
+    that a logged out editor gets has not its mark, each window has it.
+    """
+    wrong, right = creators
+    name = _other_name(wrong)
+    page = client.get(wrong.get_absolute_url()).content.decode()
+    mark = re.search(r"serverResponse\.includes\('([^']+)'\)", page)
+    assert mark
+    mark = mark.group(1)
+
+    for address in (_url(name), _url(wrong.official_creator_detail)):
+        assert mark in client.get(address).content.decode()
+    assert mark in client.post(_url(name),
+                               {'creator': wrong.id}).content.decode()
+    client.logout()
+    for answer in (client.get(_url(name), follow=True),
+                   client.post(_url(name), {'creator': right.id},
+                               follow=True)):
+        assert answer.status_code == 200
+        assert mark not in answer.content.decode()
+
+
+@pytest.mark.django_db
+def test_opposite_moves_take_the_locks_in_the_same_order(client, creators,
+                                                         editor):
+    """
+    A move from A to B and one from B to A at the same moment: with the
+    locks in one order the second waits, in two orders MySQL stops one.
+    """
+    wrong, right = creators
+    lock_current = views._lock_current
+    orders = []
+
+    def noted(creator, *args):
+        """Note the creator whose lock is asked for."""
+        orders[-1].append(creator.id)
+        return lock_current(creator, *args)
+
+    for old, new in ((wrong, right), (right, wrong)):
+        orders.append([])
+        name = _other_name(old, 'Name of %d' % old.id)
+        with patch.object(views, '_lock_current', noted):
+            changeset = _submit_move(client, name, new)
+        changeset.discard(editor)
+
+    assert orders == [sorted((wrong.id, right.id))] * 2
+
+
+@pytest.mark.django_db
+def test_my_comics_has_no_move_link(client, creators, editor, settings):
+    """The addresses of the editing do not exist on my.comics.org."""
+    name = _other_name(creators[0])
+    settings.MYCOMICS = True
+    # the pages of my.comics.org, which the page frame links to
+    settings.ROOT_URLCONF = 'apps.gcd.tests.test_list_links_keep_query'
+
+    html = client.get(creators[0].get_absolute_url()).content.decode()
+
+    assert name.name in html
+    assert 'Move to another creator' not in html
+    assert 'move-name-window' not in html
+
+
+@pytest.mark.django_db
+def test_the_fields_stay_inside_a_narrow_window(client, creators, editor):
+    """The table and its fields are as wide as the window, not wider."""
+    html = client.get(_url(_other_name(creators[0]))).content.decode()
+
+    table = re.search(r'<table class="([^"]*)"', html).group(1).split()
+    comments = re.search(r'<textarea[^>]*class="([^"]*)"', html)
+    assert {'editing', 'table-fixed', 'w-full'} <= set(table)
+    assert comments and 'max-w-full' in comments.group(1).split()
+    assert 'data-width="100%"' in re.search(r'<select[^>]*>', html).group(0)
+
+
+@pytest.mark.django_db
+def test_an_edit_is_no_move_when_the_name_came_without_a_change(
+        client, creators, editor, any_country, any_added_story):
+    """
+    A name was given to the creator outside the editing of the site. An
+    edit of that creator is approved as any other, also when the name has
+    a signed credit, and its compare page shows no move.
+    """
+    wrong, right = creators
+    name = _other_name(wrong)
+    type(name).objects.filter(id=name.id).update(creator=right)
+    StoryCredit.objects.create(
+      story=any_added_story, creator=name, credit_type=_credit_type(),
+      signature=CreatorSignature.objects.create(creator=right,
+                                                name='Scrawl'))
+    edit = _open_edit(client, right)
+    client.post(reverse('process', kwargs={'id': edit.id}),
+                {'submit': 'Submit', 'comments': ''})
+    edit.submit()
+
+    compare = client.get(reverse('compare', kwargs={'id': edit.id}))
+    _approve(client, edit, any_country)
+
+    assert not edit.creatornamedetailrevisions.get(
+      creator_name_detail=name)._moves_to_other_creator()
+    assert 'Wrong Creator' not in compare.content.decode()
+    assert not is_locked(right)
+    name.refresh_from_db()
+    assert name.creator == right
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change', ['deleted', 'moved', 'official'])
+def test_a_name_that_changed_before_the_locks_is_refused(
+        client, creators, editor, any_indexer, change):
+    """The name is read again once both creators are reserved."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    values = {'deleted': {'deleted': True},
+              'moved': {'creator': _creator('Third', any_indexer)},
+              'official': {'is_official_name': True}}[change]
+    lock_current = views._lock_current
+
+    def approval_before_the_lock(creator, *args):
+        """An approval changes the name, then a lock is asked for."""
+        type(name).objects.filter(id=name.id).update(**values)
+        return lock_current(creator, *args)
+
+    client.raise_request_exception = False
+    with patch.object(views, '_lock_current', approval_before_the_lock):
+        response = client.post(_url(name), {'creator': right.id,
+                                            'comments': 'my reason'})
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'The name has changed since you opened this window.' in html
+    assert 'my reason' in html
+    assert not _open_changes()
+    assert not is_locked(right)
+    assert not is_locked(wrong)
+
+
+@pytest.mark.django_db
+def test_a_window_of_the_creator_before_is_refused(client, creators, editor,
+                                                   any_indexer):
+    """
+    The window says whose name it moves. When the name went to a third
+    creator meanwhile, the submit does not take it from that one.
+    """
+    wrong, right = creators
+    name = _other_name(wrong)
+    window = client.get(_url(name)).content.decode()
+    present = re.search(r'<input type="hidden" name="present_creator" '
+                        r'value="(\d+)"', window)
+    assert present and present.group(1) == str(wrong.id)
+    type(name).objects.filter(id=name.id).update(
+      creator=_creator('Third', any_indexer))
+
+    html = client.post(_url(name), {
+      'creator': right.id, 'present_creator': wrong.id}).content.decode()
+
+    assert 'The name has changed since you opened this window.' in html
+    assert not _open_changes()
+
+
+@pytest.mark.django_db
+def test_the_keyboard_goes_into_the_window_and_back(client, creators,
+                                                    editor):
+    """The page moves the focus on the opening and on the closing."""
+    _other_name(creators[0])
+
+    html = client.get(creators[0].get_absolute_url()).content.decode()
+
+    assert "'htmx:afterSettle'" in html
+    assert "'closeModal'" in html
