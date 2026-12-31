@@ -389,15 +389,18 @@ def test_rank_0_comes_before_rank_1(client):
 def test_rank_left_blank_stays_blank_in_the_form(client):
     """
     An option left blank comes back blank in the form, so that an option
-    ranked in a later change is before the options still left blank.
+    ranked in a later change is before the options still left blank. The
+    current vote lists the blank options in the order of the ballot.
     """
     topic = _ballot(ranked=True)
-    topic.options.create(name='Neither', ballot_position=2)
+    topic.options.create(name='Neither', ballot_position=-1)
     client.force_login(_voter())
     _rank(client, topic, {'For': 1, 'Against': '', 'Neither': ''})
 
     ranks = _ranks_in_form(client, topic)
     assert ranks == {'For': '1', 'Against': '', 'Neither': ''}
+    assert _rows_of_the_current_vote(client, topic) == \
+        [('For', '1'), ('Neither', '&mdash;'), ('Against', '&mdash;')]
     _rank(client, topic, {**ranks, 'For': '', 'Against': 2})
 
     assert _winners(client, topic) == (['Against'], False)
