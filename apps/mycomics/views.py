@@ -465,11 +465,12 @@ def shown_collection_url(request, collection):
 def place_in_collection(request, item, collection):
     """
     Returns the ids of the items before and after the item, None at the
-    ends, the address of the page of the collection that shows it, and the
-    sort and filters of that address: those of the request that the list
-    of view_collection takes, and no other value. An item that left the
-    filter with an edit keeps its place. Reads the ids alone. Used for the
-    arrows and the way back of the page of the item.
+    ends, and the address of the page of the collection that shows it: in
+    the list of view_collection with the filters and the sort of the
+    request. An item that left the filter with an edit keeps its place.
+    Reads the ids alone. Used for the arrows and the way back of the page
+    of the item. The last value says whether the address has a sort or a
+    filter; other values of the request, and refused ones, are left out.
     """
     found = filter_items(request, collection, collection.items.all())
     items = collection.items.filter(
@@ -482,12 +483,12 @@ def place_in_collection(request, item, collection):
     query = found.used_values()
     if table.order_by:
         query['sort'] = table.order_by
-    page = place // get_default_per_page(request) + 1
+    query['page'] = place // get_default_per_page(request) + 1
     return (ids[place - 1] if place else None,
             ids[place + 1] if place + 1 < len(ids) else None,
             urlresolvers.reverse('view_collection',
                                  kwargs={'collection_id': collection.id},
-                                 query={**query, 'page': page}), query)
+                                 query=query), len(query) > 1)
 
 
 @login_required
@@ -512,10 +513,10 @@ def delete_item(request, item_id, collection_id):
 
     check_item_is_in_collection(request, item, collection)
 
-    # the address of the card, or the place read before the item leaves it
-    url = in_list = shown_collection_url(request, collection)
-    if not url:
-        url, in_list = place_in_collection(request, item, collection)[2:]
+    card_url = shown_collection_url(request, collection)
+    # the place is read before the item leaves it
+    url, in_list = (card_url, True) if card_url else \
+        place_in_collection(request, item, collection)[2:]
     messages.success(
       request,
       mark_safe(_("Item <b>%s</b> removed from %s") % (
