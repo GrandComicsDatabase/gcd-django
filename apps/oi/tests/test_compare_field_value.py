@@ -258,6 +258,13 @@ def publisher_with_children(any_added_indicia_publisher,
     return publisher
 
 
+def _count_note(year, side, count):
+    '''The value of a publisher year with its note.'''
+    return ('%d (note: indicia publishers, brand groups, brand uses and '
+            'comics series with a year %s %d: %d)' % (year, side, year,
+                                                      count))
+
+
 def _publisher_value(publisher, field, **years):
     '''The compare value of a field of a publisher revision with years.'''
     revision = PublisherRevision(publisher=publisher, **years)
@@ -268,17 +275,17 @@ def _publisher_value(publisher, field, **years):
 @pytest.mark.parametrize('field, years, expected', [
     # 1 indicia publisher and 2 brand uses
     ('year_began', {'year_began': 1980},
-     '1980 (note: records of the publisher with a year before it: 3)'),
+     _count_note(1980, 'before', 3)),
     # 1 indicia publisher: the last year 1999 of the brand group is
     # uncertain
     ('year_ended', {'year_ended': 1990},
-     '1990 (note: records of the publisher with a year after it: 1)'),
+     _count_note(1990, 'after', 1)),
     # 1 indicia publisher, 1 brand group and 2 brand uses
     ('year_began', {'year_began': 1990},
-     '1990 (note: records of the publisher with a year before it: 4)'),
+     _count_note(1990, 'before', 4)),
     # 1 indicia publisher, 1 brand group and 1 brand use
     ('year_ended', {'year_ended': 1980},
-     '1980 (note: records of the publisher with a year after it: 3)'),
+     _count_note(1980, 'after', 3)),
 ])
 def test_note_when_years_of_children_outside_publisher_years(
         publisher_with_children, field, years, expected):
@@ -313,7 +320,7 @@ def test_note_leaves_out_deleted_children(publisher_with_children):
       deleted=True)
     assert _publisher_value(publisher_with_children, 'year_ended',
                             year_ended=1980) == \
-        '1980 (note: records of the publisher with a year after it: 1)'
+        _count_note(1980, 'after', 1)
 
 
 @pytest.mark.django_db
@@ -332,8 +339,7 @@ def test_compare_page_notes_children_years_outside_publisher_years(
     response = client.get(reverse('compare', kwargs={'id': changeset.id}))
 
     assert response.status_code == 200
-    assert ('1980 (note: records of the publisher with a year before it: '
-            '3)') in response.content.decode()
+    assert _count_note(1980, 'before', 3) in response.content.decode()
 
 
 def _add_series(publisher, language, **values):
@@ -347,17 +353,15 @@ def _add_series(publisher, language, **values):
 @pytest.mark.parametrize('field, year, expected', [
     # 1 indicia publisher and 2 brand uses, and the series from 1972 and
     # from 1979
-    ('year_began', 1980, '1980 (note: records of the publisher with a year '
-                         'before it: 5)'),
+    ('year_began', 1980, _count_note(1980, 'before', 5)),
     # 1 indicia publisher and the series to 1995
-    ('year_ended', 1990, '1990 (note: records of the publisher with a year '
-                         'after it: 2)'),
+    ('year_ended', 1990, _count_note(1990, 'after', 2)),
 ])
 def test_note_counts_the_series_of_the_publisher(
         publisher_with_children, any_language, field, year, expected):
     '''The series of the publisher count like its other records; a
-    deleted series, a series with an uncertain year and a non-comics
-    series do not.'''
+    deleted series, a series with an uncertain year or the year 0 and a
+    non-comics series do not.'''
     publisher = publisher_with_children
     _add_series(publisher, any_language, year_began=1972, year_ended=1978)
     _add_series(publisher, any_language, year_began=1979, year_ended=1995)
@@ -368,6 +372,8 @@ def test_note_counts_the_series_of_the_publisher(
                 year_ended_uncertain=True, **outside)
     _add_series(publisher, any_language, is_comics_publication=False,
                 **outside)
+    # the year 0 is a missing year
+    _add_series(publisher, any_language, year_began=0, year_ended=0)
     assert _publisher_value(publisher, field, **{field: year}) == expected
 
 
@@ -429,7 +435,30 @@ def test_added_emblem_note_reads_each_publisher_of_its_groups(
     emblem_revision.group.add(BrandGroup.objects.create(
       name='Other Test Group', parent=other))
     assert field_value(emblem_revision, 'year_began') == \
-        '1975 (note: before the first year 1980 of the publisher)'
+        '1975 (note: before the first year 1980 of the publisher ' \
+        'Other Test Publisher)'
+
+
+@pytest.mark.django_db
+def test_added_emblem_note_names_each_publisher_outside(
+        client, emblem_revision, any_country):
+    '''With groups of several publishers the note names every publisher
+    whose years leave the year out, and no other.'''
+    first = emblem_revision.group.get().parent
+    for name, year_began in (('Second & Sons', 1980), ('Third Test', 1950)):
+        publisher = Publisher.objects.create(
+          name=name, country=any_country, year_began=year_began)
+        emblem_revision.group.add(BrandGroup.objects.create(
+          name='Group of ' + name, parent=publisher))
+
+    year_began, year_ended = _year_cells(client, emblem_revision)
+
+    assert year_began == [
+      '1965 (note: before the first year 1970 of the publisher %s; '
+      'before the first year 1980 of the publisher Second &amp; Sons)'
+      % first]
+    assert year_ended == [
+      '2005 (note: after the last year 2000 of the publisher %s)' % first]
 
 
 @pytest.mark.django_db

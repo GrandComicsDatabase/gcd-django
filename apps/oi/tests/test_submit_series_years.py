@@ -22,7 +22,8 @@ QUESTION = 'Are you sure you want to submit the change for'
 
 class _ConfirmForms(HTMLParser):
     """Collects each POST form of a page: its action, the values of its
-    hidden inputs and the names and values of its submit inputs."""
+    hidden inputs, the names and values of its submit controls, and the
+    name of every control that the Tab key reaches."""
 
     def __init__(self):
         """Starts with no forms."""
@@ -34,9 +35,14 @@ class _ConfirmForms(HTMLParser):
         attrs = dict(attrs)
         if tag == 'form' and attrs.get('method', '').upper() == 'POST':
             self.forms.append({'action': attrs.get('action'), 'hidden': {},
-                               'submit': {}})
-        elif tag == 'input' and self.forms and 'name' in attrs:
-            kind = attrs.get('type', 'text')
+                               'submit': {}, 'tab_stops': []})
+            return
+        if tag not in ('input', 'button') or not self.forms:
+            return
+        kind = attrs.get('type', 'submit' if tag == 'button' else 'text')
+        if kind != 'hidden':
+            self.forms[-1]['tab_stops'].append(attrs.get('name'))
+        if 'name' in attrs:
             if kind == 'hidden':
                 self.forms[-1]['hidden'][attrs['name']] = \
                   attrs.get('value') or ''
@@ -153,6 +159,54 @@ def test_cancel_goes_back_to_the_change(client, indexer, series):
     assert response.url == reverse('edit', kwargs={'id': changeset.id})
     changeset.refresh_from_db()
     assert changeset.state == states.OPEN
+
+
+@pytest.mark.django_db
+def test_cancel_keeps_the_typed_comment(client, indexer, series):
+    '''The comment typed before the question is on the edit page that
+    Cancel opens, once, as after Save.'''
+    changeset = _open_change(series, indexer, year_began=1965)
+    page = _submit(client, indexer, changeset).content.decode()
+    form = _confirm_form(page)
+
+    response = client.post(form['action'],
+                           {**form['hidden'],
+                            'cancel': form['submit']['cancel']},
+                           follow=True)
+
+    assert response.content.decode().count(COMMENT) == 1
+    comment = changeset.comments.get()
+    assert comment.text == COMMENT
+    assert comment.commenter == indexer
+    assert (comment.old_state, comment.new_state) == (states.OPEN,
+                                                      states.OPEN)
+
+
+@pytest.mark.django_db
+def test_cancel_without_a_comment_adds_none(client, indexer, series):
+    '''Cancel after a submit with only blanks as comment adds no
+    comment to the change.'''
+    changeset = _open_change(series, indexer, year_began=1965)
+    page = _submit(client, indexer, changeset,
+                   comments='  ').content.decode()
+    form = _confirm_form(page)
+
+    client.post(form['action'], {**form['hidden'],
+                                 'cancel': form['submit']['cancel']})
+
+    assert not changeset.comments.exists()
+
+
+@pytest.mark.django_db
+def test_each_tab_stop_of_the_question_is_confirm_or_cancel(
+        client, indexer, series):
+    '''With the keyboard, each control that the Tab key reaches sends
+    Confirm or Cancel, so that Enter never asks the question again.'''
+    changeset = _open_change(series, indexer, year_began=1965)
+
+    page = _submit(client, indexer, changeset).content.decode()
+
+    assert _confirm_form(page)['tab_stops'] == ['confirm', 'cancel']
 
 
 @pytest.mark.django_db
