@@ -846,8 +846,15 @@ def submit(request, id, confirmed=False):
           request, 'indexer/error.html',
           {'error_text': 'A change may only be submitted by its author.'})
 
+    comment_text = request.POST['comments'].strip()
     if 'cancel' in request.POST:
-        # from the confirmation page below: the change stays open
+        # from the confirmation page below: the change stays open and
+        # keeps the typed comment, as Save does
+        if comment_text:
+            changeset.comments.create(commenter=request.user,
+                                      text=comment_text,
+                                      old_state=changeset.state,
+                                      new_state=changeset.state)
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit', kwargs={'id': changeset.id}))
 
@@ -863,7 +870,6 @@ def submit(request, id, confirmed=False):
         return _invalid_revision_response(
           request, invalid_revisions, instruction, edit_url)
 
-    comment_text = request.POST['comments'].strip()
     check_empty = (not comment_text and changeset.approver is None and
                    changeset.comments.count() == 1)
     if check_empty:

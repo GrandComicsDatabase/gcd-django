@@ -83,8 +83,9 @@ def publisher_years_note(revision, field):
     compared. The years of a publisher are those of its comics, so a
     non-comics series is not compared. The approval of an added emblem
     writes its years into a brand use at the publisher of each of its
-    groups, so its years are compared until then. A change of an emblem
-    leaves its brand uses alone.
+    groups, so its years are compared until then. With several of them,
+    the note names each publisher whose years leave the year out. A change
+    of an emblem leaves its brand uses alone.
     '''
     if revision.source_name == 'brand':
         publishers = Publisher.objects.filter(
@@ -97,12 +98,14 @@ def publisher_years_note(revision, field):
         publishers = [revision.publisher]
     else:
         publishers = [revision.parent]
+    sides = []
     for publisher in publishers:
         side = publisher_year_side(publisher, getattr(revision, field),
                                    getattr(revision, field + '_uncertain'))
         if side:
-            return ' (note: %s)' % side
-    return ''
+            sides.append('%s %s' % (side, publisher)
+                         if len(publishers) > 1 else side)
+    return ' (note: %s)' % '; '.join(sides) if sides else ''
 
 
 def children_years_note(revision, field):
@@ -133,8 +136,8 @@ def children_years_note(revision, field):
              series['outside'])
     if not total:
         return ''
-    return ' (note: records of the publisher with a year %s it: %d)' % (
-      side, total)
+    return (' (note: indicia publishers, brand groups, brand uses and '
+            'comics series with a year %s %d: %d)' % (side, year, total))
 
 
 # check to return True for yellow css compare highlighting

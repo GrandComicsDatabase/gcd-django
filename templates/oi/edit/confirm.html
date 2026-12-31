@@ -14,9 +14,10 @@ GCD :: Confirm {{ type }}
 <form method="POST" action="{{ url }}">
 {% csrf_token %}
   <input type="hidden" name="comments" value="{{ comments }}">
-  <button><input class="btn-blue-editing" type="submit" name="confirm"
-                 value="Confirm {{ confirm_button }}"></input></button>
-  <button><input class="btn-blue-editing" type="submit" name="cancel" value="{{ cancel_button }}"></input></button>
+  <button class="btn-blue-editing inline" type="submit"
+          name="confirm">Confirm {{ confirm_button }}</button>
+  <button class="btn-blue-editing inline" type="submit"
+          name="cancel">{{ cancel_button }}</button>
 </form>
 {% endblock %}
 
