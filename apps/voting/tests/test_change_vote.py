@@ -130,6 +130,7 @@ def test_second_vote_replaces_the_first(client):
     assert _names(Vote.objects.filter(voter__username='voter')) == \
         ['Against']
     assert _names(Vote.objects.filter(voter=other)) == ['For']
+    assert set(Vote.objects.values_list('rank', flat=True)) == {None}
 
 
 @pytest.mark.django_db
@@ -383,6 +384,9 @@ def test_rank_0_comes_before_rank_1(client):
     assert _ranks_in_form(client, topic) == {'For': '0', 'Against': '1'}
     assert _rows_of_the_current_vote(client, topic) == \
         [('For', '0'), ('Against', '1')]
+    _rank(client, topic, {'For': 0, 'Against': ''})
+
+    assert _ranks_in_form(client, topic) == {'For': '0', 'Against': ''}
 
 
 @pytest.mark.django_db
