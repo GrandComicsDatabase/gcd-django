@@ -10558,6 +10558,16 @@ class CreatorNameDetailRevision(Revision):
     # #####################################################################
     # Old methods. t.b.c, if deprecated.
 
+    def refresh_from_db(self, using=None, fields=None, from_queryset=None):
+        """
+        Read the creator revision in the same query: the approval reads each
+        name again, and each name asks whether it moves.
+        """
+        if fields is None and from_queryset is None:
+            from_queryset = CreatorNameDetailRevision.objects.select_related(
+              'creator_revision')
+        super().refresh_from_db(using, fields, from_queryset)
+
     def _moves_to_other_creator(self):
         """
         Say whether this revision gives the name to another creator than

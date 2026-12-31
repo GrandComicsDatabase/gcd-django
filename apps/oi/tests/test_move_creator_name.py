@@ -2080,3 +2080,20 @@ def test_more_names_ask_no_more_for_the_creator_revision(
         client.force_login(editor)
 
     assert counts[0] == counts[1]
+
+
+@pytest.mark.django_db
+def test_a_name_revision_is_read_again_as_the_caller_asks(client, creators,
+                                                          editor):
+    """Only the fields asked for, or only from the rows given."""
+    revision = _open_edit(client,
+                          creators[0]).creatornamedetailrevisions.first()
+    name = revision.name
+    revision.name = revision.sort_name = 'not saved'
+
+    revision.refresh_from_db(fields=['name'])
+
+    assert (revision.name, revision.sort_name) == (name, 'not saved')
+    with pytest.raises(CreatorNameDetailRevision.DoesNotExist):
+        revision.refresh_from_db(
+          from_queryset=CreatorNameDetailRevision.objects.none())

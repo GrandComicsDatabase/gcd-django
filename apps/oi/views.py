@@ -7383,7 +7383,8 @@ def compare(request, id):
         sourced_fields['death_date'] = 'death_date'
         group_sourced_fields = {'birth_city_uncertain': 'birth_place',
                                 'death_city_uncertain': 'death_place'}
-        creator_name_revisions = changeset.creatornamedetailrevisions.all()
+        creator_name_revisions = changeset.creatornamedetailrevisions\
+                                          .select_related('creator_revision')
         for creator_name_revision in creator_name_revisions:
             revisions_before.append(creator_name_revision)
     elif changeset.change_type == CTYPES['creator_membership']:
