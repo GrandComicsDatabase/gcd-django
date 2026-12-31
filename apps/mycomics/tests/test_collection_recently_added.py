@@ -34,10 +34,11 @@ BY_NAME = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']
 # The series of the other publisher.
 OTHERS = ['Alpha', 'Bravo', 'Echo']
 
-# The signs of the grid after the name of the sorted column, and of the link
-# to the next page.
+# The signs of the grid after the name of the sorted column, and of the links
+# to the next page or item and to the previous item.
 ARROWS = ' \u25bc\u25b2'
 NEXT = chr(5171)
+PREVIOUS = chr(5176)
 
 # The start of the message of a filter for a value that is not offered.
 INVALID = 'Select a valid choice'
@@ -284,10 +285,10 @@ def _sorted(client, collection, column='Added', clicks=1):
     return response
 
 
-def _next(client, response):
-    """The page that the link to the next page leads to, None on the last
-    page."""
-    found = {href for text, href in _Page(response).links if text == NEXT}
+def _next(client, response, arrow=NEXT):
+    """The page that the link to the next page or item leads to, or the one
+    with the given arrow; None where the arrow is missing."""
+    found = {href for text, href in _Page(response).links if text == arrow}
     assert len(found) < 2
     return _get(client, urljoin(_address(response), found.pop())) \
         if found else None
@@ -415,6 +416,12 @@ def _values(response):
     return parse_qs(response.request.get('QUERY_STRING', ''))
 
 
+def _place(response):
+    """The path of the page with its sort, filters and page; the first page
+    is the same place with and without its number."""
+    return response.request['PATH_INFO'], {'page': ['1'], **_values(response)}
+
+
 def _single(site):
     """An issue of a new series, the only one of a new publisher."""
     publisher = Publisher.objects.create(
@@ -469,6 +476,23 @@ def test_default_order_is_by_name(client, site):
     assert _shown(_view(client, site.have)) == BY_NAME
 
 
+def test_arrow_shows_the_order_of_the_page(client, site):
+    """One arrow stands above the covers, at the sorted column: up for the
+    names from A to Z, which the page opens with, and for the oldest item
+    first, down for the reverse. A click on the column with the arrow
+    reverses the order."""
+    response = _view(client, site.have)
+    pages = [response]
+    for column in ('Issue', 'Added', 'Added'):
+        pages.append(_click(client, pages[-1], column))
+    assert [([text for text, _ in _Page(page).head_links], _shown(page))
+            for page in pages] == [
+      (['Issue \u25b2', 'Added'], BY_NAME),
+      (['Issue \u25bc', 'Added'], BY_NAME[::-1]),
+      (['Issue', 'Added \u25bc'], NEWEST_FIRST),
+      (['Issue', 'Added \u25b2'], OLDEST_FIRST)]
+
+
 def test_added_shows_the_newest_first_then_the_oldest(client, site):
     """The first click on Added shows the item added last first, the
     second click the item added first."""
@@ -493,7 +517,8 @@ def test_issue_goes_back_to_the_names_and_reverses_them(client, site):
 
 def test_issue_has_the_default_order_for_equal_names(client, site):
     """Two series of one name and year, each with two copies of its issue,
-    come by Issue in the order of the default page, or its reverse."""
+    come by Issue in the reverse order of the default page, or in its
+    order."""
     twins = [_issue(site, 'Baker') for _ in range(2)]
     for issue in twins * 2:
         _add(client, issue, site.have)
@@ -501,9 +526,9 @@ def test_issue_has_the_default_order_for_equal_names(client, site):
     default = _shown_ids(response)
     assert _names(default) == ['Alpha'] + ['Baker'] * 4 + BY_NAME[1:]
     response = _click(client, response, 'Issue')
-    assert _shown_ids(response) == default
-    response = _click(client, response, 'Issue')
     assert _shown_ids(response) == default[::-1]
+    response = _click(client, response, 'Issue')
+    assert _shown_ids(response) == default
 
 
 def test_item_moved_in_from_its_page_comes_first(client, site):
@@ -525,9 +550,22 @@ def test_items_of_move_selected_come_first(client, site):
                     action='move', items=[item.id for item in moved])
     _submit(client, dialog, 'items', collection=site.have.id)
     assert not site.want.items.exists()
-    names = _shown(_sorted(client, site.have))
-    assert set(names[:2]) == {'Echo', 'Foxtrot'}
-    assert names[2:] == ['Bravo', 'Delta', 'Alpha', 'Charlie']
+    assert _shown(_sorted(client, site.have)) == [
+      'Echo', 'Foxtrot', 'Bravo', 'Delta', 'Alpha', 'Charlie']
+
+
+def test_items_moved_together_keep_their_order(client, site):
+    """Items moved with Move Selected stand in the second collection in
+    the order in which they came into the first one, which is neither the
+    order of their ids nor the one in which they are selected."""
+    items = [site.items[name].id for name in BY_NAME]
+    assert _names(sorted(items)) != OLDEST_FIRST
+    dialog = _press(client, _view(client, site.have), 'Move Selected',
+                    action='move', items=items)
+    _submit(client, dialog, 'items', collection=site.want.id)
+    assert not site.have.items.exists()
+    assert _shown(_sorted(client, site.want, clicks=2)) == \
+        ['Foxtrot'] + OLDEST_FIRST
 
 
 def test_move_selected_keeps_the_place_where_the_item_is(client, site):
@@ -605,7 +643,7 @@ def test_imported_issues_come_first(client, site):
 
 @pytest.mark.parametrize('column, clicks, expected', [
   ('Added', 1, NEWEST_FIRST), ('Added', 2, OLDEST_FIRST),
-  ('Issue', 1, BY_NAME), ('Issue', 2, BY_NAME[::-1])])
+  ('Issue', 1, BY_NAME[::-1]), ('Issue', 2, BY_NAME)])
 def test_pages_show_each_item_once_in_one_order(client, site, column,
                                                 clicks, expected):
     """The links to the next page lead through all the items in the order
@@ -661,7 +699,7 @@ def test_letters_of_the_order_by_issue_keep_the_sort(client, site):
     letters; they keep the sort and lead to their items."""
     _per_page(site.owner, 2)
     default = _view(client, site.have)
-    response = _click(client, default, 'Issue')
+    response = _click(client, _click(client, default, 'Issue'), 'Issue')
     letters = dict.fromkeys(_letter_links(response))
     assert [parse_qs(href.split('?')[-1])['page'] for href in letters] == \
         [parse_qs(href.split('?')[-1])['page']
@@ -675,7 +713,7 @@ def test_letters_of_the_order_by_issue_keep_the_sort(client, site):
 
 @pytest.mark.parametrize('column, clicks, expected', [
   ('Added', 1, NEWEST_FIRST), ('Added', 2, OLDEST_FIRST),
-  ('Issue', 2, BY_NAME[::-1])])
+  ('Issue', 1, BY_NAME[::-1])])
 def test_sorted_page_has_no_letter_bar(client, site, column, clicks,
                                        expected):
     """The letters go with the order of the names alone: a page in another
@@ -811,12 +849,12 @@ def test_remove_without_a_sort_keeps_the_page(client, site, query, name,
     assert _shown(_get(client, target)) == expected
 
 
-@pytest.mark.parametrize('place, counts', [('card', 0), ('item', 1)])
-def test_remove_counts_the_items_only_for_the_item_page(client, site, place,
-                                                        counts):
-    """Remove on a card comes back to the shown page, so it does not count
-    the items before the removed one. Remove on the page of the item
-    counts them once and leads to the page where the item was."""
+@pytest.mark.parametrize('place, lists', [('card', 0), ('item', 1)])
+def test_remove_reads_the_list_only_for_the_item_page(client, site, place,
+                                                      lists):
+    """Remove on a card comes back to the shown page, so it does not read
+    the ids of the items to find a page. Remove on the page of the item
+    reads them once and leads to the page where the item was."""
     _per_page(site.owner, 2)
     item = site.items['Delta']
     response = _get(client, _address(_view(client, site.have)) + '?page=2')
@@ -824,9 +862,9 @@ def test_remove_counts_the_items_only_for_the_item_page(client, site, place,
       'view_item', item, site.have)}[place]
     with CaptureQueriesContext(connection) as queries:
         target = _remove(client, response, item, site.have, current)
-    count = 'SELECT COUNT(*) AS `__count` FROM `%s`' % (
+    ids = r'SELECT `%s`\.`id`( AS `\w+`)? FROM' % (
       CollectionItem._meta.db_table)
-    assert len([q for q in queries if q['sql'].startswith(count)]) == counts
+    assert len([q for q in queries if re.match(ids, q['sql'])]) == lists
     assert target == _address(response)
 
 
@@ -1030,14 +1068,15 @@ def _edit_dialog(client, response):
 @pytest.mark.parametrize('reader', ['owner', 'reader'])
 def test_item_page_leads_back_to_the_sorted_page(client, site, reader, link):
     """From the cover and from the name of a card, the name of the
-    collection on the item page opens the page that the reader left, with
-    its sort, filter and page; for every reader of the collection."""
+    collection on the item page opens the page that the reader left, where
+    the item is, with its sort and filter; for every reader of the
+    collection."""
     site.have.public = True
     site.have.save()
     client.force_login(getattr(site, reader))
     response = _second_sorted_page(client, site)
     item = _to_item(client, response, site.items['Alpha'], link)
-    assert _address(_back(client, item, site.have)) == _address(response)
+    assert _place(_back(client, item, site.have)) == _place(response)
 
 
 @pytest.mark.parametrize('kind', ['sort', 'publisher'])
@@ -1049,7 +1088,7 @@ def test_item_page_leads_back_to_a_page_with_one_of_them(client, site, kind):
         response = _filter(client, site.have, kind, site.other_publisher.id)
     assert list(_values(response)) == [kind]
     item = _to_item(client, response, site.items['Alpha'])
-    assert _address(_back(client, item, site.have)) == _address(response)
+    assert _place(_back(client, item, site.have)) == _place(response)
 
 
 def test_item_page_of_the_default_page_leads_to_the_item(client, site):
@@ -1068,16 +1107,98 @@ def test_item_page_of_the_default_page_leads_to_the_item(client, site):
     assert _values(_back(client, echo, site.have)) == {'page': ['3']}
 
 
-def test_steps_between_items_lead_back_to_the_sorted_page(client, site):
-    """The arrows of the item page follow the names; after steps on and back
-    the collection still opens as the reader left it."""
-    response = _second_sorted_page(client, site)
+def _walk(client, page, collection, arrow):
+    """
+    Clicks the arrow of the page of an item until it is missing. Returns
+    the ids of the items and the last page. The name of the collection
+    opens at each step a page that shows the item, in the same list.
+    """
+    ids = []
+    chosen = _values(page)
+    while len(ids) < 20:
+        ids.append(int(page.request['PATH_INFO'].split('/')[2]))
+        back = _back(client, page, collection)
+        assert ids[-1] in _shown_ids(back)
+        values = _values(back)
+        del values['page']
+        assert values == chosen
+        following = _next(client, page, arrow)
+        if following is None:
+            break
+        page = following
+    return ids, page
+
+
+@pytest.mark.parametrize('publisher, column, clicks, expected', [
+  (False, None, 0, BY_NAME), (False, 'Added', 1, NEWEST_FIRST),
+  (False, 'Added', 2, OLDEST_FIRST), (False, 'Issue', 1, BY_NAME[::-1]),
+  (True, None, 0, ['Alpha', 'Bravo', 'Echo']),
+  (True, 'Added', 1, ['Bravo', 'Alpha', 'Echo'])])
+def test_arrows_step_through_the_list_of_the_reader(
+  client, site, publisher, column, clicks, expected):
+    """The arrows of the item page go through the items that the reader
+    came from, with their filter and sort, up to the last one and back to
+    the first, and not further."""
+    _per_page(site.owner, 2)
+    response = _view(client, site.have)
+    if publisher:
+        response = _filter(client, site.have, 'publisher',
+                           site.other_publisher.id)
+    for _ in range(clicks):
+        response = _click(client, response, column)
+    page = _to_item(client, response, site.items[expected[0]])
+    ids, page = _walk(client, page, site.have, NEXT)
+    assert _names(ids) == expected
+    ids, page = _walk(client, page, site.have, PREVIOUS)
+    assert _names(ids) == expected[::-1]
+
+
+def test_arrows_step_through_series_of_one_name(client, site):
+    """Two series of one name and year, each with two copies of its issue,
+    keep the arrows and the page of each item in the order of the list."""
+    twins = [_issue(site, 'Baker') for _ in range(2)]
+    for issue in twins * 2:
+        _add(client, issue, site.have)
+    response = _view(client, site.have)
+    listed = _shown_ids(response)
+    assert _names(listed) == ['Alpha'] + ['Baker'] * 4 + BY_NAME[1:]
+    _per_page(site.owner, 1)
     page = _to_item(client, response, site.items['Alpha'])
-    for name in ('Bravo', 'Charlie', 'Bravo', 'Alpha'):
-        page = _link_to(client, page, _item_url(
-          'view_item', site.items[name], site.have))
-        assert _address(_back(client, page, site.have)) == \
-            _address(response)
+    ids, page = _walk(client, page, site.have, NEXT)
+    assert ids == listed
+    assert _walk(client, page, site.have, PREVIOUS)[0] == listed[::-1]
+
+
+def test_item_that_leaves_the_filter_keeps_its_place(client, site):
+    """An item of the filter "I want" that an edit sets to "I own" still
+    has its neighbors in the filter on the page after the edit; they step
+    past it."""
+    CollectionItem.objects.filter(collections=site.have).update(own=False)
+    response = _filter(client, site.have, 'own', 'False')
+    assert _shown(response) == BY_NAME
+    page = _to_item(client, response, site.items['Charlie'])
+    page = _submit(client, _edit_dialog(client, page), 'keywords',
+                   own='True')
+    site.items['Charlie'].refresh_from_db()
+    assert site.items['Charlie'].own is True
+    for arrow, name in ((PREVIOUS, 'Bravo'), (NEXT, 'Delta')):
+        neighbor = _next(client, page, arrow)
+        assert neighbor.request['PATH_INFO'] == _item_url(
+          'view_item', site.items[name], site.have)
+    before = _next(client, neighbor, PREVIOUS)
+    assert before.request['PATH_INFO'] == _item_url(
+      'view_item', site.items['Bravo'], site.have)
+
+
+def test_unknown_value_in_the_address_keeps_the_page(client, site):
+    """A value that a shared link brings along, and that is neither a sort
+    nor a filter, leaves the way back to the page of the item."""
+    _per_page(site.owner, 2)
+    page = _get(client, _item_url('view_item', site.items['Delta'],
+                                  site.have) + '?fbclid=x')
+    response = _back(client, page, site.have)
+    assert _values(response)['page'] == ['2']
+    assert _shown(response) == ['Charlie', 'Delta']
 
 
 @pytest.mark.parametrize('way', ['dialog', 'page', 'cancel', 'name'])
@@ -1102,7 +1223,7 @@ def test_edit_of_an_item_leads_back_to_the_sorted_page(client, site, way):
       way in ('dialog', 'page'))
     assert page.request['PATH_INFO'] == _item_url('view_item', item,
                                                   site.have)
-    assert _address(_back(client, page, site.have)) == _address(response)
+    assert _place(_back(client, page, site.have)) == _place(response)
 
 
 @pytest.mark.parametrize('button, message', [
@@ -1116,7 +1237,7 @@ def test_copy_of_an_item_leads_back_to_the_sorted_page(client, site, button,
     page = _submit(client, _press(client, page, 'To other collection'),
                    'collection', button, collection=site.want.id)
     assert message in page.content.decode()
-    assert _address(_back(client, page, site.have)) == _address(response)
+    assert _place(_back(client, page, site.have)) == _place(response)
 
 
 def test_move_of_an_item_leaves_the_sorted_page(client, site):
@@ -1142,11 +1263,24 @@ def test_delete_on_the_item_page_leads_back_to_the_sorted_page(client, site,
     response = _second_sorted_page(client, site)
     page = _delete_on_item_page(
       client, _to_item(client, response, site.items['Alpha']))
-    assert _address(page) == _address(response)
+    assert _place(page) == _place(response)
     assert _shown(page) == ['Echo']
     assert site.items['Alpha'] not in site.have.items.all()
     assert site.want.items.filter(id=site.items['Alpha'].id).exists() == \
         copied
+
+
+def test_delete_after_a_step_opens_the_page_of_the_item(client, site):
+    """After a step to the first item of the next page, Delete from
+    collection opens that page, not the one that the reader left."""
+    _per_page(site.owner, 2)
+    response = _sorted(client, site.have)
+    assert _shown(response) == ['Bravo', 'Delta']
+    page = _next(client, _to_item(client, response, site.items['Delta']))
+    page = _delete_on_item_page(client, page)
+    assert _values(page) == {'sort': ['-added'], 'page': ['2']}
+    assert _shown(page) == ['Echo', 'Charlie']
+    assert site.items['Alpha'] not in site.have.items.all()
 
 
 def test_delete_on_the_item_page_of_the_default_page(client, site):
@@ -1165,8 +1299,9 @@ def test_delete_on_the_item_page_of_the_default_page(client, site):
                                        site.want)
 
 
-def test_deleted_issue_leads_back_to_the_sorted_page(client, site):
-    """So do the links above the covers to the items of deleted issues."""
+def test_deleted_issue_leads_back_to_its_place(client, site):
+    """The links above the covers to the items of deleted issues keep the
+    sort and the filter too; the way back opens the page of the item."""
     item = site.items['Bravo']
     Issue.objects.filter(id=item.issue_id).update(deleted=True)
     response = _second_sorted_page(client, site)
@@ -1174,7 +1309,10 @@ def test_deleted_issue_leads_back_to_the_sorted_page(client, site):
              if '/item/%d/' % item.id in href]
     assert len(found) == 1
     page = _get(client, urljoin(_address(response), found[0]))
-    assert _address(_back(client, page, site.have)) == _address(response)
+    back = _back(client, page, site.have)
+    assert _shown(back) == ['Bravo']
+    assert _place(back) == (_place(response)[0],
+                            {**_values(response), 'page': ['1']})
 
 
 @pytest.mark.parametrize('kind', ['series', 'publisher'])
@@ -1290,7 +1428,7 @@ def test_default_page_sends_the_queries_of_beta(client, site):
 
 @pytest.mark.parametrize('column, clicks, first_page', [
   ('Added', 1, ['Golf 5', 'Golf 4']), ('Added', 2, OLDEST_FIRST[:2]),
-  ('Issue', 1, BY_NAME[:2])])
+  ('Issue', 2, BY_NAME[:2])])
 def test_queries_do_not_grow_with_the_collection(client, site, column,
                                                  clicks, first_page):
     """The page sorted by Added, in both directions, or by Issue sends as
@@ -1322,6 +1460,26 @@ def test_queries_of_a_filtered_page_are_constant(client, site, kind):
     assert _shown(response) == ['Golf']
     assert _next(client, response) is not None
     assert _count_queries(client, url) == before
+
+
+@pytest.mark.parametrize('clicks', [0, 1])
+def test_queries_of_the_item_page_are_constant(client, site, clicks):
+    """The page of an item, by name and by Added, sends as many queries in
+    a collection of eleven items as in one of five, and reads whole items
+    only by their id."""
+    response = _sorted(client, site.have, clicks=clicks)
+    url = _address(_to_item(client, response, site.items['Bravo']))
+    before = _count_queries(client, url)
+    for number in range(6):
+        _add(client, _issue(site, 'Golf %d' % number), site.have)
+    assert _count_queries(client, url) == before
+    with CaptureQueriesContext(connection) as queries:
+        _get(client, url)
+    table = '`%s`.' % CollectionItem._meta.db_table
+    whole = [q['sql'] for q in queries if table + '`notes`' in q['sql']]
+    assert whole
+    for sql in whole:
+        assert re.search(re.escape(table) + r'`id` = \d+', sql), sql
 
 
 def test_cards_show_no_text_for_the_sort(client, site):
