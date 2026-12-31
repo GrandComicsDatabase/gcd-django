@@ -1905,6 +1905,8 @@ def test_date_without_an_issue_has_no_boxes(
     assert kinds(page) == ['text'] * 3 + ['hidden'] * 3
     row = re.findall('<tr>.*?</tr>', page.content.decode().split(
       'Keydate</td>')[1], re.S)[1]
+    # The names of the cells, which only a narrow screen shows.
+    row = re.sub('<span class="sm:hidden".*?</span>', '', row, flags=re.S)
     assert ' '.join(re.sub('<[^>]*>', ' ', row).split()) == (
       '1990-02 February 1990 1990-02-20 No issue on 1990-02')
     assert 'None' not in row
