@@ -723,7 +723,7 @@ def test_the_browser_does_not_put_an_old_choice_back(client, indexer,
     """
     After Back the lists show the date of the page: the form asks the
     browser to forget the choice, and the script right after the form
-    resets it on a page that the browser had kept.
+    resets it on a page that the browser had kept, and on no other.
     """
     bars = Bars(client.get(url.format(publisher.id)))
 
@@ -731,6 +731,7 @@ def test_the_browser_does_not_put_an_old_choice_back(client, indexer,
     for form in bars.forms:
         assert form['autocomplete'] == 'off'
         assert 'pageshow' in form['script']
+        assert 'if (event.persisted) form.reset()' in form['script']
 
 
 def test_go_does_not_send_an_old_submit_again(client, publisher):
@@ -1024,6 +1025,23 @@ def test_links_keep_the_filters_and_the_order(client, indexer, issues,
       (list_url(name, before, issues), query)] * 2
     assert [split(url) for url in bars.hrefs(' after')] == [
       (list_url(name, after, issues), query)] * 2
+
+
+@pytest.mark.parametrize('query', [{'page': '2'},
+                                   {'page': '2', 'year': '2020'}])
+@pytest.mark.parametrize('url, before, after', [
+  ('/on_sale_weekly/2020/week/10/', '/on_sale_weekly/2020/week/9/',
+   '/on_sale_weekly/2020/week/11/'),
+  ('/on_sale_monthly/1965/month/5/', '/on_sale_monthly/1965/month/4/',
+   '/on_sale_monthly/1965/month/6/'),
+])
+def test_links_without_a_query_end_with_the_path(client, publisher, url,
+                                                 before, after, query):
+    """When no part of the query is kept, the links have no lone "?"."""
+    bars = Bars(client.get(url, query))
+
+    assert bars.hrefs(' before') == [before] * 2
+    assert bars.hrefs(' after') == [after] * 2
 
 
 @pytest.mark.parametrize('name, dates', FILTERED + SORTED)
