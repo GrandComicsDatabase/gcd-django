@@ -1868,6 +1868,11 @@ def test_the_creator_page_has_a_reason_for_each_failed_request(
     texts = _failure_texts(html)
     assert set(texts) == {'login', '404', '500', '503', 'other'}
     assert len(set(texts.values())) == 5
+    for failure, cause in (
+            ('login', 'logged out'), ('404', 'does not exist'),
+            ('500', 'had an error'), ('503', 'was busy'),
+            ('other', 'did not answer')):
+        assert cause in texts[failure]
     for event in ('htmx:beforeSwap', 'htmx:sendError'):
         assert event in html
 
