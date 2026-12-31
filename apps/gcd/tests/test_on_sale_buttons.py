@@ -215,6 +215,19 @@ def test_buttons_keep_the_filters_and_the_order(client, series, address,
     assert sorted(_query(_button(client, page, show))) == sorted(query)
 
 
+@pytest.mark.parametrize('address, text', LISTS)
+def test_the_box_of_the_other_site_names_the_list(client, series, address,
+                                                  text):
+    """The box beside the buttons names the list that it opens."""
+    shown, other = 'Weekly', 'Monthly'
+    if 'monthly' in address:
+        shown, other = other, shown
+    page = client.get(address).content.decode()
+
+    assert '%s on-sale list at my.comics.org' % shown in page
+    assert '%s on-sale list at' % other not in page
+
+
 # A hand-written address can name a date that its own list does not read.
 # The other list reads it: "week" without "year" is an error there, "month"
 # without "year" opens the month of today, and a full date opens that date.
