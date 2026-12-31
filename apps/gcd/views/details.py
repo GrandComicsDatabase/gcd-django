@@ -1512,6 +1512,16 @@ def show_publisher_current_series(request, publisher_id):
                                  'gcd/search/tw_list_sortable.html', context)
 
 
+def _query_to_keep(request):
+    """
+    Return the query of a list without its page number: the filters, the
+    order and the view that the links from the list to another one keep.
+    """
+    query = request.GET.copy()
+    query.pop('page', None)
+    return query
+
+
 def _filter_issues_year_month(objects, year, month,
                               use_on_sale=False, cover=False, yearly=False):
     day = 99
@@ -1594,12 +1604,14 @@ def publisher_monthly_covers(request,
             year = return_val[0]
             month = return_val[1]
 
-    switch_date_link = "Show %s by <a href='%s'>%s</a>." % (
+    switch_date_link = format_html(
+      "Show {} by <a href='{}'>{}</a>.",
       'issues' if overview else 'covers',
       urlresolvers.reverse(url_name,
                            kwargs={'publisher_id': publisher_id,
                                    'year': year,
-                                   'month': month}),
+                                   'month': month},
+                           query=_query_to_keep(request)),
       'on-sale date' if not use_on_sale else 'publication date')
 
     start_date = datetime(year, month, 1)
@@ -3249,10 +3261,11 @@ def daily_covers(request, show_date=None, user=False):
         link_name = 'all uploaded covers' if user else 'my uploaded covers'
         other_url = urlresolvers.reverse(
           '%scovers_by_date' % ('my_' if user is False else ''),
-          kwargs={'show_date': requested_date})
+          kwargs={'show_date': requested_date},
+          query=_query_to_keep(request))
 
-        result_disclaimer = mark_safe('Switch to <a href="%s">%s</a>.' % (
-          other_url, link_name))
+        result_disclaimer = format_html(
+          'Switch to <a href="{}">{}</a>.', other_url, link_name)
     else:
         result_disclaimer = ''
 
@@ -3490,7 +3503,8 @@ def daily_changes(request, show_date=None, user=False):
         'choose_url_after': choose_url_after,
         'other_url': urlresolvers.reverse(
           '%schanges_by_date' % ('my_' if user is None else ''),
-          kwargs={'show_date': requested_date}),
+          kwargs={'show_date': requested_date},
+          query=_query_to_keep(request)),
         'creators': creators,
         'publisher_table': publisher_table,
         'brand_groups': brand_groups,
@@ -3520,15 +3534,23 @@ def _on_sale_url(request, url_name, **kwargs):
 
 
 def _other_site_link(request, list_name):
-    """Return the box that opens the same list on the other site."""
+    """
+    Return the box that opens the same list on the other site, with its
+    filters and its order. Only my.comics.org has the collection filter.
+    """
     if settings.MYCOMICS:
         site, color = 'www.comics.org', 'bg-gcd'
     else:
         site, color = 'my.comics.org', 'bg-my-comics'
+    query = _query_to_keep(request)
+    query.pop('collection', None)
+    url = request.path
+    if query:
+        url += '?' + query.urlencode()
     return format_html(
       '<div class="{} mt-1 ml-1 font-bold px-2 py-1 text-center rounded">'
       '<a class="text-white visited:text-white" href="https://{}{}">'
-      '{} at {}</a></div>', color, site, request.path, list_name, site)
+      '{} at {}</a></div>', color, site, url, list_name, site)
 
 
 def _select_on_sale_issues(request, context):
