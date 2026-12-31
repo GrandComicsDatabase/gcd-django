@@ -172,6 +172,8 @@ def test_the_name_and_its_credits_move_on_approval(
     changeset = _submit_move(client, name, right)
 
     assert changeset.change_type == CTYPES['creator']
+    # No points, as saved by the move and as a count of them gives.
+    assert changeset.imps == 0
     changeset.calculate_imps()
     assert changeset.imps == 0
     comment = changeset.comments.latest('created').text
@@ -356,6 +358,29 @@ def test_a_signature_that_came_while_the_move_waited_stops_it(
     assert changeset.state == states.REVIEWING
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize('approved', [True, False])
+def test_a_relation_that_came_while_the_move_waited_stops_it(
+        client, creators, editor, any_indexer, any_country, approved):
+    """The approval looks for a relation too, approved or in the queue."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    changeset = _submit_move(client, name, right)
+    if approved:
+        _relation(wrong, right, name)
+    else:
+        _pending_relation(any_indexer, wrong, right, name, states.PENDING)
+
+    client.force_login(_editor('approver', any_country))
+    url = reverse('process', kwargs={'id': changeset.id})
+    client.post(url, {'assign': 'Assign', 'comments': ''})
+    response = client.post(url, {'approve': 'Approve', 'comments': ''})
+
+    assert 'can no longer be moved' in response.content.decode()
+    name.refresh_from_db()
+    assert name.creator == wrong
+
+
 def _pending_edit_that_adds(creator, name, indexer):
     """Put in the queue an edit of the creator that adds the name.
 
@@ -538,6 +563,30 @@ def test_a_retracted_move_renamed_to_a_name_of_the_new_creator_stops_it(
     assert changeset.state == states.OPEN
     assert changeset.creatornamedetailrevisions.get(
       creator_name_detail=name).name == 'J. Smith'
+
+
+@pytest.mark.django_db
+def test_a_retracted_move_that_is_renamed_gets_the_points_of_the_rename(
+        client, creators, editor):
+    """The move gives no points; a rename gives those that it always gives."""
+    wrong, right = creators
+    _other_name(right, 'J. Jones')
+    move = _submit_move(client, _other_name(wrong), right)
+    assert move.imps == 0
+    _retract(client, move)
+    _submit_name(client, move, 'J. Smith', 'J. Smythe')
+    move.refresh_from_db()
+    points = move.imps
+    assert move.state == states.PENDING
+    move.retract()
+    move.discard(editor)
+
+    edit = _open_edit(client, right)
+    _submit_name(client, edit, 'J. Jones', 'J. Johns')
+    edit.refresh_from_db()
+
+    assert edit.state == states.PENDING
+    assert points == edit.imps > 0
 
 
 @pytest.mark.django_db
@@ -2294,38 +2343,32 @@ def test_the_notice_of_cloudflare_is_on_the_page_and_in_the_window(
 def test_the_move_itself_asks_the_same_queries_for_any_number_of_names(
         client, editor, any_indexer):
     """
-    The move reserves the creator and submits the change as every edit
-    does, and these two ask for each name. What the move adds to them is
-    the same for a creator with 2 names and for one with 20.
+    Only the reservation, the one of every edit, asks for each name. The
+    rest of the move asks the same for a creator with 2 names and for one
+    with 20.
     """
+    reserve = views._do_reserve
     inside = []
 
-    def counted(function):
-        """Return the function, which notes the queries that it asks."""
-        def call(*args, **kwargs):
-            """Call the function and note its queries."""
-            with CaptureQueriesContext(connection) as queries:
-                result = function(*args, **kwargs)
-            inside.append(len(queries))
-            return result
-        return call
+    def counted_reserve(*args, **kwargs):
+        """Reserve the creator, and note the queries of it."""
+        with CaptureQueriesContext(connection) as queries:
+            changeset = reserve(*args, **kwargs)
+        inside.append(len(queries))
+        return changeset
 
     added = {}
     # The first move only fills the caches of the first requests.
     for count in (1, 2, 20):
         old = _creator('Old Creator %d' % count, any_indexer)
-        names = [_other_name(old, 'Name %d' % number)
-                 for number in range(count - 1)]
-        names.append(_other_name(old))
+        names = [_other_name(old, 'Name %d' % number,
+                             NAME_TYPES['misspelled'])
+                 for number in range(count)]
         new = _creator('New Creator %d' % count, any_indexer)
-        del inside[:]
-        with patch.object(views, '_do_reserve', counted(views._do_reserve)), \
-                patch.object(Changeset, 'submit',
-                             counted(Changeset.submit)), \
+        with patch.object(views, '_do_reserve', counted_reserve), \
                 CaptureQueriesContext(connection) as move:
-            _submit_move(client, names[-1], new)
-        assert len(inside) == 2
-        added[count] = len(move) - sum(inside)
+            _submit_move(client, names[0], new)
+        added[count] = len(move) - inside.pop()
 
     assert added[2] == added[20], added
 
