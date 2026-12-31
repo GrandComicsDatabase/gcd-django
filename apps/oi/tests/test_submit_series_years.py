@@ -184,16 +184,19 @@ def test_cancel_keeps_the_typed_comment(client, indexer, series):
 
 @pytest.mark.django_db
 def test_cancel_without_a_comment_adds_none(client, indexer, series):
-    '''Cancel after a submit with only blanks as comment adds no
-    comment to the change.'''
+    '''Cancel after a submit with only blanks as comment opens the
+    change again and adds no comment to it.'''
     changeset = _open_change(series, indexer, year_began=1965)
     page = _submit(client, indexer, changeset,
                    comments='  ').content.decode()
     form = _confirm_form(page)
 
-    client.post(form['action'], {**form['hidden'],
-                                 'cancel': form['submit']['cancel']})
+    response = client.post(form['action'],
+                           {**form['hidden'],
+                            'cancel': form['submit']['cancel']})
 
+    assert response.status_code == 302
+    assert response.url == reverse('edit', kwargs={'id': changeset.id})
     assert not changeset.comments.exists()
 
 
