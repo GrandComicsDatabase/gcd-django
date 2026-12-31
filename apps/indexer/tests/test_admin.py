@@ -2,6 +2,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import date, timedelta
 from html.parser import HTMLParser
 from operator import attrgetter
 
@@ -12,6 +13,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import IntegrityError, connection, connections, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from django_recaptcha.fields import ReCaptchaField
 from rest_framework.authtoken.models import Token
 from taggit.models import Tag, TaggedItem
 
@@ -952,3 +954,198 @@ def test_staff_with_delete_permission_cannot_delete_an_indexer(client,
     response = client.post(DELETE_URL % indexer.id, {'post': 'yes'})
     assert response.status_code == 403
     assert Indexer.objects.filter(pk=indexer.id).exists()
+
+
+def _never_confirmed(client):
+    """
+    The ids of the users that the filter "Never confirmed" lists. It is
+    opened by its link on the user list.
+    """
+    page = client.get(USER_LIST_URL).content.decode()
+    link = re.search('<a href="([^"]*)">Never confirmed</a>', page)
+    assert link, 'the user list has no filter "Never confirmed"'
+    response = client.get(USER_LIST_URL + link.group(1))
+    assert response.status_code == 200
+    return {int(pk) for pk in re.findall(
+      'name="_selected_action" value="([0-9]+)"', response.content.decode())}
+
+
+def _unconfirmed(name, country, user_values=None, **indexer_values):
+    """
+    A new user with the values that a registration of ten days ago wrote,
+    with the given ones in their place.
+    """
+    user = User.objects.create_user(name, **{'is_active': False,
+                                             **(user_values or {})})
+    Indexer.objects.create(**{
+      'user': user, 'country': country, 'registration_key': 'a1b2c3',
+      'registration_expires': date.today() - timedelta(8),
+      **indexer_values})
+    return user
+
+
+def _register(client, monkeypatch, name, country):
+    """
+    Send the registration form for this name and return the new user.
+    """
+    # The check of the captcha asks a service outside the site.
+    monkeypatch.setattr(ReCaptchaField, 'validate', lambda *args: None)
+    response = client.post('/accounts/register/', {
+      'email': '%s@example.com' % name, 'first_name': name,
+      'country': country.pk, 'password': 'test-password',
+      'confirm_password': 'test-password', 'issue_detail': 1,
+      'variant_threshold': 0, 'reprint_threshold': 0,
+      'seen_privacy_policy': 'on', 'captcha': 'test'})
+    assert response.status_code == 302, response.context['form'].errors
+    return User.objects.get(email='%s@example.com' % name)
+
+
+def test_filter_tells_a_registration_from_a_closed_account(
+      admin_client, client, indexer, monkeypatch):
+    """
+    #190: of two registrations with a key that is out of date and the
+    Active box off, the filter lists the one that did not open its link,
+    not the one that did and that an administrator closed later.
+    """
+    never, closed = (
+      _register(client, monkeypatch, name, indexer.country)
+      for name in ('never', 'closed'))
+    assert _never_confirmed(admin_client) == set()
+    client.get('/accounts/confirm/%s/' % closed.indexer.registration_key)
+    closed.refresh_from_db()
+    assert closed.is_active
+    closed.is_active = False
+    closed.save()
+    Indexer.objects.filter(registration_expires__isnull=False).update(
+      registration_expires=date.today() - timedelta(1))
+
+    assert _never_confirmed(admin_client) == {never.pk}
+
+
+def test_filter_leaves_out_a_confirmed_account_with_a_typed_date(
+      admin_client, client, indexer, monkeypatch):
+    """
+    #190: an account that opened its link and did not log in is not listed,
+    also when an administrator closes it and types a date in its profile.
+    """
+    user = _register(client, monkeypatch, 'confirmed', indexer.country)
+    client.get('/accounts/confirm/%s/' % user.indexer.registration_key)
+    user.refresh_from_db()
+    assert user.is_active and user.last_login is None
+    User.objects.filter(pk=user.pk).update(is_active=False)
+    Indexer.objects.filter(user=user).update(
+      registration_expires=date.today() - timedelta(8))
+
+    assert _never_confirmed(admin_client) == set()
+
+
+def test_filter_lists_accounts_made_by_an_old_django(admin_client, indexer):
+    """
+    #190: before Django 1.8 a new user got the time of its creation as its
+    last login, and in 2013 each user got My Comics collections, confirmed
+    or not. Such a user is listed as one with no last login is.
+    """
+    now = timezone.now()
+    old = _unconfirmed('old', indexer.country,
+                       {'date_joined': now, 'last_login': now})
+    Collector.objects.create_collector(old)
+    new = _unconfirmed('new', indexer.country)
+
+    assert _never_confirmed(admin_client) == {old.pk, new.pk}
+
+
+@pytest.mark.parametrize('user_values, indexer_values', [
+  ({'is_active': True}, {}),
+  ({'last_login': timezone.now() + timedelta(1)}, {}),
+  ({}, {'is_banned': True}),
+  ({}, {'registration_expires': None}),
+  ({}, {'registration_expires': date.max}),
+])
+def test_filter_leaves_out(admin_client, indexer, user_values,
+                           indexer_values):
+    """
+    #190: the filter does not list an account that is active, that logged
+    in, that is banned, that is confirmed or that can still be confirmed.
+    """
+    listed = _unconfirmed('listed', indexer.country)
+    _unconfirmed('left_out', indexer.country, user_values, **indexer_values)
+
+    assert _never_confirmed(admin_client) == {listed.pk}
+
+
+def test_filter_leaves_out_a_key_that_ends_today(admin_client, indexer):
+    """
+    #190: the link of the mail still works on the last day of the key.
+    """
+    user = _unconfirmed('last_day', indexer.country,
+                        registration_expires=date.today())
+
+    assert _never_confirmed(admin_client) == set()
+
+    admin_client.get('/accounts/confirm/a1b2c3/')
+    user.refresh_from_db()
+    assert user.is_active
+
+
+@pytest.mark.parametrize('rows, reason', [
+  ('indexer.reservation_set', 'reservations (indexer)'),
+  ('indexer.index_credit_set', 'index credits (indexer)')])
+def test_filter_lists_an_account_with_old_index_data(
+      admin_client, indexer, row_values, rows, reason):
+    """
+    #190: old index data is no confirmation, so its account is listed. The
+    delete keeps the account and names the data (#1297).
+    """
+    user = _unconfirmed('old_data', indexer.country)
+    history = attrgetter(rows)(user)
+    history.create(**row_values[history.model])
+
+    assert _never_confirmed(admin_client) == {user.pk}
+
+    page = _select_users(admin_client, [user], post='yes').content.decode()
+    assert '<li>old_data: %s</li>' % reason in page
+    assert history.exists()
+
+
+def test_filter_leaves_out_an_account_that_used_my_comics(
+      admin_client, client, issue):
+    """
+    #190: an account that logged in and has collections is not listed, also
+    when an administrator closes it and types a date in its profile.
+    """
+    user = _member('a_member', issue)
+    client.force_login(user)
+    User.objects.filter(pk=user.pk).update(is_active=False)
+    Indexer.objects.filter(user=user).update(
+      registration_expires=date.today() - timedelta(8))
+
+    assert _never_confirmed(admin_client) == set()
+
+
+def test_filter_deletes_nothing_and_is_off_at_first(admin_client, indexer):
+    """
+    #190: the user list shows all accounts until the filter is chosen, and
+    the filter only lists.
+    """
+    user = _unconfirmed('never', indexer.country)
+    users = set(User.objects.values_list('pk', flat=True))
+
+    page = admin_client.get(USER_LIST_URL).content.decode()
+
+    assert {int(pk) for pk in re.findall(
+      'name="_selected_action" value="([0-9]+)"', page)} == users
+    assert _never_confirmed(admin_client) == {user.pk}
+    assert set(User.objects.values_list('pk', flat=True)) == users
+
+
+def test_filter_is_added_to_those_of_django(admin_client):
+    """
+    #190: the user list keeps the filters that Django gives it.
+    """
+    Group.objects.get_or_create(name='indexer')
+
+    page = admin_client.get(USER_LIST_URL).content.decode()
+
+    assert re.findall(r'<summary>\s*By (.*?)\s*</summary>', page) == [
+      'staff status', 'superuser status', 'active', 'groups',
+      'confirmation']
