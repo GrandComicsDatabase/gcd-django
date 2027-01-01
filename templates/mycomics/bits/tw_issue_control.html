@@ -74,9 +74,10 @@ Tracked in {{ total }} collections.
 <form method="POST" action="{% url 'add_to_reading_order' issue_id=issue.id %}">
       {% csrf_token %}
 <div>
-  <button class="w-full"><input class="m-0 mb-0.5 w-full btn btn-blue-editing"
+  <button class="m-0 mb-0.5 w-full btn btn-blue-editing"
     type="submit" name="confirm_selection"
-    value="{% trans 'Add This Issue To Reading List' %}"></button>
+    value="{% trans 'Add This Issue To Reading List' %}"
+    >{% trans 'Add This Issue To Reading List' %}</button>
   <select class="ms-1" name="reading_order_id">
       {% for ro_item in request.user.collector.reading_orders.all %}
     <option value="{{ ro_item.id }}" {% if request.session.reading_order_id == ro_item.id %}selected{% endif %}>{{ ro_item.name }}

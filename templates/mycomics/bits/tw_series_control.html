@@ -27,7 +27,10 @@
     <form method="POST" action="{% url 'series_subscribe' series_id=series.id %}">
         {% csrf_token %}
       <div>
-        <button class="w-full"><input class="mx-0 my-1 w-full btn btn-blue-editing" type="submit" name="confirm_selection" value="{% trans 'Subscribe Series For' %}"></button>
+        <button class="mx-0 my-1 w-full btn btn-blue-editing"
+          type="submit" name="confirm_selection"
+          value="{% trans 'Subscribe Series For' %}"
+          >{% trans 'Subscribe Series For' %}</button>
         <select class="ms-1" name="collection_id">
         {% for col_item in request.user.collector.ordered_collections %}
           <option value="{{ col_item.id }}">{{ col_item.name }}</option>
@@ -69,10 +72,10 @@
   <form method="POST" action="{% url 'my_series_issues' series_id=series.id %}">
     {% csrf_token %}
     <div>
-      <button class="w-full"><input
-        class="mt-1 m-0 w-full btn btn-blue-editing"
+      <button class="mt-1 m-0 w-full btn btn-blue-editing"
         type="submit" name="confirm_selection"
-        value="{% trans 'Add All Issues' %}"></button>
+        value="{% trans 'Add All Issues' %}"
+        >{% trans 'Add All Issues' %}</button>
       <span class="ms-1">{% trans "(without variants) to" %}</span>
       <select class="ms-1" name="collection_id">
     {% for col_item in request.user.collector.ordered_collections %}
@@ -85,10 +88,10 @@
           action="{% url 'my_series_issues' series_id=series.id %}">
   {% csrf_token %}
     <div>
-      <button class="w-full"><input
-        class="m-0 my-1 w-full btn btn-blue-editing"
+      <button class="m-0 my-1 w-full btn btn-blue-editing"
         type="submit" name="import_issues"
-        value="{% trans 'Import Issues From File' %}"></button>
+        value="{% trans 'Import Issues From File' %}"
+        >{% trans 'Import Issues From File' %}</button>
       <input class="ms-1" type="file" name="import_my_issues_to_series">
     </div>
   </form>
