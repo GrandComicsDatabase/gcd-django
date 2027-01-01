@@ -1018,6 +1018,95 @@ def test_the_count_of_credits_is_found_by_the_name(client, creators, editor,
 
 
 @pytest.mark.django_db
+def test_an_edit_finds_the_credits_by_the_name(client, creators, editor,
+                                               any_added_story):
+    """
+    The edit page of a creator and its submission ask for the credits of a
+    name as the window does: by the name alone, one time for each table.
+    """
+    name = _other_name(creators[0])
+    StoryCredit.objects.create(story=any_added_story, creator=name,
+                               credit_type=_credit_type(), is_credited=True)
+    edit = _open_edit(client, creators[0])
+    tables = ['FROM `%s` WHERE' % model._meta.db_table
+              for model in (StoryCredit, IssueCredit)]
+
+    def asked(call):
+        """Return the queries of the call on the credits of the name."""
+        with CaptureQueriesContext(connection) as queries:
+            call()
+        return [query['sql'] for query in queries
+                if any(table in query['sql'] for table in tables)
+                and '`creator_id` = %d' % name.id in query['sql']]
+
+    address = reverse('edit', kwargs={'id': edit.id})
+    data = rendered_form(client.get(address))
+    row = _row(data, '')
+    data[row + 'name'] = data[row + 'sort_name'] = 'New Name'
+    data['submit'] = 'Submit'
+    page = asked(lambda: client.get(address))
+    submission = asked(lambda: client.post(
+      reverse('process', kwargs={'id': edit.id}), data))
+
+    edit.refresh_from_db()
+    assert edit.state == states.PENDING
+    for queries in (page, submission):
+        assert len(queries) == 2
+        for sql in queries:
+            assert 'deleted' not in sql.split('WHERE')[1]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('model, values, kept, fixed', [
+  (None, {}, False, False),
+  (StoryCredit, {'deleted': True, 'is_credited': True}, False, False),
+  (IssueCredit, {'deleted': True}, False, False),
+  (StoryCredit, {}, True, False),
+  (StoryCredit, {'is_credited': True, 'credited_as': 'J.'}, True, False),
+  (StoryCredit, {'is_credited': True}, True, True),
+  (IssueCredit, {'is_credited': True}, True, False),
+])
+def test_the_credits_of_a_name_decide_what_an_edit_may_change(
+        client, creators, editor, any_added_story, model, values, kept,
+        fixed):
+    """
+    An edit cannot remove a name that a credit uses, and cannot change the
+    text of one that a story credit shows as it is. Deleted credits do not
+    count.
+    """
+    name = _other_name(creators[0])
+    if model:
+        on = {'story': any_added_story} if model is StoryCredit else \
+          {'issue': any_added_story.issue}
+        model.objects.create(creator=name, credit_type=_credit_type(), **on,
+                             **values)
+    edit = _open_edit(client, creators[0])
+
+    response = client.get(reverse('edit', kwargs={'id': edit.id}))
+    html = response.content.decode()
+    data = rendered_form(response)
+    row = _row(data, name.name)
+    field = re.search('<input[^>]*name="%sname"[^>]*>' % row, html).group()
+    assert ('readonly' in field) == fixed
+    assert ('cannot be changed, nor can the creator name be removed' in
+            html) == fixed
+    assert ('Creator names with existing credits cannot be removed.' in
+            html) == (kept and not fixed)
+
+    data[row + 'DELETE'] = 'on'
+    # A change that is saved also when the name stays.
+    new = _row(data, '')
+    data[new + 'name'] = data[new + 'sort_name'] = 'New Name'
+    data['submit'] = 'Submit'
+    client.post(reverse('process', kwargs={'id': edit.id}), data)
+
+    edit.refresh_from_db()
+    assert edit.state == states.PENDING
+    assert edit.creatornamedetailrevisions.get(
+      creator_name_detail=name).deleted != kept
+
+
+@pytest.mark.django_db
 def test_the_page_says_how_many_credits_follow(client, creators, editor):
     """The form page states the number of credits that follow the name."""
     name = _other_name(creators[0])
