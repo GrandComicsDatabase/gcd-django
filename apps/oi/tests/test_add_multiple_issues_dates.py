@@ -3284,11 +3284,10 @@ def test_next_change_is_translated(
       data_object=any_added_series.active_issues().latest('sort_code'),
       changeset=later)
 
-    content = adding_client.get(
-      reverse('compare', kwargs={'id': changeset.id}) +
-      '?lang=de').content.decode()
+    content = _words(adding_client.get(
+      reverse('compare', kwargs={'id': changeset.id}) + '?lang=de'))
 
     assert '<th> NEXT CHANGE </th>' in content
     assert re.findall(
-      r'<a href="([^"]*)"> NEXT CHANGE \(\d{4}-\d\d-\d\d\) ',
+      r'<a href="([^"]*)"> NEXT CHANGE \(\d{4}-\d\d-\d\d\)</a>',
       content) == [reverse('compare', kwargs={'id': later.id}) + '?collapse=1']
