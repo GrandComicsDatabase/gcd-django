@@ -3313,3 +3313,17 @@ def test_next_change_is_translated(
     assert re.findall(
       r'<a href="([^"]*)"> NEXT CHANGE \(\d{4}-\d\d-\d\d\)</a>',
       content) == [reverse('compare', kwargs={'id': later.id}) + '?collapse=1']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('method', METHODS)
+def test_add_forms_load_the_function_of_their_button_first(
+      adding_client, any_added_series, settings, method):
+    """The script of the form finds submitOnce, which turns off the button
+    that adds the issues, already loaded."""
+    settings.COMPRESS_ENABLED = False
+
+    page = adding_client.get(_url(any_added_series, method)).content.decode()
+
+    scripts = re.findall(r"<script[^>]* src='[^']*/js/oi/(\w+)\.js'", page)
+    assert scripts == ['submit_once', 'issuerevision_form_utils']
