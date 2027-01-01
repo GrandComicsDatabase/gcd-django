@@ -251,6 +251,28 @@ def test_question_is_in_the_language_of_the_page(client, indexer, series,
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('years, side, limit', [
+    ((1960, 1965), 'before the first year', 1970),
+    ((2003, 2005), 'after the last year', 2000)])
+def test_each_reason_is_one_phrase_to_translate(client, indexer, series,
+                                                italian, years, side, limit):
+    '''Year Began and Year Ended each have their own whole phrase to
+    translate, before the first year and after the last year.'''
+    changeset = _open_change(series, indexer, year_began=years[0],
+                             year_ended=years[1], is_current=False)
+    client.force_login(indexer)
+
+    page = client.post(
+      reverse('submit', kwargs={'id': changeset.id}) + '?lang=it',
+      {'comments': COMMENT}).content.decode()
+
+    reason = '[it] %s %d is ' + '%s %d of the publisher' % (side, limit)
+    assert '%s; %s.' % (reason % ('Year Began', years[0]),
+                        reason % ('Year Ended', years[1])) \
+        in ' '.join(page.split())
+
+
+@pytest.mark.django_db
 def test_each_tab_stop_of_the_question_is_confirm_or_cancel(
         client, indexer, series):
     '''With the keyboard, each control that the Tab key reaches sends
