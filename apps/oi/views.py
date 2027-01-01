@@ -828,13 +828,13 @@ def _has_changed_revision(changeset):
 
 
 @permission_required('indexer.can_reserve')
-def submit(request, id, confirmed=False):
+def submit(request, id):
     """
     Submit a change and go to the reservations queue.
 
     When the revision of an inline change gives submit_warnings, a page
-    asks the indexer to confirm the submission first; confirmed is True
-    when the calling view asked the same question on its own page.
+    asks the indexer to confirm the submission first. Confirm of that page,
+    and of the move page of a series, sends 'confirm'.
     """
     if request.method != 'POST':
         return _cant_get(request)
@@ -883,8 +883,7 @@ def submit(request, id, confirmed=False):
                              'one change to the data or have a comment.',
                'back_url': edit_url})
 
-    if changeset.inline() and not confirmed and \
-       'confirm' not in request.POST:
+    if changeset.inline() and 'confirm' not in request.POST:
         warnings = changeset.inline_revision().submit_warnings()
         if warnings:
             return oi_render(
@@ -5943,28 +5942,29 @@ def move_series(request, series_revision_id, publisher_id):
     publisher = publisher[0]
 
     if request.method != 'POST':
-        header_text = 'Do you want to move %s to <a href="%s">%s</a> ?' % \
-          (esc(series_revision.series.full_name()),
-           publisher.get_absolute_url(),
-           esc(publisher))
+        header_text = _('Do you want to move %(series)s to '
+                        '<a href="%(url)s">%(publisher)s</a> ?') % {
+          'series': esc(series_revision.series.full_name()),
+          'url': publisher.get_absolute_url(),
+          'publisher': esc(publisher)}
         url = urlresolvers.reverse(
           'move_series',
           kwargs={'series_revision_id': series_revision_id,
                   'publisher_id': publisher_id})
-        cancel_button = "Cancel"
-        confirm_button = "move of series %s to publisher %s" % \
-                         (series_revision.series, publisher)
+        confirm_label = _('Confirm move of series %(series)s to publisher '
+                          '%(publisher)s') % {
+          'series': series_revision.series, 'publisher': publisher}
         # the move submits the change: ask here what submit would ask
         series_revision.publisher = publisher
         return oi_render(request, 'oi/edit/confirm.html',
                          {
-                              'type': 'Series Move',
+                              'title_text': _('Confirm Series Move'),
                               'header_text': mark_safe(header_text),
                               'warning': ' '.join(
                                 series_revision.submit_warnings()),
                               'url': url,
-                              'cancel_button': cancel_button,
-                              'confirm_button': confirm_button,
+                              'cancel_button': _('Cancel'),
+                              'confirm_label': confirm_label,
                          })
     else:
         if 'cancel' in request.POST:
@@ -6009,8 +6009,7 @@ def move_series(request, series_revision_id, publisher_id):
             series_revision.publisher = publisher
             series_revision.imprint = None
             series_revision.save()
-            return submit(request, series_revision.changeset.id,
-                          confirmed=True)
+            return submit(request, series_revision.changeset.id)
 
 
 def _fields_hidden_by_series(issue_revision, old_series, new_series):
@@ -6085,15 +6084,15 @@ def move_issue(request, issue_revision_id, series_id):
                             'singleton series.', redirect=False)
 
     if request.method != 'POST':
-        header_text = "Do you want to move %s to %s ?" % \
-          (issue_revision.full_name(), series.full_name())
+        header_text = _('Do you want to move %(issue)s to %(series)s ?') % {
+          'issue': issue_revision.full_name(), 'series': series.full_name()}
         url = urlresolvers.reverse(
           'move_issue',
           kwargs={'issue_revision_id': issue_revision_id,
                   'series_id': series_id})
-        cancel_button = "Cancel"
-        confirm_button = "move of issue %s to series %s" % (
-          issue_revision, series)
+        confirm_label = _('Confirm move of issue %(issue)s to series '
+                          '%(series)s') % {
+          'issue': issue_revision, 'series': series}
         hidden_fields = _fields_hidden_by_series(
           issue_revision, issue_revision.series, series)
         if hidden_fields:
@@ -6103,12 +6102,12 @@ def move_issue(request, issue_revision_id, series_id):
             warning = ''
         return oi_render(request, 'oi/edit/confirm.html',
                                   {
-                                    'type': 'Issue Move',
+                                    'title_text': _('Confirm Issue Move'),
                                     'header_text': header_text,
                                     'warning': warning,
                                     'url': url,
-                                    'cancel_button': cancel_button,
-                                    'confirm_button': confirm_button,
+                                    'cancel_button': _('Cancel'),
+                                    'confirm_label': confirm_label,
                                   })
     else:
         if 'cancel' not in request.POST:
@@ -6440,21 +6439,19 @@ def remove_variant_revision(request, id):
         names = [show_revision_short(story, markup=False) for story in stories]
         warning = ''
         if names:
-            warning = _('These new sequences will be removed with it: '
-                        '%(sequences)s') % {'sequences': '; '.join(names)}
+            warning = 'These new sequences will be removed with it: %s' \
+                      % '; '.join(names)
         return oi_render(
           request, 'oi/edit/confirm.html',
           {
-            'title_text': _('Confirm Variant Removal'),
-            'header_text': _('Do you want to remove the new variant '
-                             '%(variant)s ?')
-                           % {'variant': revision.full_name()},
+            'type': 'Variant Removal',
+            'header_text': 'Do you want to remove the new variant %s ?'
+                           % revision.full_name(),
             'warning': warning,
             'url': urlresolvers.reverse('remove_variant_revision',
                                         kwargs={'id': id}),
-            'cancel_button': _('Cancel'),
-            'confirm_label': _('Confirm removal of variant %(variant)s')
-                             % {'variant': revision},
+            'cancel_button': 'Cancel',
+            'confirm_button': 'removal of variant %s' % revision,
           })
 
     edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})

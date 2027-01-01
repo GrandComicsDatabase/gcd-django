@@ -1,10 +1,7 @@
-import re
-
 import pytest
 
 from django.contrib.auth.models import User
 from django.urls import reverse
-from django.utils.html import escape
 
 from apps.gcd.models import (
     CodeNumberType, Creator, CreatorNameDetail, CreditType, ExternalSite,
@@ -15,7 +12,6 @@ from apps.oi.models import (
     Changeset, ChangesetComment, CoverRevision, CTYPES, ExternalLinkRevision,
     IssueCreditRevision, IssueRevision, PublisherCodeNumberRevision,
     RevisionLock, StoryRevision)
-from apps.oi.tests.test_submit_series_years import italian  # noqa: F401
 from apps.stddata.models import Script
 
 ADD_BUTTON = 'Add Variant Issue'
@@ -217,31 +213,6 @@ def test_get_names_the_sequences_and_changes_nothing(client, variant):
     assert 'Extra Cover' in content
     assert 'Confirm removal of variant' in content
     assert _contents(variant.changeset) == before
-
-
-@pytest.mark.django_db
-@pytest.mark.usefixtures('italian')
-def test_confirmation_page_is_in_the_language_of_the_page(client, variant):
-    """The title, the question, the warning and both buttons are marked
-    for translation, each as one phrase."""
-    _add_sequence(variant)
-
-    page = client.get(_url(variant) + '?lang=it').content.decode()
-
-    title, question, warning, confirm, cancel = [
-      ' '.join(text.split()) for text in re.findall(
-        '<title>(.*?)</title>.*?<h2>(.*?)</h2>.*?'
-        '<p class="comparison_highlight">(.*?)</p>.*?'
-        'name="confirm">(.*?)</button>.*?name="cancel">(.*?)</button>',
-        page, re.DOTALL)[0]]
-    assert title == 'GCD :: [it] Confirm Variant Removal'
-    assert question == '[it] Do you want to remove the new variant %s ?' \
-        % escape(variant.full_name())
-    assert warning.startswith(
-      '[it] These new sequences will be removed with it: ')
-    assert 'Extra Cover' in warning
-    assert confirm == '[it] Confirm removal of variant %s' % escape(variant)
-    assert cancel == '[it] Cancel'
 
 
 @pytest.mark.django_db
