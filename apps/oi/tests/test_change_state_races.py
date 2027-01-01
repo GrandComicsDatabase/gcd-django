@@ -127,6 +127,45 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
         change.refresh_from_db()
         assert change.approver == winner
 
+    # An editor ticks the away box while the indexer submits a change that
+    # this editor sent back, then while an indexer discards one: both wait
+    # for the change and not for each other. Whichever comes first, the
+    # submitted change ends in the general queue with one comment of the
+    # editor, and the discarded one stays discarded.
+    assigned.refresh_from_db()
+    assigned.discard(mentor)
+    editor = _editor('away_editor', any_country)
+    change = _open_change(any_indexer, any_added_publisher)
+    Changeset.objects.filter(id=change.id).update(approver=editor)
+
+    responses = _behind_held_row(
+      change, _tick_away(editor),
+      lambda: first.post(reverse('submit', kwargs={'id': change.id}), data))
+
+    assert [response.status_code for response in responses] == [302, 302]
+    change.refresh_from_db()
+    assert (change.state, change.approver) == (states.PENDING, None)
+    assert change.comments.filter(commenter=editor).count() == 1
+
+    change.discard(any_indexer)
+    editor = _editor('other_away_editor', any_country)
+    change = _open_change(any_indexer, any_added_publisher)
+    Changeset.objects.filter(id=change.id).update(approver=editor)
+    results = [None]
+    thread = threading.Thread(target=_run,
+                              args=(results, 0, _tick_away(editor)))
+
+    with _held_then_discarded(change):
+        thread.start()
+        wait_for_lock_waits('oi_changeset')
+    thread.join(60)
+
+    assert results[0].status_code == 302
+    assert Indexer.objects.get(user=editor).is_away is True
+    change.refresh_from_db()
+    assert (change.state, change.approver) == (states.DISCARDED, editor)
+    assert not change.comments.filter(commenter=editor).exists()
+
 
 @pytest.mark.django_db
 def test_the_mentor_page_leads_to_the_changes_it_gave(any_country):
@@ -269,6 +308,17 @@ def _editor(name, country):
         editor.user_permissions.add(Permission.objects.get(
           codename=codename, content_type__app_label='indexer'))
     return editor
+
+
+def _tick_away(editor):
+    """A call that sends the profile page of editor with the box ticked."""
+    client = _client(editor)
+    return lambda: client.post(
+      reverse('edit_profile', kwargs={'user_id': editor.id}),
+      {'email': 'editor@example.com', 'first_name': 'Some',
+       'last_name': 'Editor', 'country': editor.indexer.country_id,
+       'issue_detail': 1, 'cache_size': 3, 'variant_threshold': 6,
+       'reprint_threshold': 5, 'items_per_page': -1, 'is_away': 'on'})
 
 
 def _new_indexer_with_pending(name, country):
