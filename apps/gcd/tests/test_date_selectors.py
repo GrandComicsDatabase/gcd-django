@@ -730,6 +730,8 @@ def test_the_browser_does_not_put_an_old_choice_back(client, indexer,
     assert len(bars.forms) == 2
     for form in bars.forms:
         assert form['autocomplete'] == 'off'
+        assert ('const form = document.currentScript.previousElementSibling'
+                in form['script'])
         assert 'pageshow' in form['script']
         assert 'if (event.persisted) form.reset()' in form['script']
 
