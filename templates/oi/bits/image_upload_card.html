@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %}
   Upload card for one image: a drop zone and, once a file is chosen, its
   preview, name, dimensions and size. Used with static/js/oi/image_upload.js.
@@ -44,7 +45,7 @@
         <button type="button" data-upload="remove"
           class="rounded-md border border-gray-300 bg-white px-3 py-1.5
             font-medium text-gray-900 shadow-sm hover:bg-gray-50">
-          Remove
+          {% trans "Remove" %}
         </button>
         {% endif %}
       </div>
