@@ -2938,10 +2938,6 @@ FORM_TEXTS = [
   'months. For months a day is repeated in every month: enter YYYY-MM when '
   'it changes, and add the days you know in the list. Without a publication '
   'date, the key date is made from this date.',
-  'On sale date uncertain',
-  'The uncertain flag only relates to the actual entered data, therefore if '
-  'e.g. no day is entered, but the month and year are certain, the uncertain '
-  'flag is not set.',
   'Repeat every', 'days', 'weeks', 'months', 'Unit of the interval',
   'For weeks, tick the weekdays below.', 'On weekdays',
   'Only for weeks. With none ticked, the weekday of the first date is used. '
