@@ -13,13 +13,23 @@ Reviewing :: {{ revision }}
 <h1>
 {{ changeset|header_link }}
 </h1>
+{% with number=changeset.issuerevisions.count %}
 <p>
-This change adds to {{ revision.series|absolute_url }}
-published by {{ revision.series.publisher|absolute_url }}
-after issue
-<span class="changed p-1">{{ changeset.ordered_issue_revisions.0.after }}</span>
-{% if changeset.issuerevisions.count > 1 %}
-the following issues (links open in new windows):
+{% with series=revision.series|absolute_url %}
+{% with publisher=revision.series.publisher|absolute_url %}
+{% with after=changeset.ordered_issue_revisions.0.after %}
+{% blocktrans trimmed count number=number %}
+This change adds to {{ series }} published by {{ publisher }} after issue
+<span class="changed p-1">{{ after }}</span> the following issue:
+{% plural %}
+This change adds to {{ series }} published by {{ publisher }} after issue
+<span class="changed p-1">{{ after }}</span> the following issues (links
+open in new windows):
+{% endblocktrans %}
+{% endwith %}
+{% endwith %}
+{% endwith %}
+{% if number > 1 %}
 {# overflow-y-auto lets the box scroll sideways too: a table wider than #}
 {# the screen moves in it, and the page does not. #}
 <div class="overflow-y-auto">
@@ -45,9 +55,14 @@ the following issues (links open in new windows):
   <td> {{ issue.publication_date }}
   <td> {{ issue.key_date }}
   <td> {{ issue.on_sale_date_shown }}{% endif %}
-  <td> <a class="new_window" href="{% url "preview_revision" model_name=model_name id=issue.id %}" target=_blank>Preview</a>
+  <td> <a class="new_window"
+    href="{% url "preview_revision" model_name=model_name id=issue.id %}"
+    target=_blank>{% trans "Preview" %}</a>
     {% if changeset.state == states.APPROVED %}
-  <td> {% if issue.posterior %}<a href="{% url "compare" id=issue.posterior.changeset.id %}?collapse=1"> Next Change ({{ issue.posterior.modified|date:"Y-m-d" }}) {% endif %} </a>
+  <td> {% if issue.posterior %}
+    <a href="{% url "compare" id=issue.posterior.changeset.id %}?collapse=1">
+    {% trans "Next Change" %}
+    ({{ issue.posterior.modified|date:"Y-m-d" }})</a>{% endif %}
     {% endif %}
 </tr>
   {% endfor %}
@@ -64,9 +79,11 @@ Keep in mind that publication date, key date and notes will always be blank.
 {% endblocktrans %}
 {% endif %}</p>
 {% else %}
-the following issue:
-<a class="new_window" href="{% url "preview_revision" model_name=model_name id=revision.id %}" target=_blank>Preview</a>
+<a class="new_window"
+  href="{% url "preview_revision" model_name=model_name id=revision.id %}"
+  target=_blank>{% trans "Preview" %}</a>
 {% endif %}
+{% endwith %}
 {% if revision.variant_of %}
   {% include 'oi/bits/compare_variant_issue.html' %}
 {% else %}

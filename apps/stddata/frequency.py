@@ -9,7 +9,6 @@ from datetime import date
 from apps.stddata.gcddates import LAST_YEAR
 
 DAYS, WEEKS, MONTHS = 'days', 'weeks', 'months'
-UNITS = (DAYS, WEEKS, MONTHS)
 
 # No date is given past the last day of the last year of a key date.
 _LAST_ORDINAL = date(LAST_YEAR, 12, 31).toordinal()

@@ -87,8 +87,10 @@ label for screen readers, which has the name already.
     {% if formset %}
     {# On a phone held sideways the table is wider than the screen: it #}
     {# scrolls in this box, both ways with overflow-y-auto. Without the #}
-    {# max-w the cell of the form around it would grow with the table. #}
-    <div class="overflow-y-auto max-w-[calc(100vw-0.5rem)]">
+    {# grid the cell of the form around it would grow with the table, and #}
+    {# without relative the sr-only labels would widen the page. #}
+    <div class="grid grid-cols-[minmax(0,1fr)_auto]">
+    <div class="relative overflow-y-auto">
     <table class="w-full">
       {# td, not th: the th rule of the form would right-align them. #}
       <thead class="max-sm:hidden">
@@ -157,6 +159,7 @@ label for screen readers, which has the name already.
       </tr>
       {% endfor %}
     </table>
+    </div>
     </div>
     {% endif %}
   </td>
