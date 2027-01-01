@@ -239,14 +239,14 @@ def test_question_is_in_the_language_of_the_page(client, indexer, series,
       page, re.DOTALL)[0]]
     publisher = series.publisher
     assert texts == [
-      'GCD :: [it] Confirm [it] Submission',
+      'GCD :: [it] Confirm Submission',
       '[it] %s %s?' % (QUESTION, changeset),
       '[it] The years of the series are outside the years of the publisher '
       '%s: [it] [it] Year Began 1965 is [it] before the first year 1970 of '
       'the publisher; [it] [it] Year Ended 2005 is [it] after the last year '
       '2000 of the publisher. The years of the publisher may be wrong: you '
       'can still submit the change.' % publisher,
-      '[it] Confirm [it] Submission',
+      '[it] Confirm Submission',
       '[it] Cancel']
 
 
@@ -356,6 +356,30 @@ def test_series_move_asks_on_its_own_page(client, indexer, any_country,
                            {**form['hidden'],
                             'confirm': form['submit']['confirm']})
     _assert_submitted(response, changeset)
+
+
+@pytest.mark.django_db
+def test_series_move_page_has_no_half_marked_phrase(client, indexer,
+                                                    any_country, series,
+                                                    italian):
+    '''The move page is not marked for translation: its title and its
+    button stay whole, without a translated "Confirm" in front of them.'''
+    series.is_current = False
+    series.save()
+    other = Publisher.objects.create(
+      name='Other Test Publisher', country=any_country, year_began=1990,
+      year_ended=2000)
+    changeset = _open_change(series, indexer)
+    client.force_login(indexer)
+
+    page = client.get(reverse(
+      'move_series', kwargs={'series_revision_id':
+                             changeset.seriesrevisions.get().id,
+                             'publisher_id': other.id}) + '?lang=it'
+    ).content.decode()
+
+    assert 'GCD :: Confirm Series Move' in ' '.join(page.split())
+    assert '>Confirm move of series ' in page
 
 
 @pytest.mark.django_db
