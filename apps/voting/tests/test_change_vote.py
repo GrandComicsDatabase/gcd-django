@@ -242,6 +242,30 @@ def test_ballot_page_shows_only_the_own_vote(client):
 
 
 @pytest.mark.django_db
+def test_ballot_page_checks_all_the_choices_of_the_vote(client):
+    """
+    On a ballot where a voter may choose several options, the form shows
+    exactly the options of the current vote checked, and after a changed
+    vote exactly the new ones.
+    """
+    topic = _ballot()
+    topic.vote_type = VoteType.objects.create(
+      name='Test Two Choices', max_votes=2, max_winners=2)
+    topic.save()
+    topic.options.create(name='Neither', ballot_position=2)
+    client.force_login(_voter())
+
+    for names in (['For', 'Neither'], ['Against', 'Neither']):
+        ids = [topic.options.get(name=name).id for name in names]
+        client.post(reverse('vote'), {'option': ids})
+
+        page = client.get(topic.get_absolute_url()).content.decode()
+
+        assert page.count('type="checkbox" name="option"') == 3
+        assert sorted(re.findall(CHECKED, page)) == sorted(map(str, ids))
+
+
+@pytest.mark.django_db
 def test_ballot_page_before_a_vote_and_on_a_secret_ballot(client):
     """
     Before a vote the form has the Vote button and nothing checked;
