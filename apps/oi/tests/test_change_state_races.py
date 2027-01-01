@@ -217,6 +217,41 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
     assert list(change.comments.values_list('text', flat=True)) == \
         ['Unassigned.']
 
+    # The sweep writes the user of an older change, as its indexer or as
+    # the mentor who gets it, and then comes to a newer change, sent back
+    # by the same editor, who holds it while the tick writes that user:
+    # the sweep waits for the editor with no user row of its own.
+    change.discard(any_indexer)
+    for name, mentoring in (('sixth_away_editor', False),
+                            ('seventh_away_editor', True)):
+        editor = _editor(name, any_country)
+        indexer = editor
+        if mentoring:
+            indexer = User.objects.create_user('mentored')
+            Indexer.objects.create(user=indexer, country=any_country,
+                                   is_new=True, mentor=editor)
+        older = _open_change(indexer, any_added_publisher, weeks=52)
+        older.publisherrevisions.update(name='Changed')
+        newer = Changeset.objects.create(indexer=any_indexer,
+                                         state=states.OPEN, approver=editor,
+                                         change_type=CTYPES['issue'])
+        IssueRevision.clone(data_object=any_added_issue, changeset=newer)
+        Changeset.objects.filter(id=newer.id).update(created=old)
+        newer.issuerevisions.update(modified=old)
+
+        responses = _behind_held_row(
+          editor, _tick_away(editor),
+          lambda: sweeper.get(reverse('clear_issues')))
+
+        assert [response.status_code for response in responses] == [302, 200]
+        assert Indexer.objects.get(user=editor).is_away is True
+        older.refresh_from_db()
+        assert (older.state, older.approver) == (
+          (states.REVIEWING, editor) if mentoring else (states.PENDING, None))
+        newer.refresh_from_db()
+        assert (newer.state, newer.approver) == (states.DISCARDED, None)
+        older.discard(indexer)
+
 
 @pytest.mark.django_db
 def test_the_mentor_page_leads_to_the_changes_it_gave(any_country):
@@ -421,7 +456,8 @@ def _assert_one_state_change(changeset, state):
 def _behind_held_row(row, *calls):
     """
     Hold row, start calls in threads, each once the one before it waits,
-    release row once all of them wait, and return their results.
+    release row once all of them wait, and return their results.  A call
+    waits for row, or for a change that another call holds.
     """
     held, release = threading.Event(), threading.Event()
     holder = threading.Thread(target=_hold, args=(row, held, release))
@@ -433,7 +469,9 @@ def _behind_held_row(row, *calls):
     try:
         for count, thread in enumerate(threads, 1):
             thread.start()
-            wait_for_lock_waits(type(row)._meta.db_table, count)
+            wait_for_lock_waits(type(row)._meta.db_table, count,
+                                other=None if isinstance(row, Changeset)
+                                else Changeset._meta.db_table)
     finally:
         release.set()
         holder.join(30)
