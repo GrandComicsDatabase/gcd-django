@@ -27,7 +27,8 @@ from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
-                            TW_COLUMN_ALIGN_RIGHT, UncertainColumn
+                            TW_COLUMN_ALIGN_RIGHT, UncertainColumn, \
+                            price_amount, volume_number
 
 INDEXED = {
     'skeleton': 0,
@@ -1060,6 +1061,12 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def __init__(self, *args, **kwargs):
         exclude_columns = kwargs.pop('exclude_columns')
         super().__init__(*args, **kwargs)
+        # Issues alike in the sorted column follow the order of the series,
+        # else the pages repeat some of them and never show others. The
+        # columns with an order_ method do not use this.
+        for column in self.columns.iterall():
+            column.column.order_by = tables.utils.OrderByTuple(
+              (column.accessor, 'sort_code'))
         for column in exclude_columns:
             self.columns.hide(column)
             self.columns[column].column.exclude_from_export = True
@@ -1075,12 +1082,43 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         if is_descending:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .desc(nulls_last=True),
-                                           'sort_code')
+                                           '-sort_code')
         else:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'sort_code')
         return (query_set, True)
+
+    def order_volume(self, query_set, is_descending):
+        """
+        Sort by the first number in the volume, "Anno 11" as 11, or else
+        by its Roman numeral, "XVII" as 17. The number in brackets after a
+        misprint counts, "24 [34]" as 34. A volume with neither is last in
+        both directions.
+        """
+        volume = volume_number('volume')
+        if is_descending:
+            order = (volume.desc(nulls_last=True), '-sort_code')
+        else:
+            order = (volume.asc(nulls_last=True), 'sort_code')
+        return (query_set.order_by(*order), True)
+
+    def order_price(self, query_set, is_descending):
+        """
+        Sort by the amount of the first price, whatever its currency,
+        "0.00 FREE" as 0. The prices without an amount, such as "[none]",
+        are last in both directions.
+        """
+        # one key for the amount and for "last": with nulls_last the
+        # database would read each amount twice
+        last = -1 if is_descending else 10 ** 9
+        order = [models.functions.Coalesce(
+                   price_amount('price'), Value(last),
+                   output_field=models.DecimalField()),
+                 models.F('price'), models.F('sort_code')]
+        if is_descending:
+            order = [key.desc() for key in order]
+        return (query_set.order_by(*order), True)
 
     def render_isbn(self, value):
         from apps.gcd.templatetags.display import show_isbn
