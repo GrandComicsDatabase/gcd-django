@@ -407,9 +407,10 @@ class ProfileForm(AccountForm):
 
     is_away = forms.BooleanField(
       label=_('Away'), required=False,
-      help_text=_('If checked, the changes you review go to the general '
-                  'queue, now and while you are away, except those of '
-                  'indexers who are being mentored.'))
+      help_text=_('If checked, the changes under your review go to the '
+                  'general queue, and so do those submitted to you while '
+                  'you are away, except those of indexers who are being '
+                  'mentored.'))
 
     def __init__(self, *args, editor=False, **kwargs):
         """

@@ -2,9 +2,9 @@
 
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.contrib.auth.models import User, Group
-from django.core.mail import EmailMessage, send_mass_mail
+from django.core.mail import EmailMessage
 from django.template.defaultfilters import pluralize
 from django.template.loader import get_template
 from django.urls import reverse
@@ -70,9 +70,9 @@ class Indexer(models.Model):
     max_ongoing = models.IntegerField(default=0)
     is_away = models.BooleanField(
       default=False,
-      help_text='If checked, the changes this editor reviews go to the '
-                'general queue, now and while the editor is away, except '
-                'those of indexers who are being mentored.')
+      help_text='If checked, the changes under review with this editor go to '
+                'the general queue, and so do those submitted to the editor '
+                'later, except those of indexers who are being mentored.')
 
     mentor = models.ForeignKey(User, related_name='mentees', null=True,
                                on_delete=models.CASCADE, blank=True)
@@ -177,7 +177,9 @@ class Indexer(models.Model):
         Take these changes from this editor, who is away: a comment tells
         the next editor, one mail each indexer. The changes of an indexer
         who is being mentored stay, as other editors have no knowledge of
-        what this editor and the indexer are working through.
+        what this editor and the indexer are working through. The mails
+        leave once the changes are saved; one that fails goes to the log,
+        and the others still leave.
         """
         from apps.oi.models import Changeset
 
@@ -189,31 +191,35 @@ class Indexer(models.Model):
             links.setdefault(change.indexer, []).append(
               settings.SITE_URL.rstrip('/') +
               reverse('compare', kwargs={'id': change.id}))
-        mails = []
         for indexer, urls in links.items():
             count = len(urls)
             body = AWAY_MAIL % (
               settings.SITE_NAME, self, count, pluralize(count), AWAY_NOTE,
               pluralize(count), '\n'.join(urls), settings.SITE_NAME,
               settings.SITE_URL)
-            mails.append(('GCD comment', body, settings.EMAIL_INDEXING,
-                          [indexer.email]))
-        send_mass_mail(mails)
+
+            def mail_indexer(indexer=indexer, body=body):
+                """Tell this indexer about their changes."""
+                indexer.email_user('GCD comment', body,
+                                   settings.EMAIL_INDEXING)
+
+            transaction.on_commit(mail_indexer, robust=True)
 
     def release_reviews(self):
         """
         Take the active changes of this editor from them, as they go away.
         To be called before the profile is written: a request that discards
         one of the changes holds it, and then adds points to this profile.
-        Each change is locked by its primary key and then read again, as it
-        may have been closed in the meantime.
+        Each change is locked by its primary key, in the order of the id,
+        and then read again, as it may have been closed in the meantime.
         """
         reviews = self.user.approved_changeset
         ids = list(reviews.filter(state__in=states.ACTIVE)
                           .values_list('id', flat=True))
         self.release_changes([
           change for change in reviews.model.objects.select_for_update()
-          .filter(id__in=ids).prefetch_related('indexer__indexer')
+          .filter(id__in=ids).order_by('id')
+          .prefetch_related('indexer__indexer')
           if change.approver_id == self.user_id
           and change.state in states.ACTIVE])
 

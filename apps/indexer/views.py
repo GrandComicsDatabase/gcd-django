@@ -612,7 +612,8 @@ def update_profile(request, user_id=None):
     request.user.save()
     update_session_auth_hash(request, request.user)
 
-    indexer = request.user.indexer
+    # Without the points, which a change closed meanwhile may have added.
+    indexer = Indexer.objects.defer('imps').get(user=request.user)
     indexer.notify_on_approve = form.cleaned_data['notify_on_approve']
     indexer.collapse_compare_view = form.cleaned_data['collapse_compare_view']
     indexer.show_wiki_links = form.cleaned_data['show_wiki_links']

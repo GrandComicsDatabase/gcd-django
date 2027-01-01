@@ -72,6 +72,13 @@ class IndexerAdmin(admin.ModelAdmin):
             form.base_fields['mentor'].queryset = mentors
         return form
 
+    def get_queryset(self, request):
+        """
+        Leave the points out of what a save here writes: a change closed
+        while the page is being saved has just added some to them.
+        """
+        return super().get_queryset(request).defer('imps')
+
     def save_model(self, request, obj, form, change):
         """
         Take the changes from an editor who is set as away here, as their
