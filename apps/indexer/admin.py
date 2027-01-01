@@ -72,6 +72,15 @@ class IndexerAdmin(admin.ModelAdmin):
             form.base_fields['mentor'].queryset = mentors
         return form
 
+    def save_model(self, request, obj, form, change):
+        """
+        Take the changes from an editor who is set as away here, as their
+        own profile page does.
+        """
+        if 'is_away' in form.changed_data and obj.is_away:
+            obj.release_reviews()
+        super().save_model(request, obj, form, change)
+
     def has_delete_permission(self, request, obj=None):
         """
         Refuse the delete of an indexer profile, for superusers too (#991).

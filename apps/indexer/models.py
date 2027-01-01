@@ -4,8 +4,10 @@
 from django.conf import settings
 from django.db import models
 from django.contrib.auth.models import User, Group
-from django.core.mail import EmailMessage
+from django.core.mail import EmailMessage, send_mass_mail
+from django.template.defaultfilters import pluralize
 from django.template.loader import get_template
+from django.urls import reverse
 
 from apps.stddata.models import Country, Language
 from apps.gcd.models import StoryType
@@ -14,6 +16,23 @@ from apps.gcd.models import StoryType
 from apps.oi import states
 
 IMPS_FOR_APPROVAL = 3
+
+# The comment on a change that an editor who is away gives up.
+AWAY_NOTE = 'The editor is away. Another editor can take over.'
+AWAY_MAIL = """
+Hello from the %s!
+
+
+  editor %s released %d change%s of yours with the comment:
+"%s"
+
+You can view the full change%s at:
+%s
+
+thanks,
+-the %s team
+%s
+"""
 
 
 class Indexer(models.Model):
@@ -51,8 +70,9 @@ class Indexer(models.Model):
     max_ongoing = models.IntegerField(default=0)
     is_away = models.BooleanField(
       default=False,
-      help_text='If checked, changes that would go to this editor go to '
-                'the general queue.')
+      help_text='If checked, the changes this editor reviews go to the '
+                'general queue, now and while the editor is away, except '
+                'those of indexers who are being mentored.')
 
     mentor = models.ForeignKey(User, related_name='mentees', null=True,
                                on_delete=models.CASCADE, blank=True)
@@ -147,6 +167,55 @@ class Indexer(models.Model):
                 change.assign(approver=mentor, notes='')
                 assigned += 1
         return assigned
+
+    def is_mentored(self):
+        """Whether this indexer is new and an editor is their mentor."""
+        return self.is_new and self.mentor_id is not None
+
+    def release_changes(self, changes):
+        """
+        Take these changes from this editor, who is away: a comment tells
+        the next editor, one mail each indexer. The changes of an indexer
+        who is being mentored stay, as other editors have no knowledge of
+        what this editor and the indexer are working through.
+        """
+        from apps.oi.models import Changeset
+
+        changes = [change for change in changes
+                   if not change.indexer.indexer.is_mentored()]
+        Changeset.release_all(changes, AWAY_NOTE)
+        links = {}
+        for change in changes:
+            links.setdefault(change.indexer, []).append(
+              settings.SITE_URL.rstrip('/') +
+              reverse('compare', kwargs={'id': change.id}))
+        mails = []
+        for indexer, urls in links.items():
+            count = len(urls)
+            body = AWAY_MAIL % (
+              settings.SITE_NAME, self, count, pluralize(count), AWAY_NOTE,
+              pluralize(count), '\n'.join(urls), settings.SITE_NAME,
+              settings.SITE_URL)
+            mails.append(('GCD comment', body, settings.EMAIL_INDEXING,
+                          [indexer.email]))
+        send_mass_mail(mails)
+
+    def release_reviews(self):
+        """
+        Take the active changes of this editor from them, as they go away.
+        To be called before the profile is written: a request that discards
+        one of the changes holds it, and then adds points to this profile.
+        Each change is locked by its primary key and then read again, as it
+        may have been closed in the meantime.
+        """
+        reviews = self.user.approved_changeset
+        ids = list(reviews.filter(state__in=states.ACTIVE)
+                          .values_list('id', flat=True))
+        self.release_changes([
+          change for change in reviews.model.objects.select_for_update()
+          .filter(id__in=ids).prefetch_related('indexer__indexer')
+          if change.approver_id == self.user_id
+          and change.state in states.ACTIVE])
 
     def add_imps(self, value):
         old_imps = self.imps

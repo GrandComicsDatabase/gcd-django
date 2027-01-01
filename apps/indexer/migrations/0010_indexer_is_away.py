@@ -14,7 +14,8 @@ class Migration(migrations.Migration):
             name='is_away',
             field=models.BooleanField(
               default=False,
-              help_text='If checked, changes that would go to this editor '
-                        'go to the general queue.'),
+              help_text='If checked, the changes this editor reviews go to '
+                        'the general queue, now and while the editor is away, '
+                        'except those of indexers who are being mentored.'),
         ),
     ]

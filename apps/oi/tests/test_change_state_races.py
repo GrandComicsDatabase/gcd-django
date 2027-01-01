@@ -317,8 +317,9 @@ def _tick_away(editor):
       reverse('edit_profile', kwargs={'user_id': editor.id}),
       {'email': 'editor@example.com', 'first_name': 'Some',
        'last_name': 'Editor', 'country': editor.indexer.country_id,
-       'issue_detail': 1, 'cache_size': 3, 'variant_threshold': 6,
-       'reprint_threshold': 5, 'items_per_page': -1, 'is_away': 'on'})
+       'seen_privacy_policy': 'on', 'issue_detail': 1, 'cache_size': 3,
+       'variant_threshold': 6, 'reprint_threshold': 5, 'items_per_page': -1,
+       'is_away': 'on'})
 
 
 def _new_indexer_with_pending(name, country):

@@ -728,18 +728,18 @@ class Changeset(models.Model):
         the is_current flag denotes that already and we may want to use the
         last issue to date sometimes.
 
-        A change for an editor who is away goes to the general queue.
+        A change for an editor who is away goes to the general queue, unless
+        its indexer is being mentored.
         """
         if self.approver is None and (
-                self.indexer.indexer.is_new and
-                self.indexer.indexer.mentor is not None and
+                self.indexer.indexer.is_mentored() and
                 self.change_type != CTYPES['cover'] and
                 self.change_type != CTYPES['image']):
             self.approver = self.indexer.indexer.mentor
 
         editor = getattr(self.approver, 'indexer', None)
         if editor is not None and editor.is_away:
-            self.approver = None
+            editor.release_changes([self])
 
         new_state = states.PENDING
         if self.approver is not None:
@@ -855,23 +855,33 @@ class Changeset(models.Model):
         self.save()
 
     def release(self, notes=''):
+        """Take this change from its approver, who comments with notes."""
         if self.state not in states.ACTIVE or \
            self.approver is None:
             raise ErrorWithMessage(
                   "Only changes with an approver may be unassigned.")
+        self.release_all([self], notes)
 
-        if self.state in [states.DISCUSSED, states.REVIEWING]:
-            new_state = states.PENDING
-        else:
-            new_state = self.state
-
-        self.comments.create(commenter=self.approver,
-                             text=notes,
-                             old_state=self.state,
-                             new_state=new_state)
-        self.approver = None
-        self.state = new_state
-        self.save()
+    @classmethod
+    def release_all(cls, changes, notes):
+        """
+        Take these active changes from their approvers, with notes as the
+        comment of each approver. A change under review goes back to the
+        general queue, one that its indexer is editing stays with them. The
+        queries are the same for any number of changes.
+        """
+        comments = []
+        for change in changes:
+            old_state = change.state
+            if old_state in [states.DISCUSSED, states.REVIEWING]:
+                change.state = states.PENDING
+            comments.append(ChangesetComment(
+              changeset=change, commenter_id=change.approver_id, text=notes,
+              old_state=old_state, new_state=change.state))
+            change.approver = None
+            change.modified = timezone.now()
+        ChangesetComment.objects.bulk_create(comments)
+        cls.objects.bulk_update(changes, ['state', 'approver', 'modified'])
 
     def discuss(self, commenter, notes=''):
         if self.state not in [states.OPEN, states.REVIEWING] or \

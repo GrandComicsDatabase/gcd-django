@@ -424,6 +424,8 @@ def test_the_queries_do_not_grow_with_the_changes(client, country):
     """
     counts = []
     user = _user(country, editor=True)
+    # The first login of a client writes more queries than the later ones.
+    client.force_login(user)
     for names, each in ((['a'], 1), (['b', 'c', 'd', 'e'], 3)):
         for name in names:
             indexer = _indexer(country, name)

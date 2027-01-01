@@ -17,6 +17,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
 from django.urls import reverse
+from django.utils.translation import gettext_lazy as _
 
 import hashlib
 import logging
@@ -405,9 +406,10 @@ class ProfileForm(AccountForm):
       help_text=AccountForm.base_fields['cache_size'].help_text)
 
     is_away = forms.BooleanField(
-      label='Away', required=False,
-      help_text=('If checked, changes that would go to you as editor go to '
-                 'the general queue.'))
+      label=_('Away'), required=False,
+      help_text=_('If checked, the changes you review go to the general '
+                  'queue, now and while you are away, except those of '
+                  'indexers who are being mentored.'))
 
     def __init__(self, *args, editor=False, **kwargs):
         """

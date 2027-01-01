@@ -601,6 +601,9 @@ def update_profile(request, user_id=None):
         return render(request, 'indexer/profile.html', {'form': form,
                                                         'error_list': errors})
 
+    if form.cleaned_data.get('is_away') and not request.user.indexer.is_away:
+        request.user.indexer.release_reviews()
+
     request.user.first_name = form.cleaned_data['first_name']
     request.user.last_name = form.cleaned_data['last_name']
     request.user.email = form.cleaned_data['email']
