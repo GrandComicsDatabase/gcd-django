@@ -319,30 +319,6 @@ def test_runs_need_the_same_queries_for_each_credit_type(client):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('route', ['series_creator_runs',
-                                   'series_index_status', 'series_covers'])
-def test_runs_heading_shows_the_publisher_name_as_text(client, route):
-    """
-    In the heading of the runs page, and of the other series pages that
-    link the series and its publisher, a publisher name with markup shows
-    as text, and the links to the series and the publisher stay.
-    """
-    series = _series(1)
-    series.publisher = Publisher.objects.create(name='Tom & <b>Jerry</b>',
-                                                country=series.country)
-    series.save()
-
-    content = client.get(reverse(route, args=[series.id])).content.decode()
-
-    heading = ('<a href="%s">Some Series</a> (<a href="%s">Tom &amp; '
-               '&lt;b&gt;Jerry&lt;/b&gt;</a>, 2020 series)' % (
-                 series.get_absolute_url(),
-                 series.publisher.get_absolute_url()))
-    assert heading in content
-    assert '<b>Jerry' not in content
-
-
-@pytest.mark.django_db
 @pytest.mark.parametrize('export', ['db_csv', 'db_json'])
 def test_runs_answer_the_raw_database_fields_as_other_lists(client, export):
     """

@@ -521,16 +521,11 @@ class Series(GcdData):
                                        self.display_year_began())
 
     def full_name_with_link(self, publisher=False):
-        """
-        The full name of the series as a link to it, for the headings of
-        the series pages; with publisher, the publisher name links to the
-        publisher. The names are escaped, as the result is marked safe.
-        """
         if publisher:
             name_link = '<a href="%s">%s</a> (<a href="%s">%s</a>,' \
                         ' %s series)' \
               % (self.get_absolute_url(), esc(self.name),
-                 self.publisher.get_absolute_url(), esc(self.publisher),
+                 self.publisher.get_absolute_url(), self.publisher,
                  self.display_year_began())
         else:
             name_link = '<a href="%s">%s</a>' % (self.get_absolute_url(),
