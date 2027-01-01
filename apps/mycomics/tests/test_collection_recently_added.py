@@ -1723,9 +1723,10 @@ def test_item_page_names_its_collections_in_italian(
     client.force_login(getattr(site, reader))
     url = _item_url('view_item', item, site.have)
     page = client.get(url + '?lang=it').content.decode()
-    # the other collections have no order of their own
+    # the other collections have no order of their own, and only the owner
+    # is told of them
     for link in other_links:
-        assert link in page
+        assert (link in page) == (reader == 'owner')
     for link in other_links:
         page = page.replace(link, '{other}')
     shown = shown.replace('{others}', ' / '.join(['{other}'] * len(others)))
