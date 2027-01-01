@@ -2969,7 +2969,7 @@ DROPPED_TEXTS = [
 # ... those of the compare page ...
 COMPARE_TEXTS = [
   'Volume', 'Issue Number', 'Display Number', 'Publication Date', 'Key Date',
-  'On-sale Date', 'Preview',
+  'On-sale Date', 'Preview', 'Next Change',
   'The following fields are set for all issues in the issue range.',
   'Keep in mind that notes will always be blank.']
 UNDATED_TEXT = ('Keep in mind that publication date, key date and notes will '
@@ -3208,10 +3208,28 @@ def test_compare_page_of_the_dates_is_translated(
       reverse('compare', kwargs={'id': changeset.id}) +
       '?lang=de').content.decode().replace('\r\n', '\n')
 
-    assert _german(COMPARE_TEXTS[7]) in content
+    assert _german(COMPARE_TEXTS[8]) in content
     dates = ['PUBLICATION DATE', 'KEY DATE', 'ON-SALE DATE'] if dated else []
     assert [heading.strip() for heading
             in re.findall('<th>(.*?)</th>', content)][:len(dates) + 4] == [
               'VOLUME', 'ISSUE NUMBER', 'DISPLAY NUMBER', *dates, 'PREVIEW']
-    assert (_german(COMPARE_TEXTS[8]) in content) == dated
+    assert (_german(COMPARE_TEXTS[9]) in content) == dated
     assert (_german(UNDATED_TEXT) in content) == (not dated)
+
+
+@pytest.mark.django_db
+def test_heading_of_the_next_change_is_translated(
+      adding_client, any_added_series, any_indexer, add_values, german):
+    """Once the issues are added, the table has a column more: its heading
+    is translated too."""
+    page = _list(adding_client, any_added_series, add_values)
+    _post(adding_client, page, _url(any_added_series), {})
+    changeset = _new_revisions(any_added_series)[0].changeset
+    changeset.assign(approver=any_indexer, notes='')
+    changeset.approve(notes='')
+
+    content = adding_client.get(
+      reverse('compare', kwargs={'id': changeset.id}) +
+      '?lang=de').content.decode()
+
+    assert '<th> NEXT CHANGE </th>' in content
