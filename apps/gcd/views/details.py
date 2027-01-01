@@ -29,6 +29,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -3532,10 +3533,11 @@ def _on_sale_url(request, url_name, **kwargs):
     return urlresolvers.reverse(url_name, kwargs=kwargs, query=query)
 
 
-def _other_site_link(request, list_name):
+def _other_site_link(request, text):
     """
     Return the box that opens the same list on the other site, with its
     filters and its order. Only my.comics.org has the collection filter.
+    The text of the box takes the name of the other site at %(site)s.
     """
     if settings.MYCOMICS:
         site, color = 'www.comics.org', 'bg-gcd'
@@ -3549,7 +3551,7 @@ def _other_site_link(request, list_name):
     return format_html(
       '<div class="{} mt-1 ml-1 font-bold px-2 py-1 text-center rounded">'
       '<a class="text-white visited:text-white" href="https://{}{}">'
-      '{} at {}</a></div>', color, site, url, list_name, site)
+      '{}</a></div>', color, site, url, text % {'site': site})
 
 
 def _on_sale_buttons(request, period, year, number, variant, other_date):
@@ -3564,22 +3566,26 @@ def _on_sale_buttons(request, period, year, number, variant, other_date):
         shown_list, shown_date = 'on_sale_%sly', {'year': year, period: number}
     else:
         shown_list, shown_date = 'on_sale_this_%s', {}
-    other_period = 'month' if period == 'week' else 'week'
+    if period == 'week':
+        other_period, switch_text = 'month', _('Switch to Monthly')
+        box_text = _('Weekly on-sale list at %(site)s')
+    else:
+        other_period, switch_text = 'week', _('Switch to Weekly')
+        box_text = _('Monthly on-sale list at %(site)s')
     same, other = '', '_no_variant'
     if not variant:
         same, other = other, same
     return format_html(
       '<div class="flex"><div class="mt-1 flex-1"><a href="{}">'
-      '<button class="btn btn-blue">Show {} Variants</button></a></div>'
+      '<button class="btn btn-blue">{}</button></a></div>'
       '<div class="mt-1"><a href="{}">'
-      '<button class="btn btn-blue">Switch to {}ly</button>'
+      '<button class="btn btn-blue">{}</button>'
       '</a></div>{}</div>',
       _on_sale_url(request, shown_list % period + other, **shown_date),
-      'Without' if variant else 'With',
+      _('Show Without Variants') if variant else _('Show With Variants'),
       _on_sale_url(request, 'on_sale_%sly' % other_period + same,
                    **other_date),
-      other_period.capitalize(),
-      _other_site_link(request, '%sly on-sale list' % period.capitalize()))
+      switch_text, _other_site_link(request, box_text))
 
 
 def _select_on_sale_issues(request, context):
