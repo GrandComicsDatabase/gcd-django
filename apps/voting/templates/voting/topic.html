@@ -189,8 +189,10 @@ Total number of voters: {{ topic.num_voters }}
     </div>
       {% endfor %}
     {% endwith %}
+  {% trans "Vote" as button_text %}
+  {% if voted %}{% trans "Change My Vote" as button_text %}{% endif %}
   <button class="btn btn-blue-editing"><input id="vote" type="submit"
-    value="{% if voted %}{% trans "Change My Vote" %}{% else %}{% trans "Vote" %}{% endif %}"/></button>
+    value="{{ button_text }}"/></button>
 </form>
     {% endif %}
   {% endif %}
