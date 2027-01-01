@@ -1766,12 +1766,13 @@ def test_item_pages_in_italian_read_the_italian_file(
       % re.escape(_item_url('view_item', item, site.have) + '?lang=it'), page)
 
 
-def test_edit_dialog_says_its_sentence_in_the_order_of_the_language(
+def test_edit_views_say_their_sentence_in_the_order_of_the_language(
   client, site, settings, tmp_path):
-    """The dialog of the Edit button says which collection its item is
-    edited in with the one sentence of the edit page, so a language can
-    put the escaped name where it needs it. The Italian file writes the
-    words in the English order, so the test reads words of its own."""
+    """The edit page of an item and the dialog of the Edit button say
+    which collection it is edited in with one and the same sentence, so
+    a language can put the escaped name, on the page a link, where it
+    needs it. The Italian file writes the words in the English order, so
+    the test reads words of its own."""
     catalog = polib.POFile()
     catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
     catalog.append(polib.POEntry(
@@ -1789,3 +1790,6 @@ def test_edit_dialog_says_its_sentence_in_the_order_of_the_language(
                         HTTP_HX_REQUEST='true').content.decode()
     assert re.search(r'In Box &amp; &lt;Shelf&gt; si modifica\s*</h2>',
                      dialog)
+    page = client.get(url + '?lang=it').content.decode()
+    assert re.search(r'In <a href="[^"]*">Box &amp; &lt;Shelf&gt;</a> '
+                     r'si modifica\s*</p>', page)
