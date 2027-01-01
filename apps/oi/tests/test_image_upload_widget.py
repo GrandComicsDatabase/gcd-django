@@ -12,6 +12,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.loader import render_to_string
 from django.test import override_settings
 from django.urls import reverse
+from django.utils.translation import gettext, override
 
 from apps.gcd.models import (Creator, Feature, FeatureNameDetail,
                              FeatureType, ImageType)
@@ -99,6 +100,16 @@ def test_card_of_required_image_has_no_remove():
 
     assert 'data-upload="change"' in html
     assert 'data-upload="remove"' not in html
+
+
+def test_remove_button_is_in_the_language_of_the_page():
+    """The text of "Remove" comes from the translations, here the German."""
+    with override('de'):
+        html = str(BrandRevisionForm()['brand_emblem_image'])
+        translated = gettext('Remove')
+
+    assert translated != 'Remove'
+    assert translated in html
 
 
 def test_widget_of_required_image_has_no_remove():
