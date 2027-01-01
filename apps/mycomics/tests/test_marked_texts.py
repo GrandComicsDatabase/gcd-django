@@ -38,7 +38,9 @@ GERMAN = {
         'deine Sammlung.',
     'non-public collection': 'nicht oeffentliche Sammlung',
     'Issue added %(date)s': 'Heft hinzugefuegt %(date)s',
-    'In:': 'Enthalten in:',
+    'In: %(collection_link)s': 'Enthalten in: %(collection_link)s',
+    'In: %(collection_link)s Also in: %(other_links)s':
+        'Enthalten in: %(collection_link)s Auch in: %(other_links)s',
     'I own this comic.': 'Ich besitze dieses Heft.',
     'Sequence Number': 'Laufende Nummer',
     'Issue / Story': 'Heft / Geschichte',
@@ -455,15 +457,15 @@ PAGES = {
     ['>Issue added 2026-01-02</div>']),
   'item': (
     'view_item', _item, '',
-    ['Enthalten in: <a', 'Ich besitze dieses Heft.<br>'],
-    ['In: <a', 'I own this comic.<br>']),
+    ['Ich besitze dieses Heft.<br>'],
+    ['I own this comic.<br>']),
   'edit item': (
     'edit_item', _item, '', ['>Besitz:</label>'], ['>Ownership:</label>']),
   'reading list item': (
     'view_reading_order_item',
     lambda d: {'item_id': d['reading_item'].id,
                'reading_order_id': d['reading_order'].id}, '',
-    ['<h4>Enthalten in: <a'], ['<h4>In: <a']),
+    ['Enthalten in: <a'], ['In: <a']),
   'edit reading list': (
     'edit_reading_order',
     lambda d: {'reading_order_id': d['reading_order'].id}, '',
@@ -488,17 +490,21 @@ PAGES = {
     'show_issue', lambda d: {'issue_id': d['issue'].id}, '',
     ['In 1 Sammlung erfasst.', 'Ich besitze 1 Exemplar dieses Hefts.',
      '<br>1 Exemplar zum Verkauf erfasst.', '>Aendern</button>',
-     'value="Heft in eine Sammlung"', '>Heft auf www.comics.org</a>'],
+     'value="Heft in eine Sammlung"', '>Heft in eine Sammlung</button>',
+     '>Heft auf www.comics.org</a>'],
     ['Tracked in 1 collection.', 'I own 1 copy of this comic.',
      '<br>1 copy recorded as for sale.', '>Change</button>',
      'value="Add This Issue To Collection"',
+     '>Add This Issue To Collection</button>',
      '>Issue at www.comics.org</a>']),
   'series': (
     'show_series', lambda d: {'series_id': d['series'].id}, '',
-    ['value="Hefte dieser Serie waehlen"', '>ohne Varianten</option>',
+    ['value="Hefte dieser Serie waehlen"',
+     '>Hefte dieser Serie waehlen</button>', '>ohne Varianten</option>',
      'zum Hinzufuegen.', '>(ohne Varianten) nach</span>',
      '>Serie auf www.comics.org</a>', '> Im Besitz </td>'],
     ['value="Select Issues From This Series"',
+     '>Select Issues From This Series</button>',
      '>without variants</option>', 'to add.',
      '>(without variants) to</span>', '>Series at www.comics.org</a>',
      '> Owned </td>']),
@@ -779,6 +785,31 @@ def test_issue_box_reading_list_button(client, data, lang):
     """The box of the issue page adds the issue to a reading list."""
     assert 'value="%s"' % _text(lang, 'Add This Issue To Reading List') in \
         _open(client, lang, 'show_issue', {'issue_id': data['issue'].id})
+
+
+@both_languages
+def test_reading_list_item_in_two_lists(client, data, lang):
+    """
+    An item in two reading lists of its reader says where it is and where
+    it is also, as one sentence with the links to both lists.
+    """
+    other = ReadingOrder.objects.create(
+      collector=data['reading_order'].collector, name='Other List')
+    also = ReadingOrderItem.objects.create(
+      issue=data['issue'], reading_order=other, sequence_number=1)
+    here = {'item_id': data['reading_item'].id,
+            'reading_order_id': data['reading_order'].id}
+
+    content = _open(client, lang, 'view_reading_order_item', here)
+
+    assert _text(
+      lang, 'In: %(collection_link)s Also in: %(other_links)s',
+      collection_link='<a href="%s?page=1">Some Reading List</a>' % reverse(
+        'view_reading_order',
+        kwargs={'reading_order_id': data['reading_order'].id}),
+      other_links='<a href="%s">Other List</a>' % reverse(
+        'view_reading_order_item',
+        kwargs={'item_id': also.id, 'reading_order_id': other.id})) in content
 
 
 def _link_addresses(content, label):
