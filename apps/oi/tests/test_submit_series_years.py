@@ -379,7 +379,7 @@ def test_series_move_page_has_no_half_marked_phrase(client, indexer,
     ).content.decode()
 
     assert 'GCD :: Confirm Series Move' in ' '.join(page.split())
-    assert '>Confirm move of series ' in page
+    assert re.search(r'name="confirm">\s*Confirm move of series ', page)
 
 
 @pytest.mark.django_db
