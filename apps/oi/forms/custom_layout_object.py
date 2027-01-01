@@ -98,10 +98,13 @@ class Formset(LayoutObject):
 
 class FormsetTabHolder(TabHolder):
     """
-    Opens the first tab with errors, also looking at the formsets of a tab.
+    Opens the first tab with errors, also looking at the formsets of a tab
+    and at the fields that an error of the form as a whole is about.
 
     The formsets are not fields of the form, so TabHolder does not know
-    about their errors when it selects the tab to open.
+    about their errors when it selects the tab to open. An error raised in
+    clean() of the form is tied to no field either; the form names the
+    fields it is about in form_error_fields.
     """
 
     def render(self, form, context, *args, **kwargs):
@@ -109,9 +112,11 @@ class FormsetTabHolder(TabHolder):
           tab for tab in self.fields
           if any(isinstance(field, Formset) and field.has_errors(context)
                  for field in tab.fields)]
+        self.form_error_fields = getattr(form, 'form_error_fields', [])
         return super().render(form, context, *args, **kwargs)
 
     def first_container_with_errors(self, errors):
+        errors = [*errors, *self.form_error_fields]
         for tab in self.fields:
             if tab in self.tabs_with_formset_errors or \
                any(error in tab for error in errors):

@@ -20,6 +20,8 @@ each deployment's ``/api/v2/schema/`` documents only its own surface.
 
 from django.conf import settings
 from django.urls import include, path
+from django.utils.decorators import method_decorator
+from django.views.decorators.debug import sensitive_post_parameters
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularRedocView,
@@ -65,6 +67,7 @@ class V2CrossCuttingViewMixin:
     )
 
 
+@method_decorator(sensitive_post_parameters('password'), name='dispatch')
 class V2ObtainAuthTokenView(V2CrossCuttingViewMixin, ObtainAuthToken):
     """Issue DRF auth tokens under the v2 rate-limiting policy."""
 
