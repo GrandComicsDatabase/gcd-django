@@ -469,8 +469,8 @@ def test_refusals_in_the_language_of_the_page(client, italian):
     client.force_login(_voter())
     url = reverse('vote') + '?lang=it'
 
-    two_ballots = client.post(url, {'option': ids}).content.decode()
-    not_open = client.post(url, {'option': ids[0]}).content.decode()
+    two_ballots = client.post(url, {'option': ids}, follow=True)
+    not_open = client.post(url, {'option': ids[0]}, follow=True)
 
-    assert '[it] ' + ONE_BALLOT in two_ballots
-    assert '[it] ' + NOT_OPEN in not_open
+    assert '[it] ' + ONE_BALLOT in two_ballots.content.decode()
+    assert '[it] ' + NOT_OPEN in not_open.content.decode()
