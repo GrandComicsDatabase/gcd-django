@@ -36,7 +36,8 @@ BESIDE = ("keyDate(parsePubDate(row.text, months),"
 # Runs the page itself on boxes made here: reads from stdin the boxes, as
 # [id or name, value, attributes, value at the load if another one], and
 # what the editor types, as [id or
-# name, value]; prints the boxes after the load and after each of these.
+# name, value] and the event when it is not the typing; prints the boxes
+# after the load and after each of these.
 RUN_PAGE = '''
 const fs = require('fs');
 const page = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -63,11 +64,15 @@ function wrap(found) {
     return wrapped;
   };
   const known = {
-    0: found[0], length: found.length, bind,
+    0: found[0], length: found.length, bind, on: bind,
     change: listener => bind('change', listener),
     each: visit => { found.forEach(box => visit.call(box)); return wrapped; },
     add: more => wrap(found.concat(more[0])),
     attr: name => found.length ? found[0].attributes[name] : undefined,
+    prop: (name, value) => {
+      found.forEach(box => { box[name] = value; });
+      return wrapped;
+    },
     val: (...value) => {
       if (!value.length) return found.length ? found[0].value : undefined;
       found.forEach(box => { box.value = value[0]; });
@@ -81,19 +86,22 @@ function wrap(found) {
     get: (own, name) => name in own ? own[name] : () => wrapped});
   return wrapped;
 }
-globalThis.document = {};
+globalThis.document = {listeners: []};
+globalThis.window = boxes.find(box => box.name == 'window') ||
+  {listeners: []};
 globalThis.$ = what => typeof what == 'function' ? what() : wrap(find(what));
 $.fn = {};
 require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));
 const state = () => Object.assign(
   Object.fromEntries(boxes.map(box => [box.name, box.value])),
-  {beside: added[0].shown ? added[0].text : ''});
+  {beside: added[0].shown ? added[0].text : '',
+   off: boxes.filter(box => box.disabled).map(box => box.name)});
 const states = [state()];
-page.typed.forEach(([name, value]) => {
+page.typed.forEach(([name, value, event]) => {
   const box = boxes.find(one => one.name == name);
   box.value = value;
   box.listeners.forEach(([type, listener]) => {
-    if (type == (/key_date$/.test(name) ? 'change' : 'input')) {
+    if (type == (event || (/key_date$/.test(name) ? 'change' : 'input'))) {
       listener.call(box);
     }
   });
@@ -300,6 +308,25 @@ def _key_date(language, text, on_sale='', rule=('', '1980-04-00'), typed='',
   ('hi', 'जनवरी 1990', '1990-01-00'),
   ('en', 'constructor 1990', ''),
   ('vi', 'tháng 11 1990', '1990-11-00'),
+  # a quarter tells its year, no month
+  ('en', 'First Quarter 1956', '1956-00-00'),
+  ('en', 'Second quarter 1956', '1956-00-00'),
+  ('en', 'Third Quarter of 1956', '1956-00-00'),
+  ('en', 'Fourth Quarter, 1956', '1956-00-00'),
+  ('en', '1956, 4th Quarter', '1956-00-00'),
+  ('fr', '1er trimestre 1990', '1990-00-00'),
+  ('fr', '2e trimestre 1990', '1990-00-00'),
+  ('fr', '2ème trimestre1990', '1990-00-00'),
+  ('fr', '3ième. trimestre 1990', '1990-00-00'),
+  ('fr', '4º Trimestre de 1990', '1990-00-00'),
+  ('fr', 'premier trimestre 1990', '1990-00-00'),
+  ('fr', 'Deuxième trimestre 1990', '1990-00-00'),
+  ('fr', 'second trimestre 1990', '1990-00-00'),
+  ('fr', 'troisième trimestre 1990', '1990-00-00'),
+  ('fr', 'quatrième trimestre 1990', '1990-00-00'),
+  ('it', 'II trimestre 1990', '1990-00-00'),
+  ('fr', '4e trimestre 1990 [Novembre]', '1990-11-00'),
+  ('fr', '1er trimestre', ''),
   ('vi', 'tháng 1 1990', '1990-01-00'),
   ('sr', 'ЈУН 1990', '1990-06-00'),
   ('sr', 'jун 1990', '1990-06-00'),
@@ -311,8 +338,10 @@ def _key_date(language, text, on_sale='', rule=('', '1980-04-00'), typed='',
   ('es', 'martes 11 de febrero de 1941', ''),
   ('en', 'Marvel, May 1990', ''),
   ('en', 'Feburary 2018', ''),
-  ('fr', '2e trimestre 1990', ''),
-  ('it', 'II trimestre 1990', ''),
+  ('en', 'Quarter 1990', ''),
+  ('en', '5th Quarter 1990', ''),
+  ('en', 'First Quarterly 1990', ''),
+  ('fr', '1941 trimestre', ''),
   ('en', 'listopad 1990', ''),
   ('pl', 'Май 1990', ''),
   ('gn', 'jasyapy 1990', ''),
@@ -364,6 +393,9 @@ def test_key_date_of_a_typed_text(language, text, key_date):
   ('1990', '1990-01', '1990-01-00'),
   ('1990', '1989-12-28', '1990-00-00'),
   ('uke 27 1980', '1980-07-01', '1980-07-01'),
+  ('2e trimestre 1990', '1990-05-07', '1990-05-07'),
+  ('2e trimestre 1990', '1990-05', '1990-05-00'),
+  ('2e trimestre 1990', '1989-12-28', '1990-00-00'),
   ('2004年4月', '2004-04-10', '2004-04-10'),
   # winter: by when the issue came out, as the wiki page Keydate says
   ('Winter 1940-1941', '1941', '1941-01-00'),
@@ -510,7 +542,7 @@ def _one_issue(typed, key='', text='', on_sale='', saved='',
   ({'text': 'May 1990', 'key': '1990-05-00', 'saved': '1990-05-00'},
    [('publication_date', 'June 95'), ('publication_date', 'Jnue 1995'),
     ('publication_date', '2e trimestre 1995')],
-   ['1990-05-00', '', '', '']),
+   ['1990-05-00', '', '', '1995-00-00']),
   ({'key': '1990-05-00', 'saved': '1990-05-00'},
    [('on_sale_date', '1990-06-07'), ('on_sale_date', '')],
    ['1990-05-00', '1990-06-07', '1990-05-00']),
@@ -620,3 +652,14 @@ def test_row_of_the_list_after_a_step_back(key, key_dates):
       [('dates-0-publication_date', 'July 1990')])
 
     assert [state['dates-0-key_date'] for state in states] == key_dates
+
+
+def test_second_click_on_submit_finds_the_button_off():
+    """The button that adds the issues is off once the form is sent, and on
+    again when the browser comes back to the page."""
+    states = _run_page(
+      [['number_of_issues', '2'], ['add', ''], ['preview', ''],
+       ['window', '']],
+      [('number_of_issues', '2', 'submit'), ('window', '', 'pageshow')])
+
+    assert [state['off'] for state in states] == [[], ['add'], []]

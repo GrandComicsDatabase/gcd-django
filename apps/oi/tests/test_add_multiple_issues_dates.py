@@ -350,6 +350,9 @@ KEY_DATE_EMPTY = (
 KEY_DATE_FOR_ON_SALE = (
   'The key date is empty, but there is an on-sale date. Enter the key date '
   'as YYYY-MM-DD, with 00 for an unknown month or day.')
+FIRST_DATE_WRONG = (
+  'The date "%s" is not valid: the month and the day must exist. Enter it '
+  'as YYYY-MM-DD or YYYY-MM.')
 KEY_DATE_WRONG = (
   'The key date "%s" is not valid: the day must exist, in a year from 1700 '
   'to 2099. Enter it as YYYY-MM-DD, with 00 for an unknown month or day.')
@@ -1607,7 +1610,7 @@ def test_error_of_the_form_keeps_the_list_as_typed(
   ({'date_interval': '0'}, 'date_interval',
    'Ensure this value is greater than or equal to 1.'),
   ({'date_pattern': '{month}'}, 'date_pattern', 'Include {year}.'),
-  ({'first_date': 'abc'}, 'first_date', 'Enter a valid date.'),
+  ({'first_date': 'abc'}, 'first_date', FIRST_DATE_WRONG % 'abc'),
   ({'first_date': '2099-06-01'}, 'first_date', DATES_DO_NOT_FIT)])
 def test_each_error_of_the_form_keeps_the_list(
       adding_client, any_added_series, add_values, button, change, field,
@@ -1622,7 +1625,7 @@ def test_each_error_of_the_form_keeps_the_list(
                  button=button)
 
     assert page.context['form'].errors[field] == [error]
-    assert error in page.content.decode()
+    assert error in unescape(page.content.decode())
     assert 'dates-TOTAL_FORMS' in _rendered(page, action)
     assert _texts(_rows(page, action)) == TYPED_LIST
     assert _ticked(_rows(page, action)) == ['1990-04-15']
@@ -2130,15 +2133,18 @@ def test_month_as_first_date_is_refused_where_a_day_is_needed(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('first_date', ['1990', '1990-13', '01-1990'])
+@pytest.mark.parametrize('name', ['first_date', 'first_on_sale_date'])
+@pytest.mark.parametrize('typed', [
+  '1990', '1990-13', '01-1990', '1990-02-31'])
 def test_first_date_that_is_no_month_and_no_day_is_refused(
-      adding_client, any_added_series, add_values, first_date):
-    """Only YYYY-MM-DD and YYYY-MM are a first date."""
+      adding_client, any_added_series, add_values, name, typed):
+    """Only YYYY-MM-DD and YYYY-MM are a first date; the error names the
+    wrong date, says why it is wrong and how to enter it."""
     page = _list(adding_client, any_added_series, add_values,
-                 first_date=first_date)
+                 **{name: typed})
 
-    assert page.context['form'].errors['first_date'] == [
-      'Enter a valid date.']
+    assert page.context['form'].errors[name] == [FIRST_DATE_WRONG % typed]
+    assert FIRST_DATE_WRONG % typed in unescape(page.content.decode())
 
 
 def _days_shown(response):
@@ -2956,6 +2962,7 @@ LIST_TEXTS = [
   'No issue on %(day)s',
   'The on-sale date "%(value)s" is not valid: the day must exist, in a year '
   'from %(first)d to %(last)d.',
+  'The date "%(value)s" is not valid: the month and the day must exist.',
   'Enter it as %(formats)s.', 'or']
 # The capitals of _german do not change these, so their translation is real.
 FORMAT_TEXTS = {'YYYY-MM-DD': 'JJJJ-MM-TT', 'YYYY-MM': 'JJJJ-MM',
@@ -3087,6 +3094,21 @@ def test_form_of_the_dates_is_translated(
     assert [str(name) for _, name
             in page.context['form'].fields['date_weekdays'].choices] == [
               'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('name', ['first_date', 'first_on_sale_date'])
+def test_wrong_first_date_is_translated(
+      adding_client, any_added_series, add_values, german, name):
+    """The error of a first date has no English text left."""
+    action = _url(any_added_series)
+    page = _post_german(
+      adding_client, adding_client.get(action), action,
+      dict(add_values, number_of_issues='2', **{name: '1990-02-31'}))
+
+    assert page.context['form'].errors[name] == [
+      _german(FIRST_DATE_WRONG).replace(
+        'YYYY-MM-DD OR YYYY-MM', 'JJJJ-MM-TT OR JJJJ-MM') % '1990-02-31']
 
 
 @pytest.mark.django_db
