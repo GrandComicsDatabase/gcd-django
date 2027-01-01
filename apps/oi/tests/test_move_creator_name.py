@@ -2105,8 +2105,6 @@ def test_an_edit_is_no_move_when_the_name_came_without_a_change(
       signature=CreatorSignature.objects.create(creator=right,
                                                 name='Scrawl'))
     edit = _open_edit(client, right)
-    client.post(reverse('process', kwargs={'id': edit.id}),
-                {'submit': 'Submit', 'comments': ''})
     edit.submit()
 
     compare = client.get(reverse('compare', kwargs={'id': edit.id}))
@@ -2255,8 +2253,6 @@ def test_more_names_ask_no_more_for_the_creator_revision(
         for number in range(names):
             _other_name(creator, 'Name %d' % number)
         edit = _open_edit(client, creator)
-        client.post(reverse('process', kwargs={'id': edit.id}),
-                    {'submit': 'Submit', 'comments': ''})
         edit.submit()
         client.force_login(approver)
         process = reverse('process', kwargs={'id': edit.id})
