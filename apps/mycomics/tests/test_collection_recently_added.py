@@ -15,11 +15,12 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import clear_url_caches, reverse
 from django.utils.functional import Promise
+from django.utils.html import escape
 
 from apps.gcd.models import Issue, Publisher, Series
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
-from apps.mycomics.models import CollectionItem, Collector, \
+from apps.mycomics.models import Collection, CollectionItem, Collector, \
                                  ConditionGradeScale, Location, \
                                  PurchaseLocation
 from apps.stddata.models import Country, Language
@@ -1675,19 +1676,60 @@ def test_reader_gets_the_sort_links_alone(client, site, reader):
         assert text not in html
 
 
-def test_item_page_names_its_collection_in_italian(client, site, settings,
-                                                   tmp_path):
-    """The word before the name of the collection on the page of an item
-    is looked up in the language of the page. The Italian file writes it
-    as English does, so the test reads a word of its own."""
+# who reads, the collections that the item is also in, the sentence as its
+# msgid, a translation that puts its parts in another order, and that
+# translation on the page
+SENTENCES = [
+  ('owner', (), 'In: %(collection_link)s',
+   'Dentro %(collection_link)s', 'Dentro {have}'),
+  ('owner', ('Box <2>', 'A & B'),
+   'In: %(collection_link)s Also in: %(other_links)s',
+   'Anche %(other_links)s; qui %(collection_link)s',
+   'Anche {others}; qui {have}'),
+  ('reader', ('Box <2>',), 'In: %(collection_link)s / %(indexer)s',
+   'Di %(indexer)s: %(collection_link)s',
+   'Di Some &lt;&amp;&gt; Owner: {have}')]
+
+
+@pytest.mark.parametrize('reader, others, msgid, msgstr, shown', SENTENCES)
+def test_item_page_names_its_collections_in_italian(
+  client, site, settings, tmp_path, reader, others, msgid, msgstr, shown):
+    """The page of an item says where the item is in one sentence of the
+    language of the page, which orders its parts as it needs: the shown
+    collection, then for its owner the other collections of the item, and
+    for another reader the owner. All names are escaped. The Italian file
+    writes the sentences as English does, so the test reads words of its
+    own."""
     catalog = polib.POFile()
     catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
-    catalog.append(polib.POEntry(msgid='In:', msgstr='Dentro:'))
+    catalog.append(polib.POEntry(msgid=msgid, msgstr=msgstr))
     folder = tmp_path / 'it' / 'LC_MESSAGES'
     folder.mkdir(parents=True)
     catalog.save_as_mofile(str(folder / 'django.mo'))
     settings.LOCALE_PATHS = [str(tmp_path)]
-    url = _item_url('view_item', site.items['Alpha'], site.have)
+    site.have.name = 'Box & <Shelf>'
+    site.have.public = True
+    site.have.save()
+    site.owner.first_name = 'Some <&>'
+    site.owner.save()
+    item = site.items['Alpha']
+    other_links = []
+    for name in others:
+        other = Collection.objects.create(collector=site.owner.collector,
+                                          name=name)
+        item.collections.add(other)
+        other_links.append('<a href="%s">%s</a>' % (
+          _item_url('view_item', item, other), escape(name)))
+    client.force_login(getattr(site, reader))
+    url = _item_url('view_item', item, site.have)
     page = client.get(url + '?lang=it').content.decode()
-    assert re.search(r'Dentro: <a href="[^"]*">%s</a>'
-                     % re.escape(site.have.name), page)
+    # the other collections have no order of their own
+    for link in other_links:
+        assert link in page
+    for link in other_links:
+        page = page.replace(link, '{other}')
+    shown = shown.replace('{others}', ' / '.join(['{other}'] * len(others)))
+    start, end = shown.split('{have}')
+    assert re.search(re.escape(start)
+                     + r'<a href="[^"]*">Box &amp; &lt;Shelf&gt;</a>'
+                     + re.escape(end) + r'\s*</div>', page)
