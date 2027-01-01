@@ -11,6 +11,7 @@ from django.db import IntegrityError
 from django.forms.utils import pretty_name
 from django.forms.widgets import TextInput
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext_lazy
 from markdownx.widgets import MarkdownxWidget
 
 from apps.gcd.models import ImageType, SourceType
@@ -568,6 +569,7 @@ ISSUE_LABELS = {
     'indicia_publisher': 'Indicia/colophon publisher',
     'indicia_pub_not_printed': 'Indicia/colophon pub. not printed',
     'key_date': 'Keydate',
+    'on_sale_date_uncertain': gettext_lazy('On sale date uncertain'),
     'isbn': 'ISBN',
     'no_isbn': 'No ISBN',
     'rating': "Publisher's age guidelines",
@@ -631,9 +633,10 @@ ISSUE_HELP_TEXTS = {
         '07 for Summer, 10 for Fall and 01 or 12 for Winter (in the '
         'northern hemisphere, shift accordingly in the southern).',
     'on_sale_date_uncertain':
-        'The uncertain flag only relates to the actual entered data, '
-        'therefore if e.g. no day is entered, but the month and year are '
-        'certain, the uncertain flag is not set.',
+        gettext_lazy(
+          'The uncertain flag only relates to the actual entered data, '
+          'therefore if e.g. no day is entered, but the month and year are '
+          'certain, the uncertain flag is not set.'),
     'indicia_frequency':
         'If relevant, the frequency of publication specified in the '
         'indicia, which may not match the actual publication schedule. '
