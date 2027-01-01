@@ -2,7 +2,7 @@ import calendar
 import django.urls as urlresolvers
 from django.db import models
 from django.contrib.contenttypes.prefetch import GenericPrefetch
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
@@ -168,6 +168,23 @@ class CreatorNameDetail(GcdData):
             deleted=False, signature__creator=self.creator_id).exists() or
           self.storycreditrevision_set.active_set().exclude(
             signature__isnull=True, signed_as='').exists())
+
+    def count_credits(self):
+        """
+        Return the number of credits that use the name, and how many of its
+        story credits show the name as it is. The window that moves a name
+        and the edit form of a creator use them.
+        """
+        # With "deleted" in the condition, MySQL reads the index of all the
+        # credits that are not deleted, instead of only those of the name.
+        in_use = Q(deleted=False)
+        stories = self.storycredit_set.aggregate(
+          number=Count('id', filter=in_use),
+          as_it_is=Count('id', filter=in_use & Q(is_credited=True,
+                                                 credited_as='')))
+        issues = self.issuecredit_set.aggregate(
+          number=Count('id', filter=in_use))
+        return stories['number'] + issues['number'], stories['as_it_is']
 
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):

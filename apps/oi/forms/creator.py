@@ -185,10 +185,9 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
                self.instance.creator_name_detail.type.id in [1, 3, 4, 6, 9]:
                 self.fields['type'].queryset |= NameType.objects.filter(
                   id=self.instance.creator_name_detail.type.id)
-            if self.instance.creator_name_detail.storycredit_set\
-                                                .filter(deleted=False).count()\
-                or self.instance.creator_name_detail.issuecredit_set\
-                                                .filter(deleted=False).count()\
+            credits, credits_as_it_is = \
+                self.instance.creator_name_detail.count_credits()
+            if credits \
                 or self.instance.creator_name_detail.storycreditrevision_set\
                                                     .active_set().exists()\
                 or self.instance.creator_name_detail.issuecreditrevision_set\
@@ -196,8 +195,7 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
                 self.no_delete = True
                 self.fields['name'].help_text = \
                     'Creator names with existing credits cannot be removed.'
-            if self.instance.creator_name_detail.storycredit_set.filter(
-               is_credited=True, credited_as='', deleted=False).count():
+            if credits_as_it_is:
                 self.fields['name'].widget.attrs['readonly'] = 'true'
                 self.fields['name'].help_text = \
                   'The name of a creator name with existing credits marked as'\
@@ -219,21 +217,10 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
 class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO workaround, better to not allow the removal, see above
-        if form.instance.creator_name_detail:
-            if form.instance.creator_name_detail.storycredit_set\
-                                                .filter(deleted=False).count()\
-              or form.instance.creator_name_detail.issuecredit_set\
-                                                .filter(deleted=False).count()\
-              or form.instance.creator_name_detail.storycreditrevision_set\
-                                                  .active_set().exists()\
-              or form.instance.creator_name_detail.issuecreditrevision_set\
-                                                  .active_set().exists():
-                form.cleaned_data['DELETE'] = False
-                return False
-        if form.instance.creator_name_detail:
-            if form.instance.creator_name_detail.is_official_name:
-                form.cleaned_data['DELETE'] = False
-                return False
+        # The form has found already whether the name must stay.
+        if getattr(form, 'no_delete', False):
+            form.cleaned_data['DELETE'] = False
+            return False
         return super(CustomInlineFormSet, self)._should_delete_form(form)
 
     def clean(self):
