@@ -3,6 +3,7 @@ image upload card."""
 
 import io
 
+import polib
 import pytest
 from PIL import Image as pyImage
 
@@ -100,6 +101,23 @@ def test_card_of_required_image_has_no_remove():
 
     assert 'data-upload="change"' in html
     assert 'data-upload="remove"' not in html
+
+
+@pytest.mark.parametrize('form_class, name', IMAGE_FIELDS)
+def test_image_label_is_in_the_language_of_the_page(form_class, name,
+                                                    settings, tmp_path):
+    """The label of each image is taken from the German message file."""
+    label = str(form_class()[name].label)
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
+    catalog.append(polib.POEntry(msgid=label, msgstr='Ein Bild'))
+    folder = tmp_path / 'de' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+
+    with override('de'):
+        assert form_class()[name].label == 'Ein Bild'
 
 
 def test_remove_button_is_in_the_language_of_the_page():
