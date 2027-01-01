@@ -86,11 +86,12 @@ def clear_reservations(request=None, changes=None):
     # imported here, as apps.oi.views imports this module through
     # apps.oi.templatetags.editing
     from apps.oi.views import validate_changeset_revisions
-    submitted_list = []
-    discarded_list = []
     # In the order of the id, as Indexer.release_reviews locks them, so
     # that neither request waits for a change while it holds the other's.
-    for changeset in sorted(changes, key=lambda change: change.id):
+    changes = sorted(changes, key=lambda change: change.id)
+    submitted_list = []
+    discarded_list = []
+    for changeset in changes:
         # Lock the change, as the views that change its state do, and leave
         # alone a change submitted or discarded in the meantime.
         changeset = Changeset.objects.select_for_update().filter(
