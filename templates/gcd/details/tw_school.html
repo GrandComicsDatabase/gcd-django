@@ -3,6 +3,7 @@
 {% load static %}
 {% load i18n %}
 {% load credits %}
+{% load display %}
 {% load django_tables2 %}
 
 {% block title %}
@@ -40,7 +41,7 @@
     <tr class="hover:bg-blue-50 [&>td]:px-1">
       <td> <a href="{{ degree.get_absolute_url }}">{{ degree.degree }}</a> </td>
       <td> <a href="{{ degree.creator.get_absolute_url }}">{{ degree.creator }}</a> </td>
-      <td> {{ degree.degree_year|default:"-" }} </td>
+      <td> {{ degree|uncertain_year:"degree_year"|default:"-" }} </td>
     </tr>
     {% endfor %}
   </table>

@@ -2,6 +2,8 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import date, timedelta
+from html.parser import HTMLParser
 from operator import attrgetter
 
 import pytest
@@ -11,6 +13,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import IntegrityError, connection, connections, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from django_recaptcha.fields import ReCaptchaField
 from rest_framework.authtoken.models import Token
 from taggit.models import Tag, TaggedItem
 
@@ -150,6 +153,155 @@ def test_page_opens_for_staff_who_can_only_view_it(client, indexer):
 
     assert response.status_code == 200
     assert b'<select name="mentor"' not in response.content
+
+
+class _FormFields(HTMLParser):
+    """
+    The fields of a rendered admin page, as a browser would send them.
+    """
+
+    def __init__(self):
+        """Start with no fields."""
+        super().__init__()
+        self.data = {}
+        self._name = None
+
+    def handle_starttag(self, tag, attrs):
+        """Keep the value of an input or of the selected options."""
+        attrs = dict(attrs)
+        if tag == 'input' and attrs.get('name'):
+            kind = attrs.get('type')
+            if kind == 'submit' or (kind == 'checkbox'
+                                    and 'checked' not in attrs):
+                return
+            # A checked box without a value is sent as "on".
+            default = 'on' if kind == 'checkbox' else ''
+            self.data[attrs['name']] = attrs.get('value', default)
+        elif tag in ('select', 'textarea'):
+            self._name = attrs.get('name')
+            if tag == 'textarea':
+                self.data[self._name] = ''
+        elif tag == 'option' and self._name and 'selected' in attrs:
+            self.data.setdefault(self._name, []).append(attrs['value'])
+
+    def handle_data(self, data):
+        """Keep the text of a textarea."""
+        if isinstance(self.data.get(self._name), str):
+            self.data[self._name] += data
+
+    def handle_endtag(self, tag):
+        """Close a list or a textarea."""
+        if tag in ('select', 'textarea'):
+            self._name = None
+
+
+def _fields(response):
+    """
+    The fields of the rendered page, to be sent back with the Save button.
+    """
+    parser = _FormFields()
+    parser.feed(response.content.decode())
+    return {**parser.data, '_save': 'Save'}
+
+
+def _log_in(client, kind):
+    """
+    Log the client in as a superuser, or as a staff member who may add and
+    change indexers but not see the users.
+    """
+    if kind == 'superuser':
+        user = User.objects.create_superuser('a_superuser')
+    else:
+        user = _staff('view_indexer', 'add_indexer', 'change_indexer')
+    client.force_login(user)
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_change_page_names_no_other_account(client, kind, former_editor,
+                                            indexer):
+    """
+    The change page of an indexer names its own account, but does not list
+    all the others: the browser takes seconds to leave a page with them.
+    """
+    _log_in(client, kind)
+    response = client.get(CHANGE_URL % indexer.id)
+
+    assert response.status_code == 200
+    assert indexer.user.username in response.content.decode()
+    assert former_editor.username not in response.content.decode()
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_add_page_names_no_account(client, kind, former_editor, indexer):
+    """
+    The page that adds an indexer does not list the accounts.
+    """
+    _log_in(client, kind)
+    response = client.get(ADD_URL)
+
+    assert response.status_code == 200
+    assert indexer.user.username not in response.content.decode()
+    assert former_editor.username not in response.content.decode()
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_saved_change_page_keeps_the_user(client, kind, indexer):
+    """
+    The change page, sent back as it is rendered with one new value, saves
+    that value and keeps the account and the checked boxes of the indexer.
+    """
+    _log_in(client, kind)
+    assert indexer.notify_on_approve
+    indexer.languages.add(
+      Language.objects.get_or_create(code='xzz', name='Test Language')[0])
+    user = indexer.user
+    fields = _fields(client.get(CHANGE_URL % indexer.id))
+
+    response = client.post(CHANGE_URL % indexer.id,
+                           {**fields, 'max_reservations': 7})
+
+    assert response.status_code == 302
+    indexer.refresh_from_db()
+    assert indexer.user == user
+    assert indexer.max_reservations == 7
+    assert indexer.notify_on_approve
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_add_page_saves_the_user_of_the_given_id(client, kind,
+                                                 former_editor, indexer):
+    """
+    An indexer is added for the account whose id is in the User field.
+    """
+    _log_in(client, kind)
+    language = Language.objects.get_or_create(code='xzz',
+                                              name='Test Language')[0]
+    fields = _fields(client.get(ADD_URL))
+
+    response = client.post(
+      ADD_URL, {**fields, 'user': former_editor.id,
+                'country': indexer.country_id, 'languages': [language.id]})
+
+    assert response.status_code == 302
+    assert Indexer.objects.get(user=former_editor).country == indexer.country
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_id_of_no_account_is_refused(client, kind, indexer):
+    """
+    An id that no account has gives an error at the User field.
+    """
+    _log_in(client, kind)
+    user = indexer.user
+    fields = _fields(client.get(CHANGE_URL % indexer.id))
+
+    response = client.post(CHANGE_URL % indexer.id,
+                           {**fields, 'user': 999999999})
+
+    assert response.status_code == 200
+    assert 'user' in response.context['adminform'].form.errors
+    indexer.refresh_from_db()
+    assert indexer.user == user
 
 
 @pytest.fixture
@@ -802,3 +954,198 @@ def test_staff_with_delete_permission_cannot_delete_an_indexer(client,
     response = client.post(DELETE_URL % indexer.id, {'post': 'yes'})
     assert response.status_code == 403
     assert Indexer.objects.filter(pk=indexer.id).exists()
+
+
+def _never_confirmed(client):
+    """
+    The ids of the users that the filter "Never confirmed" lists. It is
+    opened by its link on the user list.
+    """
+    page = client.get(USER_LIST_URL).content.decode()
+    link = re.search('<a href="([^"]*)">Never confirmed</a>', page)
+    assert link, 'the user list has no filter "Never confirmed"'
+    response = client.get(USER_LIST_URL + link.group(1))
+    assert response.status_code == 200
+    return {int(pk) for pk in re.findall(
+      'name="_selected_action" value="([0-9]+)"', response.content.decode())}
+
+
+def _unconfirmed(name, country, user_values=None, **indexer_values):
+    """
+    A new user with the values that a registration of ten days ago wrote,
+    with the given ones in their place.
+    """
+    user = User.objects.create_user(name, **{'is_active': False,
+                                             **(user_values or {})})
+    Indexer.objects.create(**{
+      'user': user, 'country': country, 'registration_key': 'a1b2c3',
+      'registration_expires': date.today() - timedelta(8),
+      **indexer_values})
+    return user
+
+
+def _register(client, monkeypatch, name, country):
+    """
+    Send the registration form for this name and return the new user.
+    """
+    # The check of the captcha asks a service outside the site.
+    monkeypatch.setattr(ReCaptchaField, 'validate', lambda *args: None)
+    response = client.post('/accounts/register/', {
+      'email': '%s@example.com' % name, 'first_name': name,
+      'country': country.pk, 'password': 'test-password',
+      'confirm_password': 'test-password', 'issue_detail': 1,
+      'variant_threshold': 0, 'reprint_threshold': 0,
+      'seen_privacy_policy': 'on', 'captcha': 'test'})
+    assert response.status_code == 302, response.context['form'].errors
+    return User.objects.get(email='%s@example.com' % name)
+
+
+def test_filter_tells_a_registration_from_a_closed_account(
+      admin_client, client, indexer, monkeypatch):
+    """
+    #190: of two registrations with a key that is out of date and the
+    Active box off, the filter lists the one that did not open its link,
+    not the one that did and that an administrator closed later.
+    """
+    never, closed = (
+      _register(client, monkeypatch, name, indexer.country)
+      for name in ('never', 'closed'))
+    assert _never_confirmed(admin_client) == set()
+    client.get('/accounts/confirm/%s/' % closed.indexer.registration_key)
+    closed.refresh_from_db()
+    assert closed.is_active
+    closed.is_active = False
+    closed.save()
+    Indexer.objects.filter(registration_expires__isnull=False).update(
+      registration_expires=date.today() - timedelta(1))
+
+    assert _never_confirmed(admin_client) == {never.pk}
+
+
+def test_filter_leaves_out_a_confirmed_account_with_a_typed_date(
+      admin_client, client, indexer, monkeypatch):
+    """
+    #190: an account that opened its link and did not log in is not listed,
+    also when an administrator closes it and types a date in its profile.
+    """
+    user = _register(client, monkeypatch, 'confirmed', indexer.country)
+    client.get('/accounts/confirm/%s/' % user.indexer.registration_key)
+    user.refresh_from_db()
+    assert user.is_active and user.last_login is None
+    User.objects.filter(pk=user.pk).update(is_active=False)
+    Indexer.objects.filter(user=user).update(
+      registration_expires=date.today() - timedelta(8))
+
+    assert _never_confirmed(admin_client) == set()
+
+
+def test_filter_lists_accounts_made_by_an_old_django(admin_client, indexer):
+    """
+    #190: before Django 1.8 a new user got the time of its creation as its
+    last login, and in 2013 each user got My Comics collections, confirmed
+    or not. Such a user is listed as one with no last login is.
+    """
+    now = timezone.now()
+    old = _unconfirmed('old', indexer.country,
+                       {'date_joined': now, 'last_login': now})
+    Collector.objects.create_collector(old)
+    new = _unconfirmed('new', indexer.country)
+
+    assert _never_confirmed(admin_client) == {old.pk, new.pk}
+
+
+@pytest.mark.parametrize('user_values, indexer_values', [
+  ({'is_active': True}, {}),
+  ({'last_login': timezone.now() + timedelta(1)}, {}),
+  ({}, {'is_banned': True}),
+  ({}, {'registration_expires': None}),
+  ({}, {'registration_expires': date.max}),
+])
+def test_filter_leaves_out(admin_client, indexer, user_values,
+                           indexer_values):
+    """
+    #190: the filter does not list an account that is active, that logged
+    in, that is banned, that is confirmed or that can still be confirmed.
+    """
+    listed = _unconfirmed('listed', indexer.country)
+    _unconfirmed('left_out', indexer.country, user_values, **indexer_values)
+
+    assert _never_confirmed(admin_client) == {listed.pk}
+
+
+def test_filter_leaves_out_a_key_that_ends_today(admin_client, indexer):
+    """
+    #190: the link of the mail still works on the last day of the key.
+    """
+    user = _unconfirmed('last_day', indexer.country,
+                        registration_expires=date.today())
+
+    assert _never_confirmed(admin_client) == set()
+
+    admin_client.get('/accounts/confirm/a1b2c3/')
+    user.refresh_from_db()
+    assert user.is_active
+
+
+@pytest.mark.parametrize('rows, reason', [
+  ('indexer.reservation_set', 'reservations (indexer)'),
+  ('indexer.index_credit_set', 'index credits (indexer)')])
+def test_filter_lists_an_account_with_old_index_data(
+      admin_client, indexer, row_values, rows, reason):
+    """
+    #190: old index data is no confirmation, so its account is listed. The
+    delete keeps the account and names the data (#1297).
+    """
+    user = _unconfirmed('old_data', indexer.country)
+    history = attrgetter(rows)(user)
+    history.create(**row_values[history.model])
+
+    assert _never_confirmed(admin_client) == {user.pk}
+
+    page = _select_users(admin_client, [user], post='yes').content.decode()
+    assert '<li>old_data: %s</li>' % reason in page
+    assert history.exists()
+
+
+def test_filter_leaves_out_an_account_that_used_my_comics(
+      admin_client, client, issue):
+    """
+    #190: an account that logged in and has collections is not listed, also
+    when an administrator closes it and types a date in its profile.
+    """
+    user = _member('a_member', issue)
+    client.force_login(user)
+    User.objects.filter(pk=user.pk).update(is_active=False)
+    Indexer.objects.filter(user=user).update(
+      registration_expires=date.today() - timedelta(8))
+
+    assert _never_confirmed(admin_client) == set()
+
+
+def test_filter_deletes_nothing_and_is_off_at_first(admin_client, indexer):
+    """
+    #190: the user list shows all accounts until the filter is chosen, and
+    the filter only lists.
+    """
+    user = _unconfirmed('never', indexer.country)
+    users = set(User.objects.values_list('pk', flat=True))
+
+    page = admin_client.get(USER_LIST_URL).content.decode()
+
+    assert {int(pk) for pk in re.findall(
+      'name="_selected_action" value="([0-9]+)"', page)} == users
+    assert _never_confirmed(admin_client) == {user.pk}
+    assert set(User.objects.values_list('pk', flat=True)) == users
+
+
+def test_filter_is_added_to_those_of_django(admin_client):
+    """
+    #190: the user list keeps the filters that Django gives it.
+    """
+    Group.objects.get_or_create(name='indexer')
+
+    page = admin_client.get(USER_LIST_URL).content.decode()
+
+    assert re.findall(r'<summary>\s*By (.*?)\s*</summary>', page) == [
+      'staff status', 'superuser status', 'active', 'groups',
+      'confirmation']
