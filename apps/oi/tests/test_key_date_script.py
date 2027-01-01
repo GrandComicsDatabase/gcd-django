@@ -14,6 +14,7 @@ from apps.stddata.gcddates import month_names_read
 
 SCRIPT = Path(settings.STATICFILES_DIRS[0], 'js', 'oi',
               'issuerevision_form_utils.js')
+SEND_ONCE = SCRIPT.with_name('submit_once.js')
 NODE = shutil.which('node')
 pytestmark = pytest.mark.skipif(NODE is None,
                                 reason='the script runs in Node.js')
@@ -90,9 +91,14 @@ function wrap(found) {
 globalThis.document = {listeners: []};
 globalThis.window = boxes.find(box => box.name == 'window') ||
   {listeners: []};
+boxes.concat(window).forEach(box => {
+  box.form = boxes.find(one => one.name == 'number_of_issues');
+  box.addEventListener = (...one) => { box.listeners.push(one); };
+});
 globalThis.$ = what => typeof what == 'function' ? what() : wrap(find(what));
 $.fn = {};
-require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));
+process.argv.slice(1).forEach(
+  file => require('vm').runInThisContext(fs.readFileSync(file, 'utf8')));
 const state = () => Object.assign(
   Object.fromEntries(boxes.map(box => [box.name, box.value])),
   {beside: added[0].shown ? added[0].text : '',
@@ -103,7 +109,7 @@ page.typed.forEach(([name, value, event]) => {
   box.value = value;
   box.listeners.forEach(([type, listener]) => {
     if (type == (event || (/key_date$/.test(name) ? 'change' : 'input'))) {
-      listener.call(box);
+      listener.call(box, {preventDefault() {}});
     }
   });
   states.push(state());
@@ -499,7 +505,7 @@ def test_typed_month_names_are_read(typed, text, key_date):
 
 def _run_page(boxes, typed):
     """Return the boxes after the page is loaded and after each typing."""
-    run = subprocess.run([NODE, '-e', RUN_PAGE, str(SCRIPT)],
+    run = subprocess.run([NODE, '-e', RUN_PAGE, str(SEND_ONCE), str(SCRIPT)],
                          input=json.dumps({'boxes': boxes, 'typed': typed}),
                          capture_output=True, encoding='utf-8', check=True)
     return json.loads(run.stdout)

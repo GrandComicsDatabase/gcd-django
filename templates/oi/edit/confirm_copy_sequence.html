@@ -16,6 +16,8 @@
       <p>This issue already has a cover. Copy as cover reprint (on interior page) at position {{ cover_position }}. The main cover stays in place.</p>
     {% endif %}
   {% endif %}
+  {% load static %}
+  <script src="{% static 'js/oi/submit_once.js' %}"></script>
   {% if bulk_copy %}
     {% if not needs_main_cover %}
       <p>The objects will be copied in the order shown below,
@@ -98,18 +100,9 @@
         sync();
         return sync;
       });
-      copyForm.addEventListener('submit', (event) => {
-        if (copySubmit.disabled) {
-          event.preventDefault();
-          return;
-        }
-        copySubmit.disabled = true;
-        copySubmit.textContent = 'Copying…';
-      });
+      submitOnce(copySubmit, 'Copying…');
       window.addEventListener('pageshow', () => {
         optionGroups.forEach(sync => sync());
-        copySubmit.disabled = false;
-        copySubmit.textContent = '{% if needs_main_cover %}Review Copy{% else %}Confirm Copy of {{ stories|length }} {{ label|title }}{% endif %}';
       });
     </script>
   {% else %}
@@ -154,6 +147,9 @@
         <button><input class="btn-blue-editing" type="submit" name="confirm" value="Confirm Copy"></button>
         <button><input class="btn-blue-editing" type="submit" name="cancel" value="Cancel"></button>
       </form>
+      <script>
+        submitOnce(document.querySelector('#confirm [name="confirm"]'));
+      </script>
     </div>
   {% endif %}
 {% endblock %}

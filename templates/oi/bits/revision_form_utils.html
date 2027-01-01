@@ -13,6 +13,7 @@
 {% endif %}
 {% if revision.source_name == 'issue' or object_name in 'Variant Issues' or 'Variant Issue' in object_name %}
 {% compress js %}
+<script src='{% static "js/oi/submit_once.js" %}'></script>
 <script type='text/javascript' src='{% static "js/oi/issuerevision_form_utils.js" %}'></script>
 {% endcompress %}
 {% endif %}

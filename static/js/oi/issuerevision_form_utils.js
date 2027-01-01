@@ -475,16 +475,9 @@ $(function() {
         }
     });
 
-    // A second click on "Submit new Issues" adds no second change: the
-    // button is off until the page changes or the browser comes back to it.
-    var manyIssues = $('#id_number_of_issues').closest('form'),
-        addIssues = manyIssues.find('[name="add"]');
-    manyIssues.on('submit', function () {
-        addIssues.prop('disabled', true);
-    });
-    $(window).on('pageshow', function () {
-        addIssues.prop('disabled', false);
-    });
+    // A second click on "Submit new Issues" adds no second change.
+    $('#id_number_of_issues').closest('form').find('[name="add"]').each(
+        function () { submitOnce(this); });
 
     var isbnField = $('#id_isbn');
     showISBNStatus(isbnField);
