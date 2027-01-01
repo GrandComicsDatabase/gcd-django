@@ -28,7 +28,8 @@ from apps.oi import states, views
 from apps.oi.forms.creator import CreatorNameDetailRevisionForm
 from apps.oi.models import (Changeset, CreatorNameDetailRevision,
                             CreatorRelationRevision,
-                            CreatorRevision, CTYPES, StoryCreditRevision,
+                            CreatorRevision, CTYPES, IssueCreditRevision,
+                            StoryCreditRevision,
                             _get_revision_lock)
 from apps.oi.templatetags.editing import is_locked
 from apps.oi.tests.test_add_official_name import rendered_form
@@ -1104,6 +1105,47 @@ def test_the_credits_of_a_name_decide_what_an_edit_may_change(
     assert edit.state == states.PENDING
     assert edit.creatornamedetailrevisions.get(
       creator_name_detail=name).deleted != kept
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('reason', ['story', 'issue', 'official'])
+def test_an_edit_keeps_a_name_that_the_queue_uses_or_the_official_one(
+        client, creators, editor, any_added_story_rev, any_added_issue_rev,
+        reason):
+    """
+    A removal that reaches the site does nothing when a credit in the queue
+    uses the name, or when the name is the official one, also when the same
+    edit makes another name official.
+    """
+    other = _other_name(creators[0])
+    name = creators[0].official_creator_detail if reason == 'official' \
+        else other
+    if reason != 'official':
+        revision, model = {
+          'story': (any_added_story_rev, StoryCreditRevision),
+          'issue': (any_added_issue_rev, IssueCreditRevision)}[reason]
+        Changeset.objects.filter(id=revision.changeset_id).update(
+          state=states.PENDING)
+        model.objects.create(changeset=revision.changeset, creator=name,
+                             credit_type=_credit_type(),
+                             **{reason + '_revision': revision})
+    edit = _open_edit(client, creators[0])
+    data = rendered_form(client.get(reverse('edit',
+                                            kwargs={'id': edit.id})))
+    if reason == 'official':
+        del data[_row(data, name.name) + 'is_official_name']
+        data[_row(data, other.name) + 'is_official_name'] = 'on'
+    data[_row(data, name.name) + 'DELETE'] = 'on'
+    # A change that is saved also when the name stays.
+    new = _row(data, '')
+    data[new + 'name'] = data[new + 'sort_name'] = 'New Name'
+    data['submit'] = 'Submit'
+    client.post(reverse('process', kwargs={'id': edit.id}), data)
+
+    edit.refresh_from_db()
+    assert edit.state == states.PENDING
+    assert not edit.creatornamedetailrevisions.get(
+      creator_name_detail=name).deleted
 
 
 @pytest.mark.django_db
@@ -2428,6 +2470,10 @@ def test_the_notice_of_cloudflare_is_on_the_page_and_in_the_window(
     assert page.split('id="move-name-window"')[0].count(notice) == 1
     assert client.get(_url(name)).content.decode().count(notice) == 1
     assert form.content.decode().count(notice) == 1
+    # Another address than before: a browser may hold the script that looks
+    # for the notice in the old way.
+    for html in (page, form.content.decode()):
+        assert '/js/cloudflare_challenge.js?v=2"' in html
     client.logout()
     assert notice not in client.get(
       creators[0].get_absolute_url()).content.decode()
@@ -2534,7 +2580,8 @@ def test_the_history_of_the_old_creator_says_what_changed(
         client, creators, editor, any_country):
     """
     The move changed the names of the old creator too. An edit without a
-    move lists no names, and more moves ask no more about the names.
+    move lists no names. One query reads the names that moved, and only
+    those, with the revision of their creator.
     """
     wrong, right = creators
     changes = []
@@ -2553,8 +2600,14 @@ def test_the_history_of_the_old_creator_says_what_changed(
     rows = [html.split(reverse('compare', kwargs={'id': change.id}))[1]
             .split('</tr>')[0] for change in changes]
     assert ['Creator Names' in row for row in rows] == [True, True, False]
-    names = 'FROM `oi_creator_name_detail_revision`'
-    assert sum(names in query['sql'] for query in queries) <= 1
+    asked = [query['sql'] for query in queries]
+    names = [sql for sql in asked
+             if 'FROM `oi_creator_name_detail_revision`' in sql]
+    assert len(names) == 1
+    with connection.cursor() as cursor:
+        assert cursor.execute(names[0]) == 2
+    assert not [sql for sql in asked if 'FROM `oi_creator_revision` WHERE '
+                '`oi_creator_revision`.`id` =' in sql]
 
 
 @pytest.mark.django_db
