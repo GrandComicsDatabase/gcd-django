@@ -947,6 +947,7 @@ msgstr "Collezioni"
 msgid "Editing item in collection"
 msgstr "Modifica elemento nella collezione"
 
+#: templates/mycomics/bits/tw_collection_item_edit_modal.html:11
 #: templates/mycomics/tw_collection_item_edit.html:9
 #, python-format
 msgid "Editing item in collection %(collection_link)s"
