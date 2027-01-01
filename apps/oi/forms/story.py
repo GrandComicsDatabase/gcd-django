@@ -450,6 +450,31 @@ class StoryCreditRevisionForm(forms.ModelForm):
                      'tick "Is credited" instead.']
                 )
 
+            elif cd['credit_name'].strip() == "signed":
+                raise forms.ValidationError(
+                    ['"Credit description" cannot be "signed". Please tick '
+                     '"Is signed" instead.']
+                )
+
+            elif cd['credit_name'].strip().endswith("(signed"):
+                raise forms.ValidationError(
+                    ['"Credit description" cannot end with "(signed". '
+                     'Please tick "Is signed" instead.']
+                )
+
+            elif cd['credit_name'].strip().endswith(", signed"):
+                raise forms.ValidationError(
+                    ['"Credit description" cannot end with ", signed". '
+                     'Please tick "Is signed" instead.']
+                )
+
+            elif cd['credit_name'].strip().startswith("signed as"):
+                raise forms.ValidationError(
+                    ['"Credit description" cannot start with "signed as". '
+                     'Please use the "signed as" field and '
+                     'tick "Is signed" instead.']
+                )
+
 class StoryFormSetHelper(FormHelper):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

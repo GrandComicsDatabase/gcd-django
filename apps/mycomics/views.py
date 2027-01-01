@@ -169,17 +169,17 @@ def view_collection(request, collection_id):
             'collection_list': collection_list,
             'base_url': base_url,
             'deleted_items': items.filter(issue__deleted=True)
-                                  .select_related('issue__series__publisher'),
+                                  .select_related('issue__series__publisher')
+                                  .prefetch_related(
+                                    *CollectionItemCoverTable.name_lookups()),
             'needed_covers_url': needed_covers_url,
             'unindexed_issues_url': unindexed_issues_url}
-    data = set(items.values_list('issue__series__publisher'))
-    publishers = []
-    for i in data:
-        publishers.append(i[0])
-    data = set(items.values_list('issue__series'))
-    series = []
-    for i in data:
-        series.append(i[0])
+    # the ids of the publishers and series of the items, for the choices
+    # of the filter, which keep their own order: no sort of the items
+    publishers = list(items.values_list('issue__series__publisher',
+                                        flat=True).order_by().distinct())
+    series = list(items.values_list('issue__series',
+                                    flat=True).order_by().distinct())
     if request.user.is_authenticated and \
        collection.collector == request.user.collector:
         locations = request.user.collector.location_set.all()

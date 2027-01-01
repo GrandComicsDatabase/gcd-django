@@ -14,7 +14,8 @@ import django_tables2 as tables
 from apps.stddata.models import Language
 from .gcddata import GcdData, GcdLink
 from .image import Image
-from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable
+from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable, \
+                            UncertainColumn, _display_year
 from .datasource import ExternalLink
 from apps.oi import states
 
@@ -216,21 +217,14 @@ class FeatureLogo(GcdData):
         return self.story_set.filter(deleted=False)
 
     def display_years(self):
+        """The years for the page of the logo."""
         if not self.year_began and not self.year_ended:
             return '?'
-
-        if not self.year_began:
-            years = '? - '
-        else:
-            years = '%d%s - ' % (self.year_began,
-                                 '?' if self.year_began_uncertain else '')
-        if not self.year_ended:
-            years = '%s %s' % (years,
-                               '?' if self.year_ended_uncertain else 'present')
-        else:
-            years = '%s%d%s' % (years, self.year_ended,
-                                '?' if self.year_ended_uncertain else '')
-        return years
+        ended = 'present'
+        if self.year_ended or self.year_ended_uncertain:
+            ended = _display_year(self.year_ended, self.year_ended_uncertain)
+        return '%s - %s' % (
+          _display_year(self.year_began, self.year_began_uncertain), ended)
 
     def get_absolute_url(self):
         return urlresolvers.reverse(
@@ -281,7 +275,7 @@ class FeatureRelation(GcdLink):
 class FeatureTable(tables.Table):
     name = tables.Column(accessor='name',
                          verbose_name='Feature')
-    year_first_published = tables.Column(verbose_name='First Published')
+    year_first_published = UncertainColumn(verbose_name='First Published')
 
     def order_name(self, query_set, is_descending):
         from django.db.models import F
@@ -377,8 +371,8 @@ class FeatureSearchTable(FeatureTable):
 class FeatureLogoTable(tables.Table):
     logo = tables.Column(orderable=False)
     name = tables.Column(accessor='name')
-    year_began = tables.Column()
-    year_ended = tables.Column()
+    year_began = UncertainColumn()
+    year_ended = UncertainColumn()
     issue_count = tables.Column(verbose_name='Issues',
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':

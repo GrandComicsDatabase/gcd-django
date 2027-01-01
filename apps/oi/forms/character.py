@@ -415,7 +415,7 @@ class GroupMembershipRevisionForm(forms.ModelForm):
         if self.instance.group_membership_id:
             memberships = memberships.exclude(
               id=self.instance.group_membership_id)
-        if memberships.exists():
+        if memberships.exists() and not self.instance.group_membership_id:
             raise forms.ValidationError(
               'An identical membership of this character in this group '
               'already exists.')
