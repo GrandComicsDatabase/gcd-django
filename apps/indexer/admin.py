@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+from datetime import date
 
 from django.contrib import admin
 from django.contrib.admin.utils import NestedObjects
@@ -7,7 +8,7 @@ from django.contrib.auth import get_permission_codename
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Exists, OuterRef, prefetch_related_objects
+from django.db.models import Exists, F, OuterRef, prefetch_related_objects
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.text import capfirst
@@ -86,6 +87,41 @@ class ImpGrantAdmin(admin.ModelAdmin):
     raw_id_fields = ('indexer',)
 
 
+class ConfirmationFilter(admin.SimpleListFilter):
+    """
+    The filter "By confirmation" of the user list, to find the accounts that
+    were registered and never confirmed (#190). It only lists them.
+
+    A registration sets the date registration_expires and the confirmation
+    clears it, so an account that was closed later has no date. An
+    administrator can type a date again: an account that logged in or that
+    got its collector from the confirmation is left out in any case. An
+    account with history can be listed: the delete refuses it.
+    """
+    title = 'confirmation'
+    parameter_name = 'confirmation'
+
+    def lookups(self, request, model_admin):
+        """Offer one choice beside "All"."""
+        return [('never', 'Never confirmed')]
+
+    def queryset(self, request, queryset):
+        """
+        Keep the accounts whose key is out of date, as confirm_account tells
+        it. A banned one is left out: its row refuses a new registration.
+        """
+        if self.value() != 'never':
+            return queryset
+        # A new user has no last login or, before Django 1.8, the time of
+        # its creation. A collector proves the confirmation only of the
+        # first kind: in 2013 each user got one, confirmed or not.
+        return queryset.filter(
+          is_active=False, indexer__is_banned=False,
+          indexer__registration_expires__lt=date.today()).exclude(
+          last_login__gt=F('date_joined')).exclude(
+          last_login=None, collector__isnull=False)
+
+
 class AccountUserAdmin(UserAdmin):
     """
     Django's own user admin at /admin/auth/user/, which deletes only the
@@ -95,6 +131,7 @@ class AccountUserAdmin(UserAdmin):
     for example a change, a comment or a vote. It is closed with the Active
     box instead, so that its history stays tied to it.
     """
+    list_filter = (*UserAdmin.list_filter, ConfirmationFilter)
 
     def _history(self, user_ids):
         """
