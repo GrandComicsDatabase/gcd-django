@@ -39,6 +39,9 @@ GERMAN = {
     'non-public collection': 'nicht oeffentliche Sammlung',
     'Issue added %(date)s': 'Heft hinzugefuegt %(date)s',
     'In: %(collection_link)s': 'Enthalten in: %(collection_link)s',
+    'In: %(collection_link)s / %(indexer)s':
+        'Enthalten in: %(collection_link)s / %(indexer)s',
+    'Subscribe Series For': 'Serie abonnieren fuer',
     'In: %(collection_link)s Also in: %(other_links)s':
         'Enthalten in: %(collection_link)s Auch in: %(other_links)s',
     'I own this comic.': 'Ich besitze dieses Heft.',
@@ -810,6 +813,60 @@ def test_reading_list_item_in_two_lists(client, data, lang):
       other_links='<a href="%s">Other List</a>' % reverse(
         'view_reading_order_item',
         kwargs={'item_id': also.id, 'reading_order_id': other.id})) in content
+
+
+@both_languages
+def test_reading_list_item_of_another_reader(client, data, lang):
+    """
+    An item of a public reading list of another reader says in which list
+    it is and whose list that is.
+    """
+    shared = data['shared']
+    # the fixture's users have no name, which the sentence has to show
+    User.objects.filter(id=shared.collector.user_id).update(
+      first_name='Other', last_name='Reader')
+    item = ReadingOrderItem.objects.create(
+      issue=data['issue'], reading_order=shared, sequence_number=1)
+
+    content = _open(client, lang, 'view_reading_order_item',
+                    {'item_id': item.id, 'reading_order_id': shared.id})
+
+    assert _text(
+      lang, 'In: %(collection_link)s / %(indexer)s',
+      collection_link='<a href="%s?page=1">Shared Reading List</a>' % reverse(
+        'view_reading_order', kwargs={'reading_order_id': shared.id}),
+      indexer='Other Reader') in content
+
+
+# The submit buttons of the My Comics boxes: the page of the box, the name
+# that the form sends and the text, which is also the value it sends.
+BOX_SUBMITS = [
+    ('show_issue', 'confirm_selection', 'Add This Issue To Collection'),
+    ('show_issue', 'confirm_selection', 'Add This Issue To Reading List'),
+    ('show_series', 'confirm_selection', 'Subscribe Series For'),
+    ('show_series', 'submit', 'Select Issues From This Series'),
+    ('show_series', 'confirm_selection', 'Add All Issues'),
+    ('show_series', 'import_issues', 'Import Issues From File'),
+]
+
+
+@both_languages
+@pytest.mark.parametrize('page, name, msgid', BOX_SUBMITS)
+def test_box_button_holds_its_text(client, data, page, name, msgid, lang):
+    """
+    The button itself holds its text, so that a long translation can go
+    to a second line, and sends its name and its value with the form.
+    """
+    kwargs = {'show_issue': {'issue_id': data['issue'].id},
+              'show_series': {'series_id': data['series'].id}}[page]
+    text = _text(lang, msgid)
+
+    content = _open(client, lang, page, kwargs)
+
+    assert re.search(
+      r'<button\s[^>]*type="submit"\s+name="%s"\s+value="%s"\s*>%s</button>'
+      % (name, re.escape(text), re.escape(text)), content)
+    assert not re.search(r'<input\s[^>]*value="%s"' % re.escape(text), content)
 
 
 def _link_addresses(content, label):
