@@ -2,6 +2,7 @@
 from django import forms
 from django.forms import inlineformset_factory
 from django.forms.widgets import HiddenInput
+from django.utils.translation import gettext_lazy as _
 
 from dal import autocomplete, forward
 
@@ -276,6 +277,7 @@ class FeatureLogoRevisionForm(forms.ModelForm):
     )
 
     feature_logo_image = forms.ImageField(widget=ImageUploadInput,
+                                          label=_('Feature logo image'),
                                           required=False)
 
     comments = _get_comments_form_field()

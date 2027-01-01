@@ -4,6 +4,7 @@ from collections import OrderedDict
 from django import forms
 from django.forms.models import inlineformset_factory
 from django.forms.widgets import HiddenInput
+from django.utils.translation import gettext_lazy as _
 
 from dal import autocomplete
 
@@ -419,7 +420,9 @@ class CreatorSignatureRevisionForm(forms.ModelForm):
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
         self.fields = new_fields
 
-    signature = forms.ImageField(widget=ImageUploadInput, required=False)
+    signature = forms.ImageField(widget=ImageUploadInput,
+                                 label=_('Signature'),
+                                 required=False)
 
     comments = _get_comments_form_field()
 
