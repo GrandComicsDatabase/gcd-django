@@ -15,6 +15,7 @@ document.write(unescape("%3Cscript src='{% static "js/details-element-polyfill.j
 }
 {% endif %}
 </script>
-{# Detect Cloudflare challenges returned to AJAX form controls. #}
+{# Detect Cloudflare challenges returned to AJAX form controls. The #}
+{# version keeps browsers from using an old copy of the script. #}
 <script type="text/javascript"
-        src="{% static 'js/cloudflare_challenge.js' %}"></script>
+        src="{% static 'js/cloudflare_challenge.js' %}?v=2"></script>

@@ -2606,8 +2606,9 @@ def test_the_history_of_the_old_creator_says_what_changed(
     assert len(names) == 1
     with connection.cursor() as cursor:
         assert cursor.execute(names[0]) == 2
-    assert not [sql for sql in asked if 'FROM `oi_creator_revision` WHERE '
-                '`oi_creator_revision`.`id` =' in sql]
+    # Each change asks for the revision before its own, the names for none.
+    assert sum('FROM `oi_creator_revision` WHERE `oi_creator_revision`.`id` ='
+               in sql for sql in asked) == len(changes)
 
 
 @pytest.mark.django_db

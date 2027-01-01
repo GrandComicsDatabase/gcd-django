@@ -3010,8 +3010,9 @@ def change_history(request, model_name, id):
           creatornamedetailrevisions__creator=object,
           creatornamedetailrevisions__deleted=False,
           state=states.APPROVED)
-        # The names say whether a change took one from this creator.
-        names = CreatorNameDetailRevision.objects.select_related(
+        # The names that a change gave to another creator, for its row.
+        names = CreatorNameDetailRevision.objects.exclude(
+          creator=F('creator_revision__creator')).select_related(
           'creator_revision')
         changesets = changesets.prefetch_related(
           Prefetch('creatornamedetailrevisions', queryset=names)).union(moves)

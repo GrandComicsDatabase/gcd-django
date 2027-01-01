@@ -2,8 +2,9 @@
  * Detect Cloudflare Challenge Pages returned to jQuery and htmx calls.
  *
  * A Challenge Page contains HTML instead of the JSON expected by
- * autocomplete controls.  The base template provides a translated
- * notice that this script reveals when verification is required.
+ * autocomplete controls.  oi/bits/cloudflare_notice.html provides a
+ * translated notice that this script reveals when verification is
+ * required.
  */
 (function(window, document, $) {
   'use strict';
