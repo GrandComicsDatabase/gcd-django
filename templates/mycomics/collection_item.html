@@ -108,12 +108,14 @@
   {% if item.keywords.count %}
     {% trans "Tags: " %}{{ item|show_keywords_comma }}<br>
   {% endif %}
-  {% if collection.location_used %}
+  {% if request.user.collector == collection.collector %}
+    {% if collection.location_used %}
     {% trans "Location: " %}{{ item.location|default:'-' }}<br>
-  {% endif %}
-  {% if collection.purchase_location_used %}
+    {% endif %}
+    {% if collection.purchase_location_used %}
     {% trans "Purchase location: " %}
     {{ item.purchase_location|default:'-' }}<br>
+    {% endif %}
   {% endif %}
   {% if collection.condition_used %}
     {% trans "Grade: " %}{{ item.grade|default:'-' }}<br>
