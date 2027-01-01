@@ -7,6 +7,7 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+import polib
 import pytest
 from django.contrib.auth.models import User
 
@@ -226,6 +227,49 @@ def test_the_box_of_the_other_site_names_the_list(client, series, address,
 
     assert '%s on-sale list at my.comics.org' % shown in page
     assert '%s on-sale list at' % other not in page
+
+
+# The texts of a list as their msgids, with test translations. In the last
+# two the name of the site stands first, as a language can need.
+GERMAN = {
+    'Show Without Variants': 'Ohne Varianten zeigen',
+    'Show With Variants': 'Mit Varianten zeigen',
+    'Switch to Weekly': 'Zur Woche wechseln',
+    'Switch to Monthly': 'Zum Monat wechseln',
+    'Weekly on-sale list at %(site)s': 'Auf %(site)s: Liste der Woche',
+    'Monthly on-sale list at %(site)s': 'Auf %(site)s: Liste des Monats'}
+
+
+@pytest.mark.parametrize('address, switch, box', [
+    ('/on_sale_weekly/2026/week/45/', 'Zum Monat wechseln',
+     'Auf my.comics.org: Liste der Woche'),
+    ('/on_sale_monthly/2026/month/11/', 'Zur Woche wechseln',
+     'Auf my.comics.org: Liste des Monats')])
+@pytest.mark.parametrize('variants, show', [
+    ('', 'Ohne Varianten zeigen'), ('no_variant/', 'Mit Varianten zeigen')])
+def test_buttons_and_box_are_in_the_language_of_the_page(
+        client, series, settings, tmp_path, address, switch, box, variants,
+        show):
+    """
+    Each button and the box of the other site is one whole text: a
+    translation replaces all of it and can move the name of the site.
+    """
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
+    for msgid, msgstr in GERMAN.items():
+        catalog.append(polib.POEntry(msgid=msgid, msgstr=msgstr))
+    folder = tmp_path / 'de' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+
+    page = client.get(address + variants + '?lang=de').content.decode()
+
+    buttons = _Buttons(page).found
+    assert show in buttons and switch in buttons
+    assert not set(GERMAN) & set(buttons)
+    assert '>%s</a>' % box in page
+    assert 'on-sale list at' not in page
 
 
 # A hand-written address can name a date that its own list does not read.
