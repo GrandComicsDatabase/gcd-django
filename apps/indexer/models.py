@@ -8,6 +8,7 @@ from django.core.mail import EmailMessage
 from django.template.defaultfilters import pluralize
 from django.template.loader import get_template
 from django.urls import reverse
+from django.utils.translation import gettext_lazy as _
 
 from apps.stddata.models import Country, Language
 from apps.gcd.models import StoryType
@@ -70,9 +71,10 @@ class Indexer(models.Model):
     max_ongoing = models.IntegerField(default=0)
     is_away = models.BooleanField(
       default=False,
-      help_text='If checked, the changes under review with this editor go to '
-                'the general queue, and so do those submitted to the editor '
-                'later, except those of indexers who are being mentored.')
+      help_text=_('If checked, the changes under review with this editor go '
+                  'to the general queue, and so do those submitted to the '
+                  'editor later, except those of indexers who are being '
+                  'mentored.'))
 
     mentor = models.ForeignKey(User, related_name='mentees', null=True,
                                on_delete=models.CASCADE, blank=True)
