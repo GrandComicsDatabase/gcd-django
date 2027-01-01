@@ -233,10 +233,9 @@ var winterWords = new RegExp('^(winter|holiday|vinter|vinteren|vintern|' +
 // Quarter 1956", are no month and no day; "c. 1979" is circa.
 var noMonthNoDay = new RegExp(
     '(?:uke|uge|vecka|week)\\s*\\d{1,2}(?:\\/\\d{1,2})?(?!\\d)|' +
-    '(?<![\\p{L}\\d])(?:[1-4][^\\d\\s]{0,5}|i{1,3}|iv|first|second|third|' +
-    'fourth|premi?er|deuxième|troisième|quatrième|primo|secondo|terzo|' +
-    'quarto)\\s+(?:quarter|trimestre|trim\\.)(?!\\p{L})|' +
-    '\\bc\\.(?=\\s*\\d{4})', 'giu');
+    '(?:[1-4][^\\d\\s]{0,5}|i{1,3}|iv|first|second|third|fourth|' +
+    'premi?er|deuxième|troisième|quatrième|primo|secondo|terzo|quarto)' +
+    '\\s+(?:quarter|trimestre|trim)|\\bc\\.(?=\\s*\\d{4})', 'gi');
 
 // The order of days, months and years in one date, and in a text of one or
 // more dates: "5 May 1990", "May 5-12 1990", "December 1989-January 1990".
