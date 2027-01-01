@@ -3,6 +3,7 @@
 {% load display %}
 {% load editing %}
 {% load compare %}
+{% load i18n %}
 
 {% block title %}
 Reviewing :: {{ revision }}
@@ -24,15 +25,15 @@ the following issues (links open in new windows):
 <div class="overflow-y-auto">
 <table>
 <tr{% if dated_issues %} class="[&>th]:px-1.5"{% endif %}>
-  <th> Volume </th>
-  <th> Issue Number</th>
-  <th> Display Number </th>{% if dated_issues %}
-  <th> Publication Date </th>
-  <th> Key Date </th>
-  <th> On-sale Date </th>{% endif %}
-  <th> Preview </th>
+  <th> {% trans "Volume" %} </th>
+  <th> {% trans "Issue Number" %}</th>
+  <th> {% trans "Display Number" %} </th>{% if dated_issues %}
+  <th> {% trans "Publication Date" %} </th>
+  <th> {% trans "Key Date" %} </th>
+  <th> {% trans "On-sale Date" %} </th>{% endif %}
+  <th> {% trans "Preview" %} </th>
   {% if changeset.state == states.APPROVED %}
-  <th> Next Change </th>
+  <th> {% trans "Next Change" %} </th>
   {% endif %}
     
 </tr>
@@ -54,9 +55,13 @@ the following issues (links open in new windows):
 </div>
 
 <p>
-The following fields are set for all issues in the issue range.  Keep in mind
-{% if dated_issues %}that notes will always be blank.
-{% else %}that publication date, key date and notes will always be blank.
+{% trans "The following fields are set for all issues in the issue range." %}
+{% if dated_issues %}
+{% trans "Keep in mind that notes will always be blank." %}
+{% else %}
+{% blocktrans trimmed %}
+Keep in mind that publication date, key date and notes will always be blank.
+{% endblocktrans %}
 {% endif %}</p>
 {% else %}
 the following issue:

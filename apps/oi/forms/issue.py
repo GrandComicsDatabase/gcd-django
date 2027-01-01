@@ -9,6 +9,8 @@ from math import log10
 from django import forms
 from django.forms.widgets import HiddenInput
 from django.forms.models import inlineformset_factory
+from django.utils.dates import WEEKDAYS_ABBR
+from django.utils.translation import gettext as _, gettext_lazy
 
 from dal import autocomplete
 
@@ -43,18 +45,23 @@ FIRST_DATE_FORMATS = ['%Y-%m-%d', '%Y-%m']
 # The first year an on-sale date can have.
 FIRST_ON_SALE_YEAR = 1800
 
-WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-
-
 # What the form of one issue and a row of the list of new issues say about
 # a wrong date, at its box.
-KEY_DATE_FORM = 'YYYY-MM-DD, with 00 for an unknown month or day.'
-KEY_DATE_WRONG = (
+KEY_DATE_WRONG = gettext_lazy(
   'The key date "%(value)s" is not valid: the day must exist, in a year '
-  'from 1700 to 2099. Enter it as ' + KEY_DATE_FORM)
-ON_SALE_WRONG = (
+  'from 1700 to 2099. Enter it as YYYY-MM-DD, with 00 for an unknown month '
+  'or day.')
+ENTER_KEY_DATE = gettext_lazy(
+  'Enter the key date as YYYY-MM-DD, with 00 for an unknown month or day.')
+ON_SALE_WRONG = gettext_lazy(
   'The on-sale date "%(value)s" is not valid: the day must exist, in a '
-  f'year from {FIRST_ON_SALE_YEAR} to {gcddates.LAST_YEAR}.')
+  'year from %(first)d to %(last)d.')
+ON_SALE_YEARS = {'first': FIRST_ON_SALE_YEAR, 'last': gcddates.LAST_YEAR}
+
+# How the forms name the formats of a date to an editor.
+FORMAT_NAMES = {'%Y-%m-%d': gettext_lazy('YYYY-MM-DD'),
+                '%Y-%m': gettext_lazy('YYYY-MM'),
+                '%Y': gettext_lazy('YYYY')}
 
 
 def _clean_key_date(cd, typed_now=True):
@@ -85,14 +92,13 @@ def _check_key_date_present(form, on_sale):
     if cd.get('key_date') != '':
         return
     if cd.get('publication_date'):
-        form.add_error('key_date', (
-          'The key date is empty: the page writes it only from a '
-          'publication date that it can read. Enter the key date as ' +
-          KEY_DATE_FORM))
+        reason = _('The key date is empty: the page writes it only from a '
+                   'publication date that it can read.')
     elif on_sale:
-        form.add_error('key_date', (
-          'The key date is empty, but there is an on-sale date. Enter the '
-          'key date as ' + KEY_DATE_FORM))
+        reason = _('The key date is empty, but there is an on-sale date.')
+    else:
+        return
+    form.add_error('key_date', f'{reason} {ENTER_KEY_DATE}')
 
 
 class OnSaleDateField(forms.DateField):
@@ -108,11 +114,11 @@ class OnSaleDateField(forms.DateField):
             if day is None or \
                FIRST_ON_SALE_YEAR <= day.year <= gcddates.LAST_YEAR:
                 return day
-        written = ' or '.join(self.input_formats)
-        for sign, letters in (('%Y', 'YYYY'), ('%m', 'MM'), ('%d', 'DD')):
-            written = written.replace(sign, letters)
-        raise forms.ValidationError(f'{ON_SALE_WRONG} Enter it as {written}.',
-                                    code='invalid', params={'value': value})
+        formats = f" {_('or')} ".join(
+          str(FORMAT_NAMES[name]) for name in self.input_formats)
+        raise forms.ValidationError(
+          f"{ON_SALE_WRONG} {_('Enter it as %(formats)s.')}", code='invalid',
+          params={'value': value, 'formats': formats, **ON_SALE_YEARS})
 
 
 def _common_clean(cd, data):
@@ -352,10 +358,10 @@ def get_issue_revision_form(publisher, series=None, revision=None,
                                              year_string > '20' or
                                              len(str(year_on_sale)) > 4):
                 raise forms.ValidationError(
-                    'The on-sale year "%(value)s" is not valid. Enter a year '
-                    f'from {FIRST_ON_SALE_YEAR} to {gcddates.LAST_YEAR}, or '
-                    'its first three digits for a decade.',
-                    params={'value': year_on_sale})
+                    _('The on-sale year "%(value)s" is not valid. Enter a '
+                      'year from %(first)d to %(last)d, or its first three '
+                      'digits for a decade.'),
+                    params={'value': year_on_sale, **ON_SALE_YEARS})
             return year_on_sale
 
         def clean_month_on_sale(self):
@@ -394,7 +400,8 @@ def get_issue_revision_form(publisher, series=None, revision=None,
                day > monthrange(year, month)[1]:
                 self.add_error('day_on_sale', forms.ValidationError(
                   ON_SALE_WRONG,
-                  params={'value': f'{year}-{month:02}-{day:02}'}))
+                  params={'value': f'{year}-{month:02}-{day:02}',
+                          **ON_SALE_YEARS}))
             _check_key_date_present(self, cd.get('on_sale_date') or year)
 
         def clean(self):
@@ -1060,53 +1067,65 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
     """
 
     dates_help = forms.CharField(
-        widget=HiddenInputWithHelp, required=False, label='Dates',
-        help_text='Optional. To give each new issue its dates, enter the '
-                  'first publication date, the first on-sale date or both, '
-                  'and how often the series comes out. Leave both empty to '
-                  'add the issues without dates.')
+        widget=HiddenInputWithHelp, required=False,
+        label=gettext_lazy('Dates'),
+        help_text=gettext_lazy(
+          'Optional. To give each new issue its dates, enter the '
+          'first publication date, the first on-sale date or both, '
+          'and how often the series comes out. Leave both empty to '
+          'add the issues without dates.'))
     first_date = forms.DateField(
         required=False, input_formats=FIRST_DATE_FORMATS,
-        label='First publication date',
-        help_text='The date of the first new issue, as YYYY-MM-DD. For '
-                  'months, YYYY-MM is enough: the day is used only when '
-                  'the date is written with {day}.')
+        label=gettext_lazy('First publication date'),
+        help_text=gettext_lazy(
+          'The date of the first new issue, as YYYY-MM-DD. For '
+          'months, YYYY-MM is enough: the day is used only when '
+          'the date is written with {day}.'))
     first_on_sale_date = forms.DateField(
         required=False, input_formats=FIRST_DATE_FORMATS,
-        label='First on-sale date',
-        help_text='The day the first new issue went on sale, as YYYY-MM-DD, '
-                  'or YYYY-MM for months. For months a day is repeated in '
-                  'every month: enter YYYY-MM when it changes, and add the '
-                  'days you know in the list. Without a publication date, '
-                  'the key date is made from this date.')
+        label=gettext_lazy('First on-sale date'),
+        help_text=gettext_lazy(
+          'The day the first new issue went on sale, as YYYY-MM-DD, '
+          'or YYYY-MM for months. For months a day is repeated in '
+          'every month: enter YYYY-MM when it changes, and add the '
+          'days you know in the list. Without a publication date, '
+          'the key date is made from this date.'))
     date_interval = forms.IntegerField(
-        required=False, min_value=1, initial=1, label='Repeat every')
+        required=False, min_value=1, initial=1,
+        label=gettext_lazy('Repeat every'))
     date_unit = forms.ChoiceField(
         required=False, initial=frequency.MONTHS, label='',
-        choices=[(unit, unit) for unit in frequency.UNITS],
-        widget=forms.Select(attrs={'aria-label': 'Unit of the interval'}),
-        help_text='For weeks, tick the weekdays below.')
+        choices=[(frequency.DAYS, gettext_lazy('days')),
+                 (frequency.WEEKS, gettext_lazy('weeks')),
+                 (frequency.MONTHS, gettext_lazy('months'))],
+        widget=forms.Select(attrs={
+          'aria-label': gettext_lazy('Unit of the interval')}),
+        help_text=gettext_lazy('For weeks, tick the weekdays below.'))
     date_weekdays = forms.MultipleChoiceField(
-        required=False, label='On weekdays',
-        choices=list(enumerate(WEEKDAYS)),
+        required=False, label=gettext_lazy('On weekdays'),
+        choices=list(WEEKDAYS_ABBR.items()),
         widget=forms.CheckboxSelectMultiple,
-        help_text='Only for weeks. With none ticked, the weekday of the '
-                  'first date is used. The on-sale dates keep their distance '
-                  'from these days.')
+        help_text=gettext_lazy(
+          'Only for weeks. With none ticked, the weekday of the '
+          'first date is used. The on-sale dates keep their distance '
+          'from these days.'))
     date_pattern = forms.CharField(
         required=False, max_length=100, initial='{month} {year}',
-        label='Written as',
+        label=gettext_lazy('Written as'),
         widget=forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
-        help_text='How the publication date is printed. {day}, {month} and '
-                  '{year} are replaced, the rest is kept: {month} {year}, '
-                  '{day} {month} {year}, {month} {day}, {year}. Without '
-                  '{day} the key date ends in 00, unless an on-sale date '
-                  'of the same month or year has the day.')
+        help_text=gettext_lazy(
+          'How the publication date is printed. {day}, {month} and '
+          '{year} are replaced, the rest is kept: {month} {year}, '
+          '{day} {month} {year}, {month} {day}, {year}. Without '
+          '{day} the key date ends in 00, unless an on-sale date '
+          'of the same month or year has the day.'))
     date_month_names = forms.CharField(
-        required=False, max_length=400, label='Month names',
+        required=False, max_length=400,
+        label=gettext_lazy('Month names'),
         widget=forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
-        help_text='The twelve month names as printed, January first, '
-                  'separated by commas.')
+        help_text=gettext_lazy(
+          'The twelve month names as printed, January first, '
+          'separated by commas.'))
     # The names that the page proposed, to know if the editor changed them.
     date_names_proposed = forms.CharField(
         required=False, widget=forms.HiddenInput)
@@ -1208,8 +1227,8 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
             self._check_first_date(
               'first_on_sale_date', FIRST_ON_SALE_YEAR, by_days, ticked)
         if cd['number_of_issues'] > MAX_DATED_ISSUES:
-            self.add_error('number_of_issues', 'With dates, at most %d '
-                           'issues can be added at a time.'
+            self.add_error('number_of_issues', _(
+              'With dates, at most %d issues can be added at a time.')
                            % MAX_DATED_ISSUES)
         return cd
 
@@ -1225,8 +1244,8 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
         elif '{month}' not in pattern:
             cd['date_month_names'] = [''] * 12
         else:
-            self.add_error('date_month_names', 'Enter the twelve month '
-                           'names, separated by commas.')
+            self.add_error('date_month_names', _(
+              'Enter the twelve month names, separated by commas.'))
 
     def first_precision(self, name):
         """Return how much of a first date was typed: a month or a day."""
@@ -1240,16 +1259,20 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
         """
         day = self.cleaned_data[name]
         if day_used and self.first_precision(name) != gcddates.DAY:
-            self.add_error(name, 'Enter the day too, as YYYY-MM-DD: '
-                           'the dates need it.')
+            self.add_error(name, _('Enter the day too, as YYYY-MM-DD: '
+                                   'the dates need it.'))
         elif ticked and day.weekday() not in ticked:
-            self.add_error(name, 'The weekday of this date (%s) is not '
-                           'ticked in On weekdays.'
-                           % WEEKDAYS[day.weekday()])
+            self.add_error(name, _('The weekday of this date (%s) is not '
+                                   'ticked in On weekdays.')
+                           % WEEKDAYS_ABBR[day.weekday()])
         if not first_year <= day.year <= gcddates.LAST_YEAR:
-            self.add_error(name, 'The %s must be in the years %d to %d.'
-                           % (self.fields[name].label.lower(), first_year,
-                              gcddates.LAST_YEAR))
+            message = (
+              _('The first publication date must be in the years %(first)d '
+                'to %(last)d.') if name == 'first_date' else
+              _('The first on-sale date must be in the years %(first)d '
+                'to %(last)d.'))
+            self.add_error(name, message % {'first': first_year,
+                                            'last': gcddates.LAST_YEAR})
 
 
 class WholeNumberIssueRevisionForm(BulkAddIssueRevisionForm):
@@ -1503,21 +1526,28 @@ class IssueDateRowForm(forms.Form):
     # than their text needs, so that the publication date can be read too.
     TEN_CHARACTERS = 'sm:w-36 lg:w-auto'
 
+    # What the page says of a date of the rule that the editor emptied.
+    EMPTIED = {'publication_date': gettext_lazy('No publication date'),
+               'key_date': gettext_lazy('No keydate'),
+               'on_sale_date': gettext_lazy('No on-sale date')}
+
     day = forms.CharField(widget=forms.HiddenInput)
     volume = forms.CharField(required=False, widget=forms.HiddenInput)
     number = forms.CharField(required=False, widget=forms.HiddenInput)
     by_rule = forms.CharField(required=False, widget=forms.HiddenInput)
     publication_date = forms.CharField(
         max_length=255, required=False,
+        label=gettext_lazy('Publication date'),
         widget=forms.TextInput(attrs={'class': 'w-full sm:min-w-44'}))
     key_date = forms.CharField(
-        required=False, label='Keydate',
+        required=False, label=gettext_lazy('Keydate'),
         widget=forms.TextInput(attrs={'class': TEN_CHARACTERS}))
     on_sale_date = OnSaleDateField(
         required=False, input_formats=FIRST_DATE_FORMATS + ['%Y'],
-        label='On-sale date',
+        label=gettext_lazy('On-sale date'),
         widget=forms.DateInput(attrs={'class': TEN_CHARACTERS}))
-    skip = forms.BooleanField(required=False, label='No issue')
+    skip = forms.BooleanField(required=False,
+                              label=gettext_lazy('No issue'))
 
     @classmethod
     def joined(cls, by_rule, corrected):

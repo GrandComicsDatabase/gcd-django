@@ -8,14 +8,17 @@ On a narrow screen the cells of a row stand one under the other: the
 headings are hidden and each cell shows its name. aria-hidden: beside a
 label for screen readers, which has the name already.
 {% endcomment %}
+{% load i18n %}
 {% if formset or dates_dropped %}
 <tr{% if dates_open_at_list %} id="dates-preview"{% endif %}>
   <td colspan="2">
     {% if dates_dropped %}
     <p class="mt-2 mb-2">
+      {% blocktrans trimmed %}
       There is no first date now: the issues get no dates. Nothing is saved
       yet. To add them without dates, select Submit new Issues again. For
       dates, enter a first date.
+      {% endblocktrans %}
     </p>
     {% else %}
     {{ formset.management_form }}
@@ -23,40 +26,56 @@ label for screen readers, which has the name already.
            value="{{ formset.data.dates_uncertain }}">
     {% if dates_summary.wrong %}
     <p class="mt-2">
-      Nothing is saved yet. The row of
-      {{ dates_summary.wrong.day|date:dates_day_format }} has an error:
-      correct it.
+      {% with day=dates_summary.wrong.day|date:dates_day_format %}
+      {% blocktrans trimmed %}
+      Nothing is saved yet. The row of {{ day }} has an error: correct it.
+      {% endblocktrans %}
+      {% endwith %}
       {% for error in dates_summary.wrong.errors %}{{ error }}
       {% endfor %}
     </p>
     {% elif dates_submitted %}
     <p class="mt-2">
+      {% blocktrans trimmed %}
       Nothing is saved yet. This list is new: check it, then select Submit
       new Issues again.
+      {% endblocktrans %}
     </p>
     {% endif %}
     <p class="mt-2 mb-2">
-      {{ dates_summary.count }} issue{{ dates_summary.count|pluralize }},
-      from {{ dates_summary.first|date:dates_day_format }}
-      to {{ dates_summary.last|date:dates_day_format }}.
+      {% with first=dates_summary.first|date:dates_day_format %}
+      {% with last=dates_summary.last|date:dates_day_format %}
+      {% blocktrans trimmed count count=dates_summary.count %}
+      {{ count }} issue, from {{ first }} to {{ last }}.
+      {% plural %}
+      {{ count }} issues, from {{ first }} to {{ last }}.
+      {% endblocktrans %}
+      {% endwith %}
+      {% endwith %}
+      {% blocktrans trimmed %}
       Check the dates: they are saved as shown here. Correct a date in its
       box. Tick No issue for a date without an issue, then select Preview
       Dates again.
+      {% endblocktrans %}
     </p>
     {% if dates_summary.no_day %}
     <p class="mb-2">
+      {% blocktrans trimmed %}
       These dates have no day: issues of the same month, or of the same
       year, get the same text, and the same key date unless an on-sale
       date gives the day.
+      {% endblocktrans %}
     </p>
     {% endif %}
     {% endif %}
     {% if dates_left_out %}
     <p>
       {% if dates_dropped %}
-      What you typed in the list:
+      {% trans "What you typed in the list:" %}
       {% else %}
+      {% blocktrans trimmed %}
       The new list does not have these dates. What you typed for them:
+      {% endblocktrans %}
       {% endif %}
     </p>
     <ul class="mb-2">
@@ -66,21 +85,25 @@ label for screen readers, which has the name already.
     </ul>
     {% endif %}
     {% if formset %}
+    {# On a phone held sideways the table is wider than the screen: it #}
+    {# scrolls in this box, both ways with overflow-y-auto. Without the #}
+    {# max-w the cell of the form around it would grow with the table. #}
+    <div class="overflow-y-auto max-w-[calc(100vw-0.5rem)]">
     <table class="w-full">
       {# td, not th: the th rule of the form would right-align them. #}
       <thead class="max-sm:hidden">
       <tr class="bg-blue-100">
-        <td class="px-1">Date</td>
-        <td class="px-1">Volume</td>
-        <td class="px-1">Number</td>
+        <td class="px-1">{% trans "Date" %}</td>
+        <td class="px-1">{% trans "Volume" %}</td>
+        <td class="px-1">{% trans "Number" %}</td>
         {% for field in formset.0.date_fields %}
         {% if formset.data.dates_uncertain and field.name == "on_sale_date" %}
-        <td class="px-1">{{ field.label }} (uncertain)</td>
+        <td class="px-1">{{ field.label }} {% trans "(uncertain)" %}</td>
         {% else %}
         <td class="px-1">{{ field.label }}</td>
         {% endif %}
         {% endfor %}
-        <td class="px-1 text-center">No issue</td>
+        <td class="px-1 text-center">{% trans "No issue" %}</td>
       </tr>
       </thead>
       {% for row, day, issue in dates_rows %}
@@ -90,12 +113,12 @@ label for screen readers, which has the name already.
           {{ day|date:dates_day_format }}</td>
         <td class="px-1 align-top">
           {% if issue %}{{ row.volume }}{% if issue.volume %}
-          <span class="sm:hidden">Volume</span>
+          <span class="sm:hidden">{% trans "Volume" %}</span>
           {% endif %}{{ issue.volume }}{% endif %}
         </td>
         <td class="px-1 align-top">
           {% if issue %}{{ row.number }}
-          <span class="sm:hidden">Number</span>
+          <span class="sm:hidden">{% trans "Number" %}</span>
           {{ issue.number }}{% endif %}
         </td>
         {% for field in row.date_fields %}
@@ -105,15 +128,17 @@ label for screen readers, which has the name already.
           <span class="sm:hidden"{% if issue %} aria-hidden="true"{% endif %}>
             {{ field.label }}
             {% if uncertain and field.name == "on_sale_date" %}
-            (uncertain)
+            {% trans "(uncertain)" %}
             {% endif %}
           </span>
           {% endwith %}
           {% endif %}
           {{ field.errors }}
           {% if issue %}
+          {% with label=field.label day=day|date:dates_day_format %}
           <label class="sr-only" for="{{ field.id_for_label }}">
-            {{ field.label }} of {{ day|date:dates_day_format }}</label>
+            {% blocktrans %}{{ label }} of {{ day }}{% endblocktrans %}</label>
+          {% endwith %}
           {{ field }}
           {% else %}
           {{ field.as_hidden }}{{ field.value|default_if_none:"" }}
@@ -121,14 +146,18 @@ label for screen readers, which has the name already.
         </td>
         {% endfor %}
         <td class="px-1 align-top sm:text-center">
-          <span class="sm:hidden" aria-hidden="true">No issue</span>
+          <span class="sm:hidden" aria-hidden="true">
+            {% trans "No issue" %}</span>
+          {% with day=day|date:dates_day_format %}
           <label class="sr-only" for="{{ row.skip.id_for_label }}">
-            No issue on {{ day|date:dates_day_format }}</label>
+            {% blocktrans %}No issue on {{ day }}{% endblocktrans %}</label>
+          {% endwith %}
           {{ row.skip }}
         </td>
       </tr>
       {% endfor %}
     </table>
+    </div>
     {% endif %}
   </td>
 </tr>

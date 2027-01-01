@@ -9,6 +9,8 @@ the publication date does not give it.
 
 import icu
 
+from django.utils.translation import gettext as _
+
 # The years a key date can have (the validator of IssueRevision.key_date).
 FIRST_YEAR, LAST_YEAR = 1700, 2099
 
@@ -52,15 +54,16 @@ def pattern_error(pattern):
     them, not shortened, so that two pieces never join into a placeholder.
     """
     if '{year}' not in pattern:
-        return 'Include {year}.'
+        return _('Include {year}.')
     if '{day}' in pattern and '{month}' not in pattern:
-        return 'Include {month} when {day} is used.'
+        return _('Include {month} when {day} is used.')
     pieces = [pattern]
     for placeholder in _PLACEHOLDERS:
         pieces = [part for piece in pieces
                   for part in piece.split(placeholder)]
     if any('{' in piece or '}' in piece for piece in pieces):
-        return 'Only {day}, {month} and {year} can be written in braces.'
+        return _('Only {day}, {month} and {year} can be written in '
+                 'braces.')
     return ''
 
 

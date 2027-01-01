@@ -3158,8 +3158,9 @@ def add_issues(request, series_id, method=None):
     dated = bool(form.cleaned_data.get('first_date') or
                  form.cleaned_data.get('first_on_sale_date'))
     if 'preview' in request.POST and not dated:
-        form.add_error('first_date', 'Enter a first publication date or a '
-                       'first on-sale date to preview the dates.')
+        form.add_error('first_date', _(
+          'Enter a first publication date or a first on-sale date to preview '
+          'the dates.'))
         return _display_bulk_issue_form(request, series, form,
                                         credits_formset, method)
     if 'dates-TOTAL_FORMS' in request.POST and not dated:
@@ -3436,14 +3437,13 @@ def _typed_words(row):
     """Return what was typed in a row of the list, for a line of text."""
     words = []
     for name, text in row.corrected().items():
-        label = row[name].label
         if not text:
-            text = 'No %s' % (label[0].lower() + label[1:])
+            text = str(row.EMPTIED[name])
         elif name != 'publication_date':
-            text = '%s %s' % (label, text)
+            text = '%s %s' % (row[name].label, text)
         words.append(text)
     if row['skip'].value():
-        words.append('No issue')
+        words.append(_('No issue'))
     return ', '.join(words)
 
 
@@ -3502,8 +3502,8 @@ def _issue_dates(request, series, form, credits_formset, method,
         firsts = [name for name in ('first_date', 'first_on_sale_date')
                   if form.cleaned_data[name]]
         form.add_error(max(firsts, key=form.cleaned_data.get),
-                       'The dates do not fit: they go past the year 2099 or '
-                       'too many dates are left out.')
+                       _('The dates do not fit: they go past the year 2099 '
+                         'or too many dates are left out.'))
         return None, _display_bulk_issue_form(request, series, form,
                                               credits_formset, method)
 
@@ -3619,7 +3619,7 @@ def _display_bulk_issue_form(request, series, form, credits_formset,
         'form': form,
         'credits_formset': credits_formset,
         'alternative_action': 'preview',
-        'alternative_label': 'Preview Dates',
+        'alternative_label': _('Preview Dates'),
       }
     context.update(dates or {})
     return oi_render(request, 'oi/edit/add_frame.html', context)
