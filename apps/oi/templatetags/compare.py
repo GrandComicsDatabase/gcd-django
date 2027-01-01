@@ -75,6 +75,28 @@ def key_date_years_note(revision, item, label):
     return ''
 
 
+def _year_outside_note(where, year, publisher=None):
+    '''
+    The note on a year that is before the first year or after the last
+    year (where) of a publisher, year being that year of the publisher,
+    with the name of the publisher when one is given. Each note is one
+    phrase to translate. Used by publisher_years_note.
+    '''
+    if publisher:
+        phrases = {
+          'before': _('(note: before the first year %(year)d of the '
+                      'publisher %(publisher)s)'),
+          'after': _('(note: after the last year %(year)d of the publisher '
+                     '%(publisher)s)')}
+    else:
+        phrases = {
+          'before': _('(note: before the first year %(year)d of the '
+                      'publisher)'),
+          'after': _('(note: after the last year %(year)d of the '
+                     'publisher)')}
+    return ' ' + phrases[where] % {'year': year, 'publisher': publisher}
+
+
 def publisher_years_note(revision, field):
     '''
     Note when a year of an indicia publisher, brand group, brand use,
@@ -85,8 +107,8 @@ def publisher_years_note(revision, field):
     non-comics series is not compared. The approval of an added emblem
     writes its years into a brand use at the publisher of each of its
     groups, so its years are compared until then. With several of them,
-    the note names each publisher whose years leave the year out. A change
-    of an emblem leaves its brand uses alone.
+    each publisher whose years leave the year out has a note that names
+    it. A change of an emblem leaves its brand uses alone.
     '''
     if revision.source_name == 'brand':
         publishers = Publisher.objects.filter(
@@ -99,14 +121,14 @@ def publisher_years_note(revision, field):
         publishers = [revision.publisher]
     else:
         publishers = [revision.parent]
-    sides = []
+    notes = []
     for publisher in publishers:
         side = publisher_year_side(publisher, getattr(revision, field),
-                                   getattr(revision, field + '_uncertain'),
-                                   named=len(publishers) > 1)
+                                   getattr(revision, field + '_uncertain'))
         if side:
-            sides.append(side)
-    return ' ' + _('(note: %s)') % '; '.join(sides) if sides else ''
+            notes.append(_year_outside_note(
+              *side, publisher if len(publishers) > 1 else None))
+    return ''.join(notes)
 
 
 def children_years_note(revision, field):
@@ -123,12 +145,12 @@ def children_years_note(revision, field):
         return ''
     if field == 'year_began':
         years = (1, year - 1)
-        text = _('indicia publishers, brand groups, brand uses and comics '
-                 'series with a year before %(year)d: %(total)d')
+        text = _('(note: indicia publishers, brand groups, brand uses and '
+                 'comics series with a year before %(year)d: %(total)d)')
     else:
         years = (year + 1, 9999)
-        text = _('indicia publishers, brand groups, brand uses and comics '
-                 'series with a year after %(year)d: %(total)d')
+        text = _('(note: indicia publishers, brand groups, brand uses and '
+                 'comics series with a year after %(year)d: %(total)d)')
     outside = Q(year_began__range=years, year_began_uncertain=False) | \
         Q(year_ended__range=years, year_ended_uncertain=False)
     # The condition on deleted goes into the count: in the filter, MySQL reads
@@ -141,7 +163,7 @@ def children_years_note(revision, field):
              series['outside'])
     if not total:
         return ''
-    return ' ' + _('(note: %s)') % (text % {'year': year, 'total': total})
+    return ' ' + text % {'year': year, 'total': total}
 
 
 # check to return True for yellow css compare highlighting
