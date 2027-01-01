@@ -69,6 +69,7 @@ function wrap(found) {
     each: visit => { found.forEach(box => visit.call(box)); return wrapped; },
     add: more => wrap(found.concat(more[0])),
     attr: name => found.length ? found[0].attributes[name] : undefined,
+    find: what => wrap(find(what)),
     prop: (name, value) => {
       found.forEach(box => { box[name] = value; });
       return wrapped;
@@ -324,7 +325,14 @@ def _key_date(language, text, on_sale='', rule=('', '1980-04-00'), typed='',
   ('fr', 'second trimestre 1990', '1990-00-00'),
   ('fr', 'troisième trimestre 1990', '1990-00-00'),
   ('fr', 'quatrième trimestre 1990', '1990-00-00'),
+  ('fr', 'premer trimestre 1990', '1990-00-00'),
+  ('fr', '4ème trim. 1990', '1990-00-00'),
+  ('fr', '1er trim. 1990 [janvier]', '1990-01-00'),
   ('it', 'II trimestre 1990', '1990-00-00'),
+  ('it', 'primo trimestre 1990', '1990-00-00'),
+  ('it', 'secondo trimestre 1990', '1990-00-00'),
+  ('it', 'terzo trimestre 1990', '1990-00-00'),
+  ('it', '[quarto trimestre]1990', '1990-00-00'),
   ('fr', '4e trimestre 1990 [Novembre]', '1990-11-00'),
   ('fr', '1er trimestre', ''),
   ('vi', 'tháng 1 1990', '1990-01-00'),
