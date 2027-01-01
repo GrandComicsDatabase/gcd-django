@@ -169,31 +169,36 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
     assert Indexer.objects.get(user=editor).imps == IMP_APPROVER_VALUE
 
     # The sweep of old reservations and then the tick of an editor reach
-    # an older issue change and a newer publisher change of this editor:
-    # both take the older one first, so neither holds one while it waits
-    # for the other.
-    editor = _editor('third_away_editor', any_country)
-    old = timezone.now() - timedelta(weeks=52)
-    older = Changeset.objects.create(indexer=any_indexer, state=states.OPEN,
-                                     change_type=CTYPES['issue'])
-    IssueRevision.clone(data_object=any_added_issue, changeset=older)
-    newer = _open_change(any_indexer, any_added_publisher)
-    both = Changeset.objects.filter(id__in=(older.id, newer.id))
-    both.update(approver=editor, created=old)
-    older.issuerevisions.update(modified=old)
+    # an older issue change and a newer publisher change of this editor,
+    # while another request holds the newer one, then the older one: both
+    # take the older one first, so neither holds one while it waits for
+    # the other.
+    for name, held_one in (('third_away_editor', 1),
+                           ('fourth_away_editor', 0)):
+        editor = _editor(name, any_country)
+        old = timezone.now() - timedelta(weeks=52)
+        older = Changeset.objects.create(indexer=any_indexer,
+                                         state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+        IssueRevision.clone(data_object=any_added_issue, changeset=older)
+        newer = _open_change(any_indexer, any_added_publisher)
+        both = Changeset.objects.filter(id__in=(older.id, newer.id))
+        both.update(approver=editor, created=old)
+        older.issuerevisions.update(modified=old)
 
-    responses = _behind_held_row(newer,
-                                 lambda: sweeper.get(reverse('clear_issues')),
-                                 _tick_away(editor))
+        responses = _behind_held_row(
+          (older, newer)[held_one],
+          lambda: sweeper.get(reverse('clear_issues')), _tick_away(editor))
 
-    assert [response.status_code for response in responses] == [200, 302]
-    assert Indexer.objects.get(user=editor).is_away is True
-    assert set(both.values_list('state', flat=True)) == {states.DISCARDED}
+        assert [response.status_code for response in responses] == [200, 302]
+        assert Indexer.objects.get(user=editor).is_away is True
+        assert set(both.values_list('state', flat=True)) == \
+            {states.DISCARDED}
 
     # An editor unassigns a change and ticks the away box at the same
     # moment: the tick finds the change no longer with this editor and
     # leaves it as it is, with the one comment of the editor.
-    editor = _editor('fourth_away_editor', any_country)
+    editor = _editor('fifth_away_editor', any_country)
     change = _open_change(any_indexer, any_added_publisher)
     Changeset.objects.filter(id=change.id).update(approver=editor,
                                                   state=states.REVIEWING)
