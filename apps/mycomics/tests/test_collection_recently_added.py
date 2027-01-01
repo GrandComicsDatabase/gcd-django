@@ -2,6 +2,7 @@
 import importlib
 import re
 from html.parser import HTMLParser
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
@@ -1734,3 +1735,32 @@ def test_item_page_names_its_collections_in_italian(
     assert re.search(re.escape(start)
                      + r'<a href="[^"]*">Box &amp; &lt;Shelf&gt;</a>'
                      + re.escape(end) + r'\s*</div>', page)
+
+
+def test_item_pages_in_italian_read_the_italian_file(
+  client, site, settings, tmp_path):
+    """The sentences of the pages of an item are Italian with the entries
+    of the Italian file of the site, whose names are escaped."""
+    source = Path(__file__).resolve().parents[3] / 'locale' / 'it'
+    folder = tmp_path / 'it' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog = polib.pofile(str(source / 'LC_MESSAGES' / 'django.po'))
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+    site.have.name = 'Box & <Shelf>'
+    site.have.save()
+    item = site.items['Alpha']
+    other = Collection.objects.create(collector=site.owner.collector,
+                                      name='A & B')
+    item.collections.add(other)
+    client.force_login(site.owner)
+    url = _item_url('view_item', item, site.have)
+    page = client.get(url + '?lang=it').content.decode()
+    assert re.search(r'In: <a href="[^"]*">[^<]*</a> Anche in: <a href=',
+                     page)
+    url = _item_url('edit_item', item, site.have)
+    page = client.get(url + '?lang=it').content.decode()
+    assert re.search(
+      r'Modifica elemento nella collezione <a href="%s">'
+      r'Box &amp; &lt;Shelf&gt;</a>\s*</p>'
+      % re.escape(_item_url('view_item', item, site.have) + '?lang=it'), page)

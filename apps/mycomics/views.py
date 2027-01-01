@@ -801,6 +801,8 @@ def edit_item(request, item_id, collection_id):
     return render(request, template,
                   {'item': item, 'item_form': item_form,
                    'collection': collection,
+                   'collection_link': format_html(
+                     '<a href="{}">{}</a>', item_url, collection.name),
                    'sell_date_form': sell_date_form,
                    'acquisition_date_form': acquisition_date_form})
 
