@@ -19,13 +19,14 @@ from django.utils import timezone
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (
-    Changeset, PublisherRevision, CTYPES, _get_revision_lock)
+    Changeset, IssueRevision, PublisherRevision, CTYPES, IMP_APPROVER_VALUE,
+    _get_revision_lock)
 from apps.oi.tests.lock_waits import wait_for_lock_waits
 
 
 @pytest.mark.django_db(transaction=True)
 def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
-                                          any_country):
+                                          any_added_issue, any_country):
     """
     Two submits of one change, a submit and the sweep of old
     reservations, then two sweeps reach the change at the same moment:
@@ -165,6 +166,29 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
     change.refresh_from_db()
     assert (change.state, change.approver) == (states.DISCARDED, editor)
     assert not change.comments.filter(commenter=editor).exists()
+    assert Indexer.objects.get(user=editor).imps == IMP_APPROVER_VALUE
+
+    # The sweep of old reservations and then the tick of an editor reach
+    # an older issue change and a newer publisher change of this editor:
+    # both take the older one first, so neither holds one while it waits
+    # for the other.
+    editor = _editor('third_away_editor', any_country)
+    old = timezone.now() - timedelta(weeks=52)
+    older = Changeset.objects.create(indexer=any_indexer, state=states.OPEN,
+                                     change_type=CTYPES['issue'])
+    IssueRevision.clone(data_object=any_added_issue, changeset=older)
+    newer = _open_change(any_indexer, any_added_publisher)
+    both = Changeset.objects.filter(id__in=(older.id, newer.id))
+    both.update(approver=editor, created=old)
+    older.issuerevisions.update(modified=old)
+
+    responses = _behind_held_row(newer,
+                                 lambda: sweeper.get(reverse('clear_issues')),
+                                 _tick_away(editor))
+
+    assert [response.status_code for response in responses] == [200, 302]
+    assert Indexer.objects.get(user=editor).is_away is True
+    assert set(both.values_list('state', flat=True)) == {states.DISCARDED}
 
 
 @pytest.mark.django_db
@@ -369,8 +393,8 @@ def _assert_one_state_change(changeset, state):
 
 def _behind_held_row(row, *calls):
     """
-    Hold row, start calls in threads, release it once each of them waits
-    for it, and return their results.
+    Hold row, start calls in threads, each once the one before it waits,
+    release row once all of them wait, and return their results.
     """
     held, release = threading.Event(), threading.Event()
     holder = threading.Thread(target=_hold, args=(row, held, release))
@@ -380,9 +404,9 @@ def _behind_held_row(row, *calls):
     threads = [threading.Thread(target=_run, args=(results, index, call))
                for index, call in enumerate(calls)]
     try:
-        for thread in threads:
+        for count, thread in enumerate(threads, 1):
             thread.start()
-        wait_for_lock_waits(type(row)._meta.db_table, len(calls))
+            wait_for_lock_waits(type(row)._meta.db_table, count)
     finally:
         release.set()
         holder.join(30)

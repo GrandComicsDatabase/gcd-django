@@ -7,11 +7,15 @@ flag it goes to the editor. A change of an indexer who is being mentored
 goes to its editor or to the mentor in both cases.
 """
 from datetime import timedelta
+from itertools import chain, repeat
+from smtplib import SMTPRecipientsRefused
+from unittest import mock
 
 import pytest
 
 from django.conf import settings
 from django.contrib.auth.models import Permission, User
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -47,8 +51,9 @@ def _submit(client, changeset, comment=''):
     author.is_superuser = True
     author.save()
     client.force_login(author)
-    response = client.post(reverse('submit', kwargs={'id': changeset.id}),
-                           {'comments': comment})
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        response = client.post(reverse('submit', kwargs={'id': changeset.id}),
+                               {'comments': comment})
     assert response.status_code == 302
     changeset.refresh_from_db()
 
@@ -243,6 +248,73 @@ def test_no_note_without_an_editor_who_is_away(
             if mail.to == [changeset.indexer.email]] == []
 
 
+@pytest.mark.parametrize('commented', [False, True])
+def test_the_away_editor_gets_later_comments_only_after_an_own_one(
+        client, mailoutbox, any_country, any_added_publisher_rev, commented):
+    """
+    The automatic comment does not make the editor who gave up the change
+    one of those who are mailed about its later comments. An editor who
+    had written a comment before is mailed, as after Unassign.
+    """
+    editor = _editor(any_country, True)
+    changeset = _send_back(any_added_publisher_rev.changeset, editor)
+    changeset.comments.create(commenter=editor, old_state=states.REVIEWING,
+                              text='Which year?' if commented else '',
+                              new_state=states.OPEN)
+    _submit(client, changeset)
+    next_editor = User.objects.create_superuser('next_editor')
+    Indexer.objects.create(user=next_editor, country=any_country)
+    client.force_login(next_editor)
+    mailoutbox.clear()
+
+    response = client.post(reverse('assign', kwargs={'id': changeset.id}),
+                           {'comments': 'I take over.'})
+
+    assert response.status_code == 302
+    receivers = [changeset.indexer.email]
+    if commented:
+        receivers.append(editor.email)
+    assert [mail.to for mail in mailoutbox] == [[to] for to in receivers]
+
+
+def _sweep(client, country, changeset):
+    """
+    Open the page that submits old reservations, as a coordinator, when
+    changeset is one of them, and return the response.
+    """
+    Changeset.objects.filter(id=changeset.id).update(
+      created=timezone.now() - timedelta(weeks=52))
+    coordinator = User.objects.create_user('coordinator')
+    Indexer.objects.create(user=coordinator, country=country)
+    coordinator.user_permissions.add(Permission.objects.get(
+      codename='change_ongoingreservation', content_type__app_label='oi'))
+    client.force_login(coordinator)
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        return client.get(reverse('clear_publisher_series'))
+
+
+def test_a_refused_address_does_not_stop_the_automatic_submit(
+        client, caplog, any_country, any_added_publisher_rev):
+    """
+    The mail server refuses the address of an indexer who left: the old
+    change is submitted all the same, and the log has the failure.
+    """
+    client.raise_request_exception = False
+    changeset = _send_back(any_added_publisher_rev.changeset,
+                           _editor(any_country, True))
+    refused = SMTPRecipientsRefused({changeset.indexer.email: (550, b'')})
+
+    with mock.patch('django.core.mail.backends.locmem.EmailBackend.'
+                    'send_messages', side_effect=chain([refused], repeat(1))):
+        response = _sweep(client, any_country, changeset)
+
+    assert response.status_code == 200
+    changeset.refresh_from_db()
+    assert changeset.state == states.PENDING
+    assert refused in [record.exc_info[1] for record in caplog.records
+                       if record.exc_info]
+
+
 def test_automatic_submit_skips_the_editor_who_is_away(
         client, mailoutbox, any_country, any_added_publisher_rev):
     """
@@ -251,15 +323,8 @@ def test_automatic_submit_skips_the_editor_who_is_away(
     """
     editor = _editor(any_country, True)
     changeset = _send_back(any_added_publisher_rev.changeset, editor)
-    Changeset.objects.filter(id=changeset.id).update(
-      created=timezone.now() - timedelta(weeks=52))
-    coordinator = User.objects.create_user('coordinator')
-    Indexer.objects.create(user=coordinator, country=any_country)
-    coordinator.user_permissions.add(Permission.objects.get(
-      codename='change_ongoingreservation', content_type__app_label='oi'))
-    client.force_login(coordinator)
 
-    response = client.get(reverse('clear_publisher_series'))
+    response = _sweep(client, any_country, changeset)
 
     assert response.status_code == 200
     changeset.refresh_from_db()

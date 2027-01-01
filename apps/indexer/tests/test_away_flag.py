@@ -7,13 +7,18 @@ who are being mentored.
 """
 import re
 from datetime import timedelta
+from smtplib import SMTPRecipientsRefused
+from unittest import mock
 
 import pytest
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.models import Permission, User
+from django.core.mail.backends.locmem import EmailBackend
 from django.db import connection
+from django.db.models import F
 from django.forms import model_to_dict
+from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -92,9 +97,10 @@ def _save_profile(client, user, country, away):
     away is True, and cleared otherwise, and return the stored flag.
     """
     client.force_login(user)
-    response = client.post(reverse('edit_profile',
-                                   kwargs={'user_id': user.id}),
-                           _profile_data(user, country, away))
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        response = client.post(reverse('edit_profile',
+                                       kwargs={'user_id': user.id}),
+                               _profile_data(user, country, away))
     assert response.status_code == 302
     return Indexer.objects.get(user=user).is_away
 
@@ -250,6 +256,60 @@ def test_each_indexer_gets_one_mail_with_the_links(client, mailoutbox,
     assert _link(first) not in body and _link(second) not in body
 
 
+def test_a_refused_address_does_not_stop_the_editor(client, mailoutbox,
+                                                    caplog, country):
+    """
+    The mail server refuses the address of one of three indexers: the box
+    is saved, all the changes move, the other two indexers get their mail,
+    and the log has the failure.
+    """
+    client.raise_request_exception = False
+    user = _user(country, editor=True)
+    indexers = [_indexer(country, name) for name in ('one', 'two', 'three')]
+    changes = [_change(indexer, user) for indexer in indexers]
+    refused = SMTPRecipientsRefused({'two@example.com': (550, b'')})
+    send_messages = EmailBackend.send_messages
+
+    def send_or_refuse(backend, messages):
+        """Send the messages one by one, and refuse those to one address."""
+        for message in messages:
+            if message.to == ['two@example.com']:
+                raise refused
+            send_messages(backend, [message])
+
+    with mock.patch.object(EmailBackend, 'send_messages', send_or_refuse):
+        assert _save_profile(client, user, country, away=True) is True
+
+    for change in changes:
+        assert _stored(change) == _released(states.REVIEWING, states.PENDING)
+    assert sorted(mail.to for mail in mailoutbox) == [
+      ['one@example.com'], ['three@example.com']]
+    assert refused in [record.exc_info[1] for record in caplog.records
+                       if record.exc_info]
+
+
+def test_no_mail_leaves_when_the_profile_is_not_saved(client, mailoutbox,
+                                                      country):
+    """
+    The database refuses a value of the profile after the changes moved:
+    nothing is saved, and no indexer reads that a change lost its editor.
+    """
+    client.raise_request_exception = False
+    user = _user(country, editor=True)
+    change = _change(_indexer(country, 'indexer'), user)
+    data = _profile_data(user, country, away=True)
+    data['cache_size'] = 99999999999
+    client.force_login(user)
+
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        response = client.post(reverse('edit_profile',
+                                       kwargs={'user_id': user.id}), data)
+
+    assert response.status_code == 500
+    assert _stored(change) == (states.REVIEWING, user, [])
+    assert mailoutbox == []
+
+
 def test_the_changes_of_mentored_indexers_stay(client, mailoutbox, country):
     """
     The changes of an indexer who is being mentored, by the editor who
@@ -366,7 +426,8 @@ def _save_in_admin(client, user, **values):
     page = reverse('%s:indexer_indexer_change' % admin.site.name,
                    args=[user.indexer.id])
     assert client.get(page).status_code == 200
-    response = client.post(page, data)
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        response = client.post(page, data)
     assert response.status_code == 302, \
         response.context['adminform'].form.errors
 
@@ -392,6 +453,34 @@ def test_an_administrator_unassigns_the_changes_too(client, mailoutbox,
     [mail] = mailoutbox
     assert mail.to == [indexer.email]
     assert 'editor Some Editor released 1 change of yours' in mail.body
+
+
+@pytest.mark.parametrize('in_admin', [False, True])
+def test_a_save_leaves_the_points_added_meanwhile(client, country, in_admin):
+    """
+    An editor gets points for a change that is closed while the profile
+    page or the admin page of the editor is being saved. The save does not
+    write back the points it read before.
+    """
+    user = _user(country, editor=True)
+    Indexer.objects.filter(user=user).update(imps=100)
+    user.refresh_from_db()
+    save = Indexer.save
+
+    def points_then_save(indexer, *args, **kwargs):
+        """Add the points just before the row is written."""
+        Indexer.objects.filter(pk=indexer.pk).update(imps=F('imps') + 3)
+        save(indexer, *args, **kwargs)
+
+    with mock.patch.object(Indexer, 'save', points_then_save):
+        if in_admin:
+            _save_in_admin(client, user, is_away='on')
+        else:
+            _save_profile(client, user, country, away=True)
+
+    stored = Indexer.objects.get(user=user)
+    assert stored.is_away is True
+    assert stored.imps == 103
 
 
 def test_another_edit_in_the_admin_unassigns_nothing(client, country):
