@@ -242,10 +242,10 @@ def test_question_is_in_the_language_of_the_page(client, indexer, series,
       'GCD :: [it] Confirm Submission',
       '[it] %s %s?' % (QUESTION, changeset),
       '[it] The years of the series are outside the years of the publisher '
-      '%s: [it] [it] Year Began 1965 is [it] before the first year 1970 of '
-      'the publisher; [it] [it] Year Ended 2005 is [it] after the last year '
-      '2000 of the publisher. The years of the publisher may be wrong: you '
-      'can still submit the change.' % publisher,
+      '%s: [it] Year Began 1965 is before the first year 1970 of the '
+      'publisher; [it] Year Ended 2005 is after the last year 2000 of the '
+      'publisher. The years of the publisher may be wrong: you can still '
+      'submit the change.' % publisher,
       '[it] Confirm Submission',
       '[it] Cancel']
 
