@@ -14,6 +14,7 @@ from django.db import models, transaction, IntegrityError
 from django.db.models import F, Manager
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
+from django.urls import reverse
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey, \
                                                GenericRelation
@@ -58,6 +59,7 @@ from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
                                   _build_character_identity_cache, \
                                   AD_TYPES, CharacterThroughOrder
+from apps.gcd.models.support_tables import _display_year
 from apps.gcd.models.image import CropToFace
 from apps.indexer.views import ErrorWithMessage
 
@@ -545,6 +547,21 @@ class Changeset(models.Model):
         """
         return itertools.chain(*self._revision_sets())
 
+    def revisions_for_comparison(self):
+        """Read credits together, using fresh revisions for each pass."""
+        for revisions in self._revision_sets():
+            if revisions.model is StoryRevision:
+                revisions = revisions.prefetch_related(
+                  *StoryRevision.credit_prefetches())
+            elif revisions.model is StoryCreditRevision:
+                # Credits also occur as revisions in their own right.
+                revisions = revisions.select_related(
+                  'creator', 'credit_type', 'signature',
+                  'previous_revision__creator',
+                  'previous_revision__credit_type',
+                  'previous_revision__signature')
+            yield from revisions
+
     @property
     def cached_revisions(self):
         """
@@ -729,7 +746,7 @@ class Changeset(models.Model):
             new_state = states.REVIEWING
         return new_state
 
-    def submit(self, notes='', delete=False):
+    def submit(self, notes='', delete=False, *, imps_calculated=False):
         """
         Submit changes for approval.
         If this is the first such submission or if the prior approver released
@@ -751,9 +768,10 @@ class Changeset(models.Model):
                              new_state=new_state)
         self.state = new_state
 
-        # Since a submission is what puts the changeset in a non-editable
-        # state, calculate the imps now.
-        self.calculate_imps()
+        # The empty-change check may have just calculated the points on
+        # this locked changeset. A fresh total of zero is valid too.
+        if not imps_calculated:
+            self.calculate_imps()
         self.save()
 
     def retract(self, notes=''):
@@ -983,10 +1001,11 @@ class Changeset(models.Model):
                 # the issuerevisions of a series change come from moving the
                 # series, which re-sets the brands and indicia publishers of
                 # the issues automatically, one shouldn't get imps for them
-                revisions = (revision for revision in self.revisions
+                revisions = (revision for revision in
+                             self.revisions_for_comparison()
                              if not isinstance(revision, IssueRevision))
             else:
-                revisions = self.revisions
+                revisions = self.revisions_for_comparison()
 
             for revision in revisions:
                 # Deletions are a bit strange.  Essentially, you get one
@@ -2003,6 +2022,14 @@ class Revision(models.Model):
         """
         pass
 
+    def edit_heading(self):
+        """
+        Return the heading that the tabbed edit form shows above its tabs.
+
+        Empty by default; a revision whose form needs one overrides it.
+        """
+        return ''
+
     # #####################################################################
     # Methods for saving the Revision back to the data object, including
     # hook methods for customizing that process.
@@ -2368,15 +2395,6 @@ class Revision(models.Model):
                                                   StoryRevision]:
             self.is_changed = self.has_reprint_revisions()
 
-    def possible_duplicates(self):
-        """
-        What the compare page of an added object lists as its possible
-        duplicates: a heading, the existing objects and the revisions in
-        the queue that add the same. Derived classes override it; by
-        default there is nothing to list.
-        """
-        return '', [], []
-
     def _start_imp_sum(self):
         """
         Hook for subclasses to initialize state for an IMP calculation.
@@ -2514,11 +2532,20 @@ class Revision(models.Model):
     def objects_to_compare(self):
         """
         Objects that the compare page lists next to this revision, so that
-        the approver can check the change against them: a heading and rows
-        of (object, name, image, note). Derived classes override it; by
-        default there is nothing to list.
+        the approver can check the change against them, such as the
+        possible duplicates of an added object: a heading and rows of
+        (url, name, image, note). Derived classes override it; by default
+        there is nothing to list.
         """
         return '', []
+
+    def queued_compare_row(self):
+        """
+        The row of this revision in the queue for objects_to_compare: a
+        link to its compare page, named with the state of its changeset.
+        """
+        return (reverse('compare', kwargs={'id': self.changeset_id}),
+                '%s, %s' % (self, self.changeset.display_state()), None, '')
 
 
 class OngoingReservation(models.Model):
@@ -2790,7 +2817,9 @@ class PublisherRevision(PublisherRevisionBase):
     # TODO old methods, t.b.c
 
     def _queue_name(self):
-        return '%s (%s, %s)' % (self.name, self.year_began,
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
+        return '%s (%s, %s)' % (self.name, year,
                                 self.country.code.upper())
 
     def _field_list(self):
@@ -2905,9 +2934,11 @@ class IndiciaPublisherRevision(PublisherRevisionBase):
         return PublisherRevisionBase._imps_for(self, field_name)
 
     def _queue_name(self):
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
         return '%s: %s (%s, %s)' % (self.parent.name,
                                     self.name,
-                                    self.year_began,
+                                    year,
                                     self.country.code.upper())
 
 
@@ -2979,7 +3010,9 @@ class BrandGroupRevision(PublisherRevisionBase):
         return PublisherRevisionBase._imps_for(self, field_name)
 
     def _queue_name(self):
-        return '%s: %s (%s)' % (self.parent.name, self.name, self.year_began)
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
+        return '%s: %s (%s)' % (self.parent.name, self.name, year)
 
 
 class BrandRevision(PublisherRevisionBase):
@@ -3078,8 +3111,10 @@ class BrandRevision(PublisherRevisionBase):
         return PublisherRevisionBase._imps_for(self, field_name)
 
     def _queue_name(self):
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
         return '%s: %s (%s)' % (self.group.all()[0].name, self.name,
-                                self.year_began)
+                                year)
 
     def full_name(self):
         return self.__str__()
@@ -3183,8 +3218,10 @@ class BrandUseRevision(Revision):
         return 0
 
     def _queue_name(self):
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
         return '%s at %s (%s)' % (self.emblem.name, self.publisher.name,
-                                  self.year_began)
+                                  year)
 
 
 class PrinterRevision(PublisherRevisionBase):
@@ -3237,7 +3274,9 @@ class PrinterRevision(PublisherRevisionBase):
     # TODO old methods, t.b.c
 
     def _queue_name(self):
-        return '%s (%s, %s)' % (self.name, self.year_began,
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
+        return '%s (%s, %s)' % (self.name, year,
                                 self.country.code.upper())
 
     def _field_list(self):
@@ -3319,9 +3358,11 @@ class IndiciaPrinterRevision(PublisherRevisionBase):
         return PublisherRevisionBase._imps_for(self, field_name)
 
     def _queue_name(self):
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
         return '%s: %s (%s, %s)' % (self.parent.name,
                                     self.name,
-                                    self.year_began,
+                                    year,
                                     self.country.code.upper())
 
 
@@ -3722,6 +3763,10 @@ class SeriesRevision(Revision):
                 self.save()
                 self.series.notes = ''
                 self.series.save()
+            if self.keywords:
+                self.keywords = ''
+                self.save()
+                self.series.keywords.clear()
             # We assume that a non-four-digit year is a typo of some
             # sort, and do not propagate it.  The approval process
             # should catch that sort of thing.
@@ -3743,8 +3788,25 @@ class SeriesRevision(Revision):
 
     def __str__(self):
         if self.series is None:
-            return '%s (%s series)' % (self.name, self.year_began)
+            return '%s (%s series)' % (
+              self.name,
+              _display_year(self.year_began, self.year_began_uncertain))
         return str(self.series)
+
+    def _queue_name(self):
+        """
+        The name of the series in the rows of the editing, pending and
+        reviews queues (templates/oi/bits/standard_queues.html), with the
+        tag of this revision's publication type after it, "Name [m] (2026
+        series)": series of one name and year differ in their kind. Without
+        a type it is str(self).
+        """
+        from apps.gcd.templatetags.display import short_pub_type
+        tag = short_pub_type(self.publication_type)
+        if not tag:
+            return str(self)
+        name, year_open, year = str(self).rpartition(' (')
+        return '%s %s%s%s' % (name, tag, year_open, year)
 
     def _sort_name(self):
         """The sort name that this revision gives its series."""
@@ -3752,21 +3814,25 @@ class SeriesRevision(Revision):
             return remove_leading_article(self.name)
         return self.name
 
-    def possible_duplicates(self):
+    def objects_to_compare(self):
         """
-        The series of the publisher with the sort name of this series, and
-        the new series in the queue with that sort name.
+        For a new series in the queue, its possible duplicates: the series
+        of the publisher with the sort name of this series, and the new
+        series in the queue with that sort name.
         """
+        if not self.added or self.changeset.state not in states.ACTIVE:
+            return '', []
         name = self._sort_name()
         queued = (self.publisher.series_revisions
                   .filter(previous_revision=None,
                           changeset__state__in=states.ACTIVE)
                   .exclude(changeset=self.changeset_id)
                   .select_related('changeset'))
-        return ('Series with the same name at this publisher',
-                self.publisher.active_series().filter(sort_name=name),
-                [series for series in queued
-                 if series._sort_name().casefold() == name.casefold()])
+        return 'Series with the same name at this publisher', [
+          (series.get_absolute_url(), str(series), None, '')
+          for series in self.publisher.active_series().filter(sort_name=name)
+        ] + [series.queued_compare_row() for series in queued
+             if series._sort_name().casefold() == name.casefold()]
 
     ######################################
     # TODO old methods, t.b.c
@@ -4132,6 +4198,24 @@ def _removed_related_objects(removed_objects, source_type):
                 removed_object.cleaned_data['id'].save()
             else:
                 removed_object.cleaned_data['id'].delete()
+
+
+def _read_as_name(remainder):
+    """
+    Return the name and the description that follow "(credited)" or
+    "(signed)" in a text credit, for the migrate_credits of an issue and
+    of a sequence.
+
+    Only square brackets that start with the word "as" hold a name, as in
+    "[as X] (description)"; the text around them is the description. Without
+    them, or with them inside a parenthesis, all the text is the description.
+    """
+    for match in re.finditer(r' *\[ *as +([^]]+)\] *', remainder):
+        before = remainder[:match.start()]
+        if before.count('(') <= before.count(')'):
+            after = remainder[match.end():]
+            return match[1].strip(), ' '.join(filter(None, (before, after)))
+    return '', remainder
 
 
 def _process_formset(self, formset, revision_type=None, generic=False):
@@ -4704,6 +4788,15 @@ class IssueRevision(Revision):
                                                cover=cover, deleted=True)
                 cover_revision.save()
 
+    def _adjust_stats(self, changes, old_counts, new_counts):
+        if self.deleted:
+            # The story and cover revisions of this changeset are committed
+            # after this one and remove their own counts. The last story
+            # also removes the issue index count.
+            old_counts = {k: v for k, v in old_counts.items()
+                          if k not in ('stories', 'covers', 'issue indexes')}
+        super()._adjust_stats(changes, old_counts, new_counts)
+
     def _handle_dependents(self, changes):
         # These story revisions will handle their own stats when committed.
         # They will also update the issue's is_indexed field.
@@ -4787,14 +4880,7 @@ class IssueRevision(Revision):
                     credit = credit[:credit.find('(')-1]
                     if note in ['credited', 'kreditert']:
                         is_credited = True
-                        note = ''
-                        if remainder_note:
-                            if remainder_note.find('as ') > 1:
-                                credited_as = remainder_note[
-                                                remainder_note.find('as ')+3:
-                                                remainder_note.find(']')]
-                            else:
-                                note = remainder_note
+                        credited_as, note = _read_as_name(remainder_note)
                     elif (note.startswith('credited as ')
                           and end_note != -1
                           and '(' not in note):
@@ -4876,22 +4962,26 @@ class IssueRevision(Revision):
             return "/issue/revision/%i/preview" % self.id
         return self.issue.get_absolute_url()
 
-    def possible_duplicates(self):
+    def objects_to_compare(self):
         """
-        The base issues of the series with a number that the changeset
-        adds, [nn] left out, and such new base issues in the queue.
+        For new issues in the queue, their possible duplicates: the base
+        issues of the series with a number that the changeset adds, [nn]
+        left out, and such new base issues in the queue.
         """
+        if not self.added or self.changeset.state not in states.ACTIVE:
+            return '', []
         numbers = list(self.changeset.issuerevisions.exclude(number='[nn]')
                        .values_list('number', flat=True))
-        return ('Issues of this series with the same number',
-                self.series.active_issues().filter(
-                  variant_of=None, number__in=numbers)
-                .select_related('series'),
-                self.series.issue_revisions.filter(
-                  previous_revision=None, variant_of=None,
-                  number__in=numbers, changeset__state__in=states.ACTIVE)
-                .exclude(changeset=self.changeset_id)
-                .select_related('changeset', 'series'))
+        return 'Issues of this series with the same number', [
+          (issue.get_absolute_url(), str(issue), None, '')
+          for issue in self.series.active_issues().filter(
+            variant_of=None, number__in=numbers).select_related('series')
+        ] + [issue.queued_compare_row()
+             for issue in self.series.issue_revisions.filter(
+               previous_revision=None, variant_of=None,
+               number__in=numbers, changeset__state__in=states.ACTIVE)
+             .exclude(changeset=self.changeset_id)
+             .select_related('changeset', 'series')]
 
     ######################################
     # TODO old methods, t.b.c
@@ -6928,14 +7018,7 @@ class StoryRevision(Revision):
                             uncertain = True
                         if note in ['credited', 'kreditert']:
                             is_credited = True
-                            note = ''
-                            if remainder_note:
-                                if remainder_note.find('as ') > 1:
-                                    credited_as = remainder_note[
-                                                  remainder_note.find('as ')+3:
-                                                  remainder_note.find(']')]
-                                else:
-                                    note = remainder_note
+                            credited_as, note = _read_as_name(remainder_note)
                         elif (note.startswith('credited as ')
                               and end_note != -1
                               and '(' not in note):
@@ -6945,14 +7028,12 @@ class StoryRevision(Revision):
                             note = remainder_note
                         elif note in ['signed', 'signert', 'signiert']:
                             is_signed = True
-                            note = ''
-                            if remainder_note:
-                                if remainder_note.find('as ') > 1:
-                                    signed_as = remainder_note[
-                                                remainder_note.find('as ') + 3:
-                                                remainder_note.find(']')]
-                                else:
-                                    note = remainder_note
+                            # a name in [as ...] before the note is the
+                            # signature, a second one stays in the text
+                            if '[' in credit:
+                                note = remainder_note
+                            else:
+                                signed_as, note = _read_as_name(remainder_note)
                         elif (note.startswith('signed as ')
                               and end_note != -1
                               and '(' not in note
@@ -7154,6 +7235,13 @@ class StoryRevision(Revision):
     def show_title(self, use_first_line=False):
         return show_title(self, use_first_line)
 
+    def edit_heading(self):
+        """
+        Name the sequence above the tabs of its edit form, which do not
+        show its number and title together.
+        """
+        return 'Sequence %s: %s' % (self.sequence_number, self.show_title())
+
     def __str__(self):
         """
         Re-implement locally instead of using self.story because it may change.
@@ -7328,12 +7416,16 @@ class StoryRevision(Revision):
             if not getattr(self, attr) and field_name in (name, no_name):
                 setattr(self, attr, True)
 
-                # Just putting in a question mark isn't worth an IMP.
+                # Just putting in a question mark isn't worth an IMP,
+                # replacing a value with it is.
                 # Note that the input data is already whitespace-stripped.
                 # Changed StoryCredits give also positive is_changed and
                 # therefore corresponding IMP here.
                 if field_name == name and getattr(self, field_name) == '?':
-                    if self.story_credit_revisions.exists() == 0:
+                    previous = self.previous()
+                    if not self.story_credit_revisions.exists() and \
+                       not (previous and
+                            getattr(previous, field_name) not in ('', '?')):
                         return 0
                 return 1
         return 0
@@ -8020,7 +8112,9 @@ class FeatureRevision(Revision):
         return 0
 
     def _queue_name(self):
-        return '%s (%s, %s)' % (self.name, self.year_first_published,
+        year = _display_year(self.year_first_published,
+                             self.year_first_published_uncertain)
+        return '%s (%s, %s)' % (self.name, year,
                                 self.language.code.upper())
 
 
@@ -8140,7 +8234,9 @@ class FeatureLogoRevision(Revision):
         return 0
 
     def _queue_name(self):
-        return '%s (%s)' % (self.name, self.year_began)
+        year = _display_year(self.year_began,
+                             self.year_began_uncertain)
+        return '%s (%s)' % (self.name, year)
 
 
 class FeatureNameDetailRevision(Revision):
@@ -8360,9 +8456,11 @@ class UniverseRevision(Revision):
         return 0
 
     def _queue_name(self):
+        year = _display_year(self.year_first_published,
+                             self.year_first_published_uncertain)
         return '%s: %s - %s (%s)' % (self.multiverse, self.name,
                                      self.designation,
-                                     self.year_first_published)
+                                     year)
 
     def get_absolute_url(self):
         if self.universe is None:
@@ -8440,7 +8538,9 @@ class CharacterGroupRevisionBase(Revision):
         return 0
 
     def _queue_name(self):
-        return '%s (%s, %s)' % (self.name, self.year_first_published,
+        year = _display_year(self.year_first_published,
+                             self.year_first_published_uncertain)
+        return '%s (%s, %s)' % (self.name, year,
                                 self.language.code.upper())
 
 
@@ -9680,7 +9780,9 @@ class ReceivedAwardRevision(Revision):
         else:
             name = '%s' % (self.award_name)
         if self.award_year:
-            return '%s: %s (%d)' % (self.recipient, name, self.award_year)
+            return '%s: %s (%s)' % (
+              self.recipient, name,
+              _display_year(self.award_year, self.award_year_uncertain))
         else:
             return '%s: %s' % (self.recipient, name)
 
@@ -10543,7 +10645,8 @@ class CreatorSignatureRevision(Revision):
               object_id__in=[signature.id for signature in signatures],
               type__name='CreatorSignature', deleted=False)}
         return 'Other signatures of this creator', [
-          (signature, signature.name, images.get(signature.id),
+          (signature.get_absolute_url(), signature.name,
+           images.get(signature.id),
            'generic' if signature.generic else '')
           for signature in signatures]
 

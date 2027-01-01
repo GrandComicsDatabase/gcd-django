@@ -64,7 +64,7 @@ Highlighted fields represent <span class="added p-1">added</span> data.
 {% endwith %}
 
 <hr>
-{{ revision|possible_duplicates }}
+{% objects_to_compare revision %}
 <h3>Current issues</h3>
 {% with revision.series as series %}
 {% with '[&>a]:px-2' as issue_status_width %}

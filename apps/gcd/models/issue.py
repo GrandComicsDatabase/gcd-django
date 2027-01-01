@@ -28,7 +28,8 @@ from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
-                            TW_COLUMN_ALIGN_RIGHT
+                            TW_COLUMN_ALIGN_RIGHT, UncertainColumn, \
+                            price_amount, volume_number
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -718,7 +719,7 @@ class Issue(GcdData):
         return mark_safe('<a href="%s">%s</a> (%s series) %s' %
                          (self.series.get_absolute_url(),
                           esc(self.series.name),
-                          esc(self.series.year_began),
+                          esc(self.series.display_year_began()),
                           issue_number))
 
     def short_name(self):
@@ -805,7 +806,7 @@ class IssueTable(tables.Table):
                         template_name='gcd/bits/sortable_issue_entry.html',
                         )
     publication_date = tables.Column(verbose_name='Publication Date')
-    on_sale_date = tables.Column(verbose_name='On-sale')
+    on_sale_date = UncertainColumn(verbose_name='On-sale')
 
     class Meta:
         model = Issue
@@ -876,11 +877,11 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
     issue = tables.Column(orderable=False)
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
     story = tables.Column(orderable=False)
-    publication_date = tables.Column(accessor='issue__key_date',
+    publication_date = tables.Column(accessor='issue__publication_date',
                                      verbose_name='Publication Date',
                                      orderable=False)
-    on_sale_date = tables.Column(accessor='issue__on_sale_date',
-                                 verbose_name='On-sale', orderable=False)
+    on_sale_date = UncertainColumn(accessor='issue__on_sale_date',
+                                   verbose_name='On-sale', orderable=False)
     was_read = tables.Column(verbose_name='Read', orderable=False)
     edit_item = tables.Column(accessor='id',
                               attrs={"div": {"class": "mt-auto"}},
@@ -974,6 +975,43 @@ class CollectionItemCoverTable(IssueCoverTable):
         super().__init__(*args, **kwargs)
         if not self.csrf_token:
             self.columns.hide('remove_item')
+
+    @staticmethod
+    def name_lookups():
+        """
+        Returns the lookups that load for collection items what the full
+        names of their issues read: publisher and base issue, and the
+        active type 1 publisher codes as _publisher_code_suffix reads
+        them. Used for the rows of this table and for the deleted issues
+        that view_collection lists above it.
+        """
+        codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        return ['issue__series__publisher', 'issue__variant_of',
+                models.Prefetch('issue__code_number', queryset=codes,
+                                to_attr='_story_search_publisher_codes')]
+
+    def paginate(self, *args, **kwargs):
+        """
+        Chooses the page as every table does, then loads what its rows
+        show in a few queries, not per row: the names of the issues, and
+        the covers of the issues and of their base issues. This is done
+        on the rows, not with prefetch_related on the data: that makes a
+        new queryset, which sorts and reads the items again when the view
+        has already read them.
+        """
+        from apps.gcd.models.cover import Cover
+        super().paginate(*args, **kwargs)
+        covers = Cover.objects.filter(deleted=False).order_by(
+          'position', 'id')
+        # a variant can show the cover of its base issue
+        models.prefetch_related_objects(
+          [row.record for row in self.page.object_list],
+          *self.name_lookups(), 'issue__variant_of__series',
+          *[models.Prefetch(issue + 'cover_set', queryset=covers,
+                            to_attr='active_covers_list')
+            for issue in ['issue__', 'issue__variant_of__']])
+        return self
 
     class Meta:
         fields = ('cover', 'issue')
@@ -1228,6 +1266,12 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def __init__(self, *args, **kwargs):
         exclude_columns = kwargs.pop('exclude_columns')
         super().__init__(*args, **kwargs)
+        # Issues alike in the sorted column follow the order of the series,
+        # else the pages repeat some of them and never show others. The
+        # columns with an order_ method do not use this.
+        for column in self.columns.iterall():
+            column.column.order_by = tables.utils.OrderByTuple(
+              (column.accessor, 'sort_code'))
         for column in exclude_columns:
             self.columns.hide(column)
             self.columns[column].column.exclude_from_export = True
@@ -1243,12 +1287,43 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         if is_descending:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .desc(nulls_last=True),
-                                           'sort_code')
+                                           '-sort_code')
         else:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'sort_code')
         return (query_set, True)
+
+    def order_volume(self, query_set, is_descending):
+        """
+        Sort by the first number in the volume, "Anno 11" as 11, or else
+        by its Roman numeral, "XVII" as 17. The number in brackets after a
+        misprint counts, "24 [34]" as 34. A volume with neither is last in
+        both directions.
+        """
+        volume = volume_number('volume')
+        if is_descending:
+            order = (volume.desc(nulls_last=True), '-sort_code')
+        else:
+            order = (volume.asc(nulls_last=True), 'sort_code')
+        return (query_set.order_by(*order), True)
+
+    def order_price(self, query_set, is_descending):
+        """
+        Sort by the amount of the first price, whatever its currency,
+        "0.00 FREE" as 0. The prices without an amount, such as "[none]",
+        are last in both directions.
+        """
+        # one key for the amount and for "last": with nulls_last the
+        # database would read each amount twice
+        last = -1 if is_descending else 10 ** 9
+        order = [models.functions.Coalesce(
+                   price_amount('price'), Value(last),
+                   output_field=models.DecimalField()),
+                 models.F('price'), models.F('sort_code')]
+        if is_descending:
+            order = [key.desc() for key in order]
+        return (query_set.order_by(*order), True)
 
     def render_isbn(self, value):
         from apps.gcd.templatetags.display import show_isbn
