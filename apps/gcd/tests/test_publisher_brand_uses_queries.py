@@ -190,6 +190,25 @@ def test_each_sort_puts_the_rows_in_its_order(client, publisher, sort,
                                      number) in page
 
 
+@pytest.mark.parametrize('sort, expected', [
+    ('chrono', [1970, 1980, None]), ('year_began', [1970, 1980, None]),
+    ('-year_began', [1980, 1970, None])])
+def test_the_uses_without_a_first_year_come_last(client, publisher, sort,
+                                                 expected):
+    """
+    In the order of the years, up and down, a use without a first year
+    comes after the uses that have one.
+    """
+    emblem = Brand.objects.create(name=NAME + ' Emblem', year_began=1965)
+    for year in (None, 1980, 1970):
+        BrandUse.objects.create(publisher=publisher, emblem=emblem,
+                                year_began=year)
+
+    _, rows = _rows(client, publisher, sort)
+
+    assert [row.record.year_began for row in rows] == expected
+
+
 @pytest.mark.parametrize('sort', SORTS)
 def test_the_values_of_the_order_tell_every_two_rows_apart(
         client, publisher, sort):
@@ -208,7 +227,9 @@ def test_the_values_of_the_order_tell_every_two_rows_apart(
     response, _ = _rows(client, publisher, sort)
 
     ordered = response.context['table'].data.data
-    fields = [field.lstrip('-') for field in ordered.query.order_by]
+    fields = [getattr(getattr(field, 'expression', field), 'name',
+                      field).lstrip('-')
+              for field in ordered.query.order_by]
     values = list(ordered.values_list(*fields))
     assert len(values) == 130
     assert len(set(values)) == len(values), fields
