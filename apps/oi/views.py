@@ -889,14 +889,14 @@ def submit(request, id, confirmed=False):
         if warnings:
             return oi_render(
               request, 'oi/edit/confirm.html',
-              {'type': _('Submission'),
+              {'title_text': _('Confirm Submission'),
                'header_text': _('Are you sure you want to submit the change '
                                 'for %s?') % changeset,
                'warning': ' '.join(warnings),
                'url': urlresolvers.reverse('submit',
                                            kwargs={'id': changeset.id}),
                'comments': request.POST['comments'],
-               'confirm_button': _('Submission'),
+               'confirm_label': _('Confirm Submission'),
                'cancel_button': _('Cancel')})
 
     changeset.submit(notes=comment_text, imps_calculated=check_empty)
@@ -6440,19 +6440,21 @@ def remove_variant_revision(request, id):
         names = [show_revision_short(story, markup=False) for story in stories]
         warning = ''
         if names:
-            warning = 'These new sequences will be removed with it: %s' \
-                      % '; '.join(names)
+            warning = _('These new sequences will be removed with it: '
+                        '%(sequences)s') % {'sequences': '; '.join(names)}
         return oi_render(
           request, 'oi/edit/confirm.html',
           {
-            'type': 'Variant Removal',
-            'header_text': 'Do you want to remove the new variant %s ?'
-                           % revision.full_name(),
+            'title_text': _('Confirm Variant Removal'),
+            'header_text': _('Do you want to remove the new variant '
+                             '%(variant)s ?')
+                           % {'variant': revision.full_name()},
             'warning': warning,
             'url': urlresolvers.reverse('remove_variant_revision',
                                         kwargs={'id': id}),
-            'cancel_button': 'Cancel',
-            'confirm_button': 'removal of variant %s' % revision,
+            'cancel_button': _('Cancel'),
+            'confirm_label': _('Confirm removal of variant %(variant)s')
+                             % {'variant': revision},
           })
 
     edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})

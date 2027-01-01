@@ -1,8 +1,8 @@
 {% extends "oi/base_view.html" %}
-{% load static i18n %}
+{% load static %}
 
 {% block title %}
-GCD :: {% trans "Confirm" %} {{ type }}
+GCD :: {% if title_text %}{{ title_text }}{% else %}Confirm {{ type }}{% endif %}
 {% endblock %}
 
 {% block view_body %}
@@ -15,7 +15,8 @@ GCD :: {% trans "Confirm" %} {{ type }}
 {% csrf_token %}
   <input type="hidden" name="comments" value="{{ comments }}">
   <button class="btn-blue-editing inline" type="submit"
-          name="confirm">{% trans "Confirm" %} {{ confirm_button }}</button>
+          name="confirm">{% if confirm_label %}{{ confirm_label }}
+    {%- else %}Confirm {{ confirm_button }}{% endif %}</button>
   <button class="btn-blue-editing inline" type="submit"
           name="cancel">{{ cancel_button }}</button>
 </form>
