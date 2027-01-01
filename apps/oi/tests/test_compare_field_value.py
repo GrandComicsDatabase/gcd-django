@@ -671,7 +671,8 @@ def test_note_of_a_series_year_is_marked_for_translation(italian):
 @pytest.mark.django_db
 def test_note_that_names_publishers_is_marked_for_translation(
         emblem_revision, any_country, italian):
-    '''Each note is one translated phrase, the name of the publisher\n    included.'''
+    '''Each note is one translated phrase, the name of the publisher
+    included.'''
     other = Publisher.objects.create(
       name='Other Test', country=any_country, year_began=1950,
       year_ended=1990)
