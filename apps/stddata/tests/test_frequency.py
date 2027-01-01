@@ -133,7 +133,8 @@ def test_the_dates_end_with_2099():
     assert weeks == [date(2099, 12, day) for day in range(28, 32)]
 
 
-@pytest.mark.parametrize('unit', frequency.UNITS)
+@pytest.mark.parametrize('unit', [frequency.DAYS, frequency.WEEKS,
+                                  frequency.MONTHS])
 def test_a_huge_interval_ends_without_an_error(unit):
     """E9: an interval that leaps past 2099 stops after the first date."""
     dates = list(frequency.occurrences(date(1990, 1, 1), unit, 10 ** 9))

@@ -602,12 +602,14 @@ def test_boxes_of_the_ten_character_dates_leave_room_for_the_text(
 def test_list_wider_than_the_screen_scrolls_in_a_box(
       adding_client, any_added_series, add_values):
     """From 640 pixels the list is a table, which a phone held sideways is
-    too narrow for: it scrolls in a box no wider than the screen, and the
-    page does not."""
-    content = _list(adding_client, any_added_series, add_values,
-                    number_of_issues='2').content.decode()
+    too narrow for: it scrolls in a box, and the page does not. The column
+    of the grid lets the box be narrower than the table; relative keeps the
+    labels for screen readers, which are out of the flow, in the box."""
+    content = _words(_list(adding_client, any_added_series, add_values,
+                           number_of_issues='2'))
 
-    box = '<div class="overflow-y-auto max-w-[calc(100vw-0.5rem)]">'
+    box = ('<div class="grid grid-cols-[minmax(0,1fr)_auto]"> '
+           '<div class="relative overflow-y-auto">')
     assert content.count(box) == 1
     listed = content.split(box)[1].split('</div>')[0].strip()
     assert listed.startswith('<table class="w-full">')
@@ -2955,6 +2957,9 @@ LIST_TEXTS = [
   'The on-sale date "%(value)s" is not valid: the day must exist, in a year '
   'from %(first)d to %(last)d.',
   'Enter it as %(formats)s.', 'or']
+# The capitals of _german do not change these, so their translation is real.
+FORMAT_TEXTS = {'YYYY-MM-DD': 'JJJJ-MM-TT', 'YYYY-MM': 'JJJJ-MM',
+                'YYYY': 'JJJJ'}
 # ... those above another list, ...
 LEFT_OUT_TEXTS = [
   'Nothing is saved yet. This list is new: check it, then select Submit new '
@@ -2972,6 +2977,13 @@ COMPARE_TEXTS = [
   'On-sale Date', 'Preview', 'Next Change',
   'The following fields are set for all issues in the issue range.',
   'Keep in mind that notes will always be blank.']
+ADDED_ISSUE = (
+  'This change adds to %(series)s published by %(publisher)s after issue '
+  '<span class="changed p-1">%(after)s</span> the following issue:')
+ADDED_ISSUES = (
+  'This change adds to %(series)s published by %(publisher)s after issue '
+  '<span class="changed p-1">%(after)s</span> the following issues (links '
+  'open in new windows):')
 UNDATED_TEXT = ('Keep in mind that publication date, key date and notes will '
                 'always be blank.')
 # ... and the errors, each with what is typed to get it.
@@ -3033,10 +3045,13 @@ def german(settings, tmp_path):
                         'Plural-Forms': 'nplurals=2; plural=(n != 1);'}
     for text in sorted(set(texts)):
         catalog.append(polib.POEntry(msgid=text, msgstr=_german(text)))
-    one = LIST_ISSUES.replace('issues', 'issue')
-    catalog.append(polib.POEntry(
-      msgid=one, msgid_plural=LIST_ISSUES,
-      msgstr_plural={0: _german(one), 1: _german(LIST_ISSUES)}))
+    for text, translated in FORMAT_TEXTS.items():
+        catalog.append(polib.POEntry(msgid=text, msgstr=translated))
+    for one, many in [(LIST_ISSUES.replace('issues', 'issue'), LIST_ISSUES),
+                      (ADDED_ISSUE, ADDED_ISSUES)]:
+        catalog.append(polib.POEntry(
+          msgid=one, msgid_plural=many,
+          msgstr_plural={0: _german(one), 1: _german(many)}))
     folder = tmp_path / 'de' / 'LC_MESSAGES'
     folder.mkdir(parents=True)
     catalog.save_as_mofile(str(folder / 'django.mo'))
@@ -3093,7 +3108,9 @@ def test_list_of_the_dates_is_translated(
     assert _german(LIST_ISSUES) % {
       'count': 3, 'first': '1990-01-15', 'last': '1990-02-05'} in shown
     assert _german(LIST_TEXTS[0]) % {'day': '1990-01-15'} in shown
-    assert _german(ON_SALE_WRONG) % '1799' in shown
+    assert _german(ON_SALE_WRONG).replace(
+      'YYYY-MM-DD OR YYYY-MM OR YYYY',
+      'JJJJ-MM-TT OR JJJJ-MM OR JJJJ') % '1799' in shown
     assert _german(NO_DAY_NOTE) in shown
     assert 'KEYDATE OF 1990-02-05' in shown
     assert 'NO ISSUE ON 1990-01-22' in shown
@@ -3218,18 +3235,60 @@ def test_compare_page_of_the_dates_is_translated(
 
 
 @pytest.mark.django_db
-def test_heading_of_the_next_change_is_translated(
+@pytest.mark.parametrize('number, text', [('1', ADDED_ISSUE),
+                                          ('3', ADDED_ISSUES)])
+def test_what_the_change_adds_is_translated(
+      adding_client, any_added_series, any_added_issue, add_values, german,
+      number, text):
+    """The sentence above the new issues and the links to their previews
+    are in the language of the page; the English page reads as before."""
+    series = any_added_series
+    any_added_issue.series = series
+    any_added_issue.save()
+    action = _url(series)
+    page = _list(adding_client, series, add_values,
+                 number_of_issues=number, after=str(any_added_issue.id))
+    _post(adding_client, page, action, {})
+    changeset = _new_revisions(series)[0].changeset
+    publisher = series.publisher
+    values = {
+      'series': '<a href="%s">%s</a>' % (series.get_absolute_url(), series),
+      'publisher': '<a href="%s">%s</a>' % (publisher.get_absolute_url(),
+                                            publisher),
+      'after': any_added_issue}
+    address = reverse('compare', kwargs={'id': changeset.id})
+
+    english = _words(adding_client.get(address))
+    translated = _words(adding_client.get(address + '?lang=de'))
+
+    assert text % values in english
+    assert _german(text) % values in translated
+    for words, link in [(english, 'Preview</a>'), (translated, 'PREVIEW</a>')]:
+        assert words.count('target=_blank>' + link) == int(number)
+
+
+@pytest.mark.django_db
+def test_next_change_is_translated(
       adding_client, any_added_series, any_indexer, add_values, german):
     """Once the issues are added, the table has a column more: its heading
-    is translated too."""
+    is translated, and so is the link to a later change of an issue."""
     page = _list(adding_client, any_added_series, add_values)
     _post(adding_client, page, _url(any_added_series), {})
     changeset = _new_revisions(any_added_series)[0].changeset
     changeset.assign(approver=any_indexer, notes='')
     changeset.approve(notes='')
+    later = Changeset.objects.create(
+      state=states.OPEN, indexer=any_indexer,
+      change_type=CTYPES['issue'])
+    IssueRevision.clone(
+      data_object=any_added_series.active_issues().latest('sort_code'),
+      changeset=later)
 
     content = adding_client.get(
       reverse('compare', kwargs={'id': changeset.id}) +
       '?lang=de').content.decode()
 
     assert '<th> NEXT CHANGE </th>' in content
+    assert re.findall(
+      r'<a href="([^"]*)"> NEXT CHANGE \(\d{4}-\d\d-\d\d\) ',
+      content) == [reverse('compare', kwargs={'id': later.id}) + '?collapse=1']
