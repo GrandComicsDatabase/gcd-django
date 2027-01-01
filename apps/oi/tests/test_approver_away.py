@@ -305,10 +305,13 @@ def test_a_refused_address_does_not_stop_the_automatic_submit(
     refused = SMTPRecipientsRefused({changeset.indexer.email: (550, b'')})
 
     with mock.patch('django.core.mail.backends.locmem.EmailBackend.'
-                    'send_messages', side_effect=chain([refused], repeat(1))):
+                    'send_messages',
+                    side_effect=chain([refused], repeat(1))) as send:
         response = _sweep(client, any_country, changeset)
 
     assert response.status_code == 200
+    [message] = send.call_args_list[0].args[0]
+    assert message.to == [changeset.indexer.email]
     changeset.refresh_from_db()
     assert changeset.state == states.PENDING
     assert refused in [record.exc_info[1] for record in caplog.records

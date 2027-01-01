@@ -15,7 +15,7 @@ from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.models import Permission, User
 from django.core.mail.backends.locmem import EmailBackend
-from django.db import connection
+from django.db import DataError, connection
 from django.db.models import F
 from django.forms import model_to_dict
 from django.test import TestCase
@@ -308,6 +308,8 @@ def test_no_mail_leaves_when_the_profile_is_not_saved(client, mailoutbox,
                                        kwargs={'user_id': user.id}), data)
 
     assert response.status_code == 500
+    assert isinstance(response.exc_info[1], DataError)
+    assert 'cache_size' in str(response.exc_info[1])
     assert _stored(change) == (states.REVIEWING, user, [])
     assert 'GCD comment' not in [mail.subject for mail in mailoutbox]
 
@@ -366,7 +368,7 @@ def test_closed_changes_and_those_of_other_editors_stay(client, mailoutbox,
                _change(indexer, other)]
     before = [_stored(change) for change in changes]
 
-    _save_profile(client, user, country, away=True)
+    assert _save_profile(client, user, country, away=True) is True
 
     assert [_stored(change) for change in changes] == before
     assert [editor for _, editor, _ in before] == [user, user, other]
@@ -389,22 +391,29 @@ def test_a_later_save_of_the_profile_unassigns_nothing(client, country,
     assert _stored(change) == (states.REVIEWING, user, [])
 
 
-def test_a_refused_profile_form_unassigns_nothing(client, country):
+@pytest.mark.parametrize('old, new, fields, errors', [
+  ('wrong-one', 'new-one', [],
+   ['Old password incorrect, please try again.']),
+  ('editor', 'new', ['new_password', 'confirm_new_password'], None)])
+def test_a_refused_profile_form_unassigns_nothing(client, country, old, new,
+                                                  fields, errors):
     """
-    A profile form that ticks the box and is refused, here for a wrong old
-    password, sets no flag and leaves the changes with the editor.
+    A profile form that ticks the box and is refused, for a wrong old
+    password or for a new one that is too short, sets no flag and leaves
+    the changes with the editor.
     """
     user = _user(country, editor=True)
     change = _change(_indexer(country, 'indexer'), user)
     data = _profile_data(user, country, away=True)
-    data.update(old_password='wrong', new_password='new',
-                confirm_new_password='new')
+    data.update(old_password=old, new_password=new, confirm_new_password=new)
     client.force_login(user)
 
     response = client.post(reverse('edit_profile',
                                    kwargs={'user_id': user.id}), data)
 
     assert response.status_code == 200
+    assert list(response.context['form'].errors) == fields
+    assert response.context.get('error_list') == errors
     assert Indexer.objects.get(user=user).is_away is False
     assert _stored(change) == (states.REVIEWING, user, [])
 
