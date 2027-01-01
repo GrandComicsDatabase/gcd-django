@@ -963,6 +963,10 @@ msgstr "Copia"
 msgid "Move"
 msgstr "Sposta"
 
+#: templates/mycomics/collection_item.html:51
+msgid "In:"
+msgstr "In:"
+
 #: templates/mycomics/collection_item.html:100
 #: templates/mycomics/reading_order_item.html:71
 msgid "Also in:"
