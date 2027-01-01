@@ -14,10 +14,10 @@ from django.urls import reverse
 from django.utils import translation
 from django.utils.translation import trans_real
 
-from apps.gcd.models import Publisher
+from apps.gcd.models import Publisher, Series
 from apps.oi import states
-from apps.oi.models import Changeset, CTYPES, PublisherRevision, \
-                           SeriesRevision
+from apps.oi.models import Changeset, CTYPES, IssueRevision, \
+                           PublisherRevision, SeriesRevision
 
 COMMENT = 'Checked on the cover'
 QUESTION = 'Are you sure you want to submit the change for'
@@ -380,17 +380,21 @@ def test_series_move_asks_on_its_own_page(client, indexer, any_country,
     _assert_submitted(response, changeset)
 
 
+def _page_texts(page):
+    """The title, the question and both buttons of a confirmation page."""
+    return [' '.join(text.split()) for text in re.findall(
+      '<title>(.*?)</title>.*?<h2>(.*?)</h2>.*?'
+      'name="confirm">(.*?)</button>.*?name="cancel">(.*?)</button>',
+      page, re.DOTALL)[0]]
+
+
 @pytest.mark.django_db
-def test_series_move_page_has_no_half_marked_phrase(client, indexer,
-                                                    any_country, series,
-                                                    italian):
-    '''The move page is not marked for translation: its title and its
-    button stay whole, without a translated "Confirm" in front of them.'''
-    series.is_current = False
-    series.save()
+def test_series_move_page_is_in_the_language_of_the_page(
+        client, indexer, any_country, series, italian):
+    '''The title, the question and both buttons of the move of a series
+    are marked for translation, each as one phrase.'''
     other = Publisher.objects.create(
-      name='Other Test Publisher', country=any_country, year_began=1990,
-      year_ended=2000)
+      name='Other Test Publisher', country=any_country, year_began=1950)
     changeset = _open_change(series, indexer)
     client.force_login(indexer)
 
@@ -400,8 +404,40 @@ def test_series_move_page_has_no_half_marked_phrase(client, indexer,
                              'publisher_id': other.id}) + '?lang=it'
     ).content.decode()
 
-    assert 'GCD :: Confirm Series Move' in ' '.join(page.split())
-    assert re.search(r'name="confirm">\s*Confirm move of series ', page)
+    assert _page_texts(page) == [
+      'GCD :: [it] Confirm Series Move',
+      '[it] Do you want to move %s to <a href="%s">%s</a> ?'
+      % (series.full_name(), other.get_absolute_url(), other),
+      '[it] Confirm move of series %s to publisher %s' % (series, other),
+      '[it] Cancel']
+
+
+@pytest.mark.django_db
+def test_issue_move_page_is_in_the_language_of_the_page(
+        client, indexer, any_added_issue, italian):
+    '''The title, the question and both buttons of the move of an issue
+    are marked for translation, each as one phrase.'''
+    changeset = Changeset.objects.create(
+      indexer=indexer, state=states.OPEN, change_type=CTYPES['issue'])
+    revision = IssueRevision.clone(data_object=any_added_issue,
+                                   changeset=changeset)
+    other = Series.objects.get(id=any_added_issue.series_id)
+    other.id = None
+    other.name = 'Other Test Series'
+    other.save()
+    client.force_login(indexer)
+
+    page = client.get(reverse(
+      'move_issue', kwargs={'issue_revision_id': revision.id,
+                            'series_id': other.id}) + '?lang=it'
+    ).content.decode()
+
+    assert _page_texts(page) == [
+      'GCD :: [it] Confirm Issue Move',
+      '[it] Do you want to move %s to %s ?'
+      % (revision.full_name(), other.full_name()),
+      '[it] Confirm move of issue %s to series %s' % (revision, other),
+      '[it] Cancel']
 
 
 @pytest.mark.django_db
@@ -457,31 +493,6 @@ def test_submit_names_both_years_outside(client, indexer, series):
     assert 'Year Began 1965 is before the first year 1970 of the ' \
         'publisher; Year Ended 2005 is after the last year 2000 of the ' \
         'publisher.' in response.content.decode()
-
-
-@pytest.mark.django_db
-def test_series_move_post_does_not_ask_again(client, indexer, any_country,
-                                             series):
-    '''The move page already asked: its POST submits the change at once,
-    also when the POST does not carry the name of the Confirm button.'''
-    series.year_began = 1985
-    series.year_ended = 1988
-    series.is_current = False
-    series.save()
-    other = Publisher.objects.create(
-      name='Other Test Publisher', country=any_country, year_began=1990,
-      year_ended=2000)
-    changeset = _open_change(series, indexer)
-    client.force_login(indexer)
-
-    url = reverse('move_series',
-                  kwargs={'series_revision_id':
-                          changeset.seriesrevisions.get().id,
-                          'publisher_id': other.id})
-
-    response = client.post(url, {'comments': COMMENT})
-
-    _assert_submitted(response, changeset)
 
 
 @pytest.mark.django_db

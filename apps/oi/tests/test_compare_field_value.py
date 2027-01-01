@@ -458,6 +458,19 @@ def test_added_emblem_note_reads_each_publisher_of_its_groups(
 
 
 @pytest.mark.django_db
+def test_added_emblem_note_reads_a_publisher_of_two_groups_once(
+        emblem_revision):
+    '''Two brand groups of one publisher give its note once, without its
+    name.'''
+    publisher = emblem_revision.group.get().parent
+    emblem_revision.group.add(BrandGroup.objects.create(
+      name='Second Test Group', parent=publisher))
+
+    assert field_value(emblem_revision, 'year_began') == \
+        '1965 (note: before the first year 1970 of the publisher)'
+
+
+@pytest.mark.django_db
 def test_added_emblem_note_names_each_publisher_outside(
         client, emblem_revision, any_country):
     '''With groups of several publishers the note names every publisher
