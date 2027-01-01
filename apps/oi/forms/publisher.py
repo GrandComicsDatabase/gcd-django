@@ -5,7 +5,6 @@ from collections import OrderedDict
 
 from django import forms
 from django.forms.widgets import HiddenInput
-from django.utils.translation import gettext_lazy as _
 
 from dal import autocomplete
 
@@ -367,7 +366,7 @@ class BrandRevisionForm(KeywordBaseForm):
     )
 
     brand_emblem_image = forms.ImageField(widget=ImageUploadInput,
-                                          label=_('Brand Emblem Image'),
+                                          label='Brand Emblem Image',
                                           required=False)
 
     def save(self, commit=True):

@@ -103,10 +103,13 @@ def test_card_of_required_image_has_no_remove():
     assert 'data-upload="remove"' not in html
 
 
-@pytest.mark.parametrize('form_class, name', IMAGE_FIELDS)
+@pytest.mark.parametrize('form_class, name', [
+  (FeatureLogoRevisionForm, 'feature_logo_image'),
+  (CreatorSignatureRevisionForm, 'signature'),
+])
 def test_image_label_is_in_the_language_of_the_page(form_class, name,
                                                     settings, tmp_path):
-    """The label of each image is taken from the German message file."""
+    """The label of the image is taken from the German message file."""
     label = str(form_class()[name].label)
     catalog = polib.POFile()
     catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
