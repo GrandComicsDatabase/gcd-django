@@ -486,8 +486,8 @@ def test_international_statistics_in_italian(client, italian, monkeypatch,
 @pytest.mark.parametrize('kind', ('language', 'country'))
 def test_statistics_link_to_the_series(client, member, kind):
     """
-    The name in a heading links to the series of that language or
-    country, by name and then date; only a country has its flag.
+    The name in a heading links to the comics series of that language
+    or country, by name and then date; only a country has its flag.
     """
     content = client.get(
       reverse('international_stats_' + kind)).content.decode()
@@ -497,11 +497,35 @@ def test_statistics_link_to_the_series(client, member, kind):
     assert address.path == reverse('process_advanced_search')
     assert parse_qsl(address.query) == [
       ('target', 'series'), ('method', 'icontains'), ('logic', 'False'),
-      ('order1', 'series'), ('order2', 'date'), (kind, 'q6')]
+      ('order1', 'series'), ('order2', 'date'), ('is_comics', 'True'),
+      (kind, 'q6')]
     flags = re.findall('<img [^>]*src="([^"]*/flags/[^"]*)" alt="([^"]*)"',
                        content)
     assert flags == ([(settings.STATIC_URL + 'img/gcd/flags/q6.png',
                        'Testland Q')] if kind == 'country' else [])
+
+
+@pytest.mark.parametrize('kind', ('language', 'country'))
+def test_statistics_link_finds_the_counted_series(client, member, kind):
+    """
+    The link in a heading finds the series that the statistics below it
+    count: a series that is not a comics publication is in neither.
+    """
+    comics = Series.objects.get(id=9601)
+    Series.objects.create(
+      id=9603, name='Test Magazine', sort_name='Test Magazine',
+      year_began=1990, country=comics.country, language=comics.language,
+      publisher=comics.publisher, is_comics_publication=False,
+      publication_dates='1990')
+    CountStats.objects.init_stats(**{kind: getattr(comics, kind)})
+
+    content = client.get(
+      reverse('international_stats_' + kind)).content.decode()
+
+    _assert_shown(content, ('2 series',))
+    href = re.search('href="([^"]*logic=False[^"]*)"', content).group(1)
+    query = dict(parse_qsl(urlsplit(html.unescape(href)).query))
+    assert _results(client, query) == [9601, 9602]
 
 
 @pytest.mark.parametrize('name, marker', (
@@ -767,7 +791,7 @@ def test_download_page_links_to_the_board_votes(client, member, settings,
 
 
 def _results(client, query):
-    """The ids of the sequences that the advanced query finds."""
+    """The ids of the records that the advanced query finds."""
     response = client.get(reverse('process_advanced_search'), query)
     assert response.status_code == 200
     return [row.record.id for row in response.context['table'].rows]
