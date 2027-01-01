@@ -190,6 +190,28 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
     assert Indexer.objects.get(user=editor).is_away is True
     assert set(both.values_list('state', flat=True)) == {states.DISCARDED}
 
+    # An editor unassigns a change and ticks the away box at the same
+    # moment: the tick finds the change no longer with this editor and
+    # leaves it as it is, with the one comment of the editor.
+    editor = _editor('fourth_away_editor', any_country)
+    change = _open_change(any_indexer, any_added_publisher)
+    Changeset.objects.filter(id=change.id).update(approver=editor,
+                                                  state=states.REVIEWING)
+    unassigning = _client(editor)
+
+    responses = _behind_held_row(
+      change,
+      lambda: unassigning.post(reverse('release', kwargs={'id': change.id}),
+                               {'comments': 'Unassigned.'}),
+      _tick_away(editor))
+
+    assert [response.status_code for response in responses] == [302, 302]
+    assert Indexer.objects.get(user=editor).is_away is True
+    change.refresh_from_db()
+    assert (change.state, change.approver) == (states.PENDING, None)
+    assert list(change.comments.values_list('text', flat=True)) == \
+        ['Unassigned.']
+
 
 @pytest.mark.django_db
 def test_the_mentor_page_leads_to_the_changes_it_gave(any_country):
