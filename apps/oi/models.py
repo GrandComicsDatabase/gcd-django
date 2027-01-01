@@ -750,9 +750,11 @@ class Changeset(models.Model):
         """
         Submit changes for approval.
         If this is the first such submission or if the prior approver released
-        the changes back to the general queue, then the changes go into the
-        general approval queue.  If it is an edit in reply to a disapproval,
-        then the changes go directly back into the approver's queue.
+        the changes back to the general queue, by hand or by going away, then
+        the changes go into the general approval queue.  If it is an edit in
+        reply to a disapproval, then the changes go directly back into the
+        approver's queue, unless the approver is away.  _check_approver has
+        what differs for an indexer who is being mentored.
         """
 
         if (self.state != states.OPEN) and \
