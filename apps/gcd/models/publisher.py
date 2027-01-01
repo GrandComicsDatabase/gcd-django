@@ -682,14 +682,16 @@ class BrandEmblemPublisherTable(BrandEmblemSearchTable):
 
     def order_year_began(self, query_set, is_descending):
         """
-        Order the uses by the year they began, then by id.
+        Order the uses by the year they began, those without a year last,
+        then by id.
 
         The id puts the uses of one year in one order, so that a use is
         on one page of the list only (sort=chrono and the Began column).
         """
-        direction = '-' if is_descending else ''
-        query_set = query_set.order_by(direction + 'year_began', 'id')
-        return (query_set, True)
+        year = F('year_began')
+        year = year.desc(nulls_last=True) if is_descending \
+            else year.asc(nulls_last=True)
+        return (query_set.order_by(year, 'id'), True)
 
     def order_issue_count(self, query_set, is_descending):
         direction = '-' if is_descending else ''
