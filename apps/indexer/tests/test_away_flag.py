@@ -282,7 +282,8 @@ def test_a_refused_address_does_not_stop_the_editor(client, mailoutbox,
 
     for change in changes:
         assert _stored(change) == _released(states.REVIEWING, states.PENDING)
-    assert sorted(mail.to for mail in mailoutbox) == [
+    assert sorted(mail.to for mail in mailoutbox
+                  if mail.subject == 'GCD comment') == [
       ['one@example.com'], ['three@example.com']]
     assert refused in [record.exc_info[1] for record in caplog.records
                        if record.exc_info]
@@ -293,6 +294,7 @@ def test_no_mail_leaves_when_the_profile_is_not_saved(client, mailoutbox,
     """
     The database refuses a value of the profile after the changes moved:
     nothing is saved, and no indexer reads that a change lost its editor.
+    The only mail is the server error, to the administrators.
     """
     client.raise_request_exception = False
     user = _user(country, editor=True)
@@ -307,7 +309,7 @@ def test_no_mail_leaves_when_the_profile_is_not_saved(client, mailoutbox,
 
     assert response.status_code == 500
     assert _stored(change) == (states.REVIEWING, user, [])
-    assert mailoutbox == []
+    assert 'GCD comment' not in [mail.subject for mail in mailoutbox]
 
 
 def test_the_changes_of_mentored_indexers_stay(client, mailoutbox, country):
