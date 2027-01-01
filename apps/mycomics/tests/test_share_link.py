@@ -225,32 +225,86 @@ def test_the_deleted_issues_notice_keeps_the_key(client, data):
     assert 'href="%s"' % _item_url(first, want, key) in notice
 
 
-@pytest.mark.parametrize('reader', [None, 'reader'])
-def test_the_link_filters_only_the_locations_of_the_items(
-  client, data, reader):
-    """With the link the location filters list the locations of the items
-    of the collection, which their pages show, and no other location of
-    the owner or of another user."""
-    want = data.want
-    want.location_used = want.purchase_location_used = True
-    want.save()
-    key = _share(want)
+def _record_locations(data):
+    """The want list shows both locations: the owner and the other user
+    have some, and the first item is at one of each kind of the owner.
+    Returns the locations of the item by their field."""
+    data.want.location_used = data.want.purchase_location_used = True
+    data.want.save()
+    of_item = {}
     for model, field in ((Location, 'location'),
                          (PurchaseLocation, 'purchase_location')):
-        for user, name in ((data.owner, 'Shelf Of The Item'),
-                           (data.owner, 'Other Shelf Of The Owner'),
-                           (data.reader, 'Shelf Of The Reader')):
-            model.objects.create(user=user.collector,
-                                 name='%s %s' % (field, name))
-        CollectionItem.objects.filter(id=data.items[0].id).update(
-          **{field: model.objects.get(name=field + ' Shelf Of The Item')})
+        of_item[field], _, _ = [
+          model.objects.create(user=user.collector,
+                               name='%s %s' % (field, name))
+          for user, name in ((data.owner, 'Shelf Of The Item'),
+                             (data.owner, 'Other Shelf Of The Owner'),
+                             (data.reader, 'Shelf Of The Reader'))]
+    CollectionItem.objects.filter(id=data.items[0].id).update(**of_item)
+    return of_item
+
+
+def _choices(page, field):
+    """The texts of the choices of a filter of the collection page."""
+    select = re.search(r'<select name="%s".*?</select>' % field, page, re.S)
+    return re.findall(r'<option[^>]*>([^<]*)</option>', select.group())
+
+
+@pytest.mark.parametrize('way', ['link', 'public'])
+@pytest.mark.parametrize('reader', [None, 'reader'])
+def test_only_the_owner_sees_locations(client, data, reader, way):
+    """A reader who is not the owner, with the link or on a public
+    collection, sees no location: the filters have none to choose, one in
+    the address leaves the list whole, and the item page has none.
+    Source: the maintainer on #1004, "the intention was to show no
+    locations at all to non-owners"."""
+    want = data.want
+    of_item = _record_locations(data)
+    key = None
+    if way == 'link':
+        key = _share(want)
+    else:
+        want.public = True
+        want.save()
     if reader:
         client.force_login(getattr(data, reader))
-    page = client.get(_collection_url(want, key)).content.decode()
-    for field in ('location', 'purchase_location'):
-        assert '%s Shelf Of The Item</option>' % field in page
-        assert '%s Other Shelf Of The Owner' % field not in page
-        assert '%s Shelf Of The Reader' % field not in page
+    url = _collection_url(want, key)
+    page = client.get(url).content.decode()
+    assert 'Shelf Of The' not in page
+    for field, location in of_item.items():
+        assert _choices(page, field) == ['---------']
+        filtered = client.get('%s%s%s=%d' % (
+          url, '&' if key else '?', field, location.id)).content.decode()
+        assert 'Shelf Of The' not in filtered
+        for item in data.items:
+            assert 'href="%s"' % _item_url(item, want, key) in filtered
+    response = client.get(_item_url(data.items[0], want, key))
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert 'Shelf Of The' not in page
+    assert 'ocation: ' not in page
+
+
+def test_the_owner_sees_the_own_locations(client, data):
+    """The owner filters by any own location, and by none of another user;
+    the item page shows both locations of the item."""
+    want = data.want
+    of_item = _record_locations(data)
+    client.force_login(data.owner)
+    first, second = data.items
+    page = client.get(_collection_url(want)).content.decode()
+    for field, location in of_item.items():
+        assert sorted(_choices(page, field)) == [
+          '---------', field + ' Other Shelf Of The Owner',
+          field + ' Shelf Of The Item']
+        filtered = client.get('%s?%s=%d' % (
+          _collection_url(want), field, location.id)).content.decode()
+        assert 'href="%s"' % _item_url(first, want) in filtered
+        assert 'href="%s"' % _item_url(second, want) not in filtered
+    page = ' '.join(client.get(
+      _item_url(first, want)).content.decode().split())
+    assert 'Location: location Shelf Of The Item' in page
+    assert 'Purchase location: purchase_location Shelf Of The Item' in page
 
 
 def _record_own_want_status(data):
