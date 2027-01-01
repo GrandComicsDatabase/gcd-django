@@ -3842,7 +3842,8 @@ def _int_stats_link(obj, object_name):
     """
     The link in the heading of a language or country of int_stats: its
     name, after the flag of a country and before the native name of a
-    language, leads to the series of that language or country.
+    language, leads to the comics series of that language or country,
+    the ones that its statistics count.
     """
     flag = native_name = ''
     if object_name == 'country':
@@ -3854,7 +3855,7 @@ def _int_stats_link(obj, object_name):
     url = urlresolvers.reverse('process_advanced_search', query={
       'target': 'series', 'method': 'icontains', 'logic': 'False',
       'order1': 'series', 'order2': 'date', 'order3': '',
-      object_name: obj.code})
+      'is_comics': 'True', object_name: obj.code})
     return format_html(
       '<a class="text-white visited:text-white underline" href="{}">'
       '{}{}{}</a>', url, flag, obj, native_name)
