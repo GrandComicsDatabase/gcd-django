@@ -1546,8 +1546,7 @@ class IssueDateRowForm(forms.Form):
         required=False, input_formats=FIRST_DATE_FORMATS + ['%Y'],
         label=gettext_lazy('On-sale date'),
         widget=forms.DateInput(attrs={'class': TEN_CHARACTERS}))
-    skip = forms.BooleanField(required=False,
-                              label=gettext_lazy('No issue'))
+    skip = forms.BooleanField(required=False)
 
     @classmethod
     def joined(cls, by_rule, corrected):
