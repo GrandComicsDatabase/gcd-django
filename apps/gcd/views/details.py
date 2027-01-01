@@ -2466,8 +2466,7 @@ def series_details(request, series_id, by_date=False):
     brand_present = (series.active_issues().filter(no_brand=False)
                            .exclude(brand_emblem__isnull=True).exists())
     # Each row shows the indicia publisher of its issue and, when the brand
-    # column is shown, its emblems: load them once for all the rows. A join
-    # would change the order of the rows that a sort leaves equal.
+    # column is shown, its emblems: load them once for all the rows.
     issues = series.active_issues().prefetch_related('indicia_publisher')
     if brand_present:
         issues = issues.prefetch_related('brand_emblem')
