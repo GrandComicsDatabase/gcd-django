@@ -5,6 +5,7 @@ from html.parser import HTMLParser
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
+import polib
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -1672,3 +1673,21 @@ def test_reader_gets_the_sort_links_alone(client, site, reader):
     html = response.content.decode()
     for text in ('Move Selected', 'Remove Selected', 'Select all on this'):
         assert text not in html
+
+
+def test_item_page_names_its_collection_in_italian(client, site, settings,
+                                                   tmp_path):
+    """The word before the name of the collection on the page of an item
+    is looked up in the language of the page. The Italian file writes it
+    as English does, so the test reads a word of its own."""
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
+    catalog.append(polib.POEntry(msgid='In:', msgstr='Dentro:'))
+    folder = tmp_path / 'it' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+    url = _item_url('view_item', site.items['Alpha'], site.have)
+    page = client.get(url + '?lang=it').content.decode()
+    assert re.search(r'Dentro: <a href="[^"]*">%s</a>'
+                     % re.escape(site.have.name), page)
