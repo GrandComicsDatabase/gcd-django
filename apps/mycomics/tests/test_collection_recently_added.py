@@ -586,6 +586,19 @@ def test_move_selected_keeps_the_place_where_the_item_is(client, site):
                                                   'Foxtrot']
 
 
+@pytest.mark.parametrize('button', ['move', 'copy'])
+def test_item_is_not_sent_where_it_already_is(client, site, button):
+    """The dialog of a page does not offer a collection that holds the
+    item, but a page opened before a copy can still send one: both
+    buttons are refused and the item stays where it was."""
+    item = site.items['Alpha']
+    _send_to(client, item, site.have, site.want, 'copy')
+    response = client.post(_item_url('move_item', item, site.have),
+                           {'collection': site.want.id, button: 'pressed'})
+    assert 'This item already does belong' in response.content.decode()
+    assert set(item.collections.all()) == {site.have, site.want}
+
+
 def test_copied_item_comes_first_only_where_it_is_copied(client, site):
     """An item copied to another collection is the newest there and keeps
     its place in the first one."""
@@ -1080,6 +1093,7 @@ def test_item_page_leads_back_to_the_sorted_page(client, site, reader, link):
     client.force_login(getattr(site, reader))
     response = _second_sorted_page(client, site)
     item = _to_item(client, response, site.items['Alpha'], link)
+    assert 'page' not in _query(item)
     assert _place(_back(client, item, site.have)) == _place(response)
 
 
