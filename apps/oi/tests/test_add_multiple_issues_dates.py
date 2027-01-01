@@ -2354,7 +2354,7 @@ def test_on_sale_dates_alone_make_the_key_dates(
    'The first on-sale date must be in the years 1800 to 2099.'),
   ('2100-01', 'months',
    'The first on-sale date must be in the years 1800 to 2099.'),
-  ('1996', 'months', 'Enter a valid date.')])
+  ('1996', 'months', FIRST_DATE_WRONG % '1996')])
 def test_wrong_first_on_sale_date_is_refused(
       adding_client, any_added_series, add_values, first_date, first_on_sale,
       unit, error):
