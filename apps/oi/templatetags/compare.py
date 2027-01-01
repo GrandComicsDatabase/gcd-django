@@ -7,6 +7,7 @@ from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc, format_html, \
                               format_html_join
+from django.utils.translation import gettext as _
 
 from stdnum import ean as stdean
 
@@ -101,11 +102,11 @@ def publisher_years_note(revision, field):
     sides = []
     for publisher in publishers:
         side = publisher_year_side(publisher, getattr(revision, field),
-                                   getattr(revision, field + '_uncertain'))
+                                   getattr(revision, field + '_uncertain'),
+                                   named=len(publishers) > 1)
         if side:
-            sides.append('%s %s' % (side, publisher)
-                         if len(publishers) > 1 else side)
-    return ' (note: %s)' % '; '.join(sides) if sides else ''
+            sides.append(side)
+    return ' ' + _('(note: %s)') % '; '.join(sides) if sides else ''
 
 
 def children_years_note(revision, field):
@@ -121,9 +122,13 @@ def children_years_note(revision, field):
     if not year or not publisher or getattr(revision, field + '_uncertain'):
         return ''
     if field == 'year_began':
-        side, years = 'before', (1, year - 1)
+        years = (1, year - 1)
+        text = _('indicia publishers, brand groups, brand uses and comics '
+                 'series with a year before %(year)d: %(total)d')
     else:
-        side, years = 'after', (year + 1, 9999)
+        years = (year + 1, 9999)
+        text = _('indicia publishers, brand groups, brand uses and comics '
+                 'series with a year after %(year)d: %(total)d')
     outside = Q(year_began__range=years, year_began_uncertain=False) | \
         Q(year_ended__range=years, year_ended_uncertain=False)
     # The condition on deleted goes into the count: in the filter, MySQL reads
@@ -136,8 +141,7 @@ def children_years_note(revision, field):
              series['outside'])
     if not total:
         return ''
-    return (' (note: indicia publishers, brand groups, brand uses and '
-            'comics series with a year %s %d: %d)' % (side, year, total))
+    return ' ' + _('(note: %s)') % (text % {'year': year, 'total': total})
 
 
 # check to return True for yellow css compare highlighting

@@ -21,6 +21,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey, \
 from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext as _
 from django.core.validators import RegexValidator, URLValidator
 from django.core.exceptions import ValidationError, FieldDoesNotExist
 
@@ -236,13 +237,14 @@ def remove_leading_article(name):
         return name
 
 
-def publisher_year_side(publisher, year, uncertain):
+def publisher_year_side(publisher, year, uncertain, named=False):
     '''
     Returns where a year is outside the years of a publisher, as
     'before the first year 1970 of the publisher' or 'after the last year
     2000 of the publisher', or '' when it is inside. A missing (blank or
     0) or uncertain year cannot show a problem, so that side is not
-    compared. Used by the notes on the compare page
+    compared. With named, the phrase ends with the name of the
+    publisher. Used by the notes on the compare page
     (publisher_years_note in templatetags/compare.py) and by the question
     on submit (SeriesRevision.submit_warnings).
     '''
@@ -250,12 +252,16 @@ def publisher_year_side(publisher, year, uncertain):
         return ''
     if publisher.year_began and not publisher.year_began_uncertain \
        and year < publisher.year_began:
-        return 'before the first year %d of the publisher' % \
-               publisher.year_began
+        text = _('before the first year %(year)d of the publisher '
+                 '%(publisher)s') if named else \
+            _('before the first year %(year)d of the publisher')
+        return text % {'year': publisher.year_began, 'publisher': publisher}
     if publisher.year_ended and not publisher.year_ended_uncertain \
        and year > publisher.year_ended:
-        return 'after the last year %d of the publisher' % \
-               publisher.year_ended
+        text = _('after the last year %(year)d of the publisher '
+                 '%(publisher)s') if named else \
+            _('after the last year %(year)d of the publisher')
+        return text % {'year': publisher.year_ended, 'publisher': publisher}
     return ''
 
 
@@ -3761,19 +3767,21 @@ class SeriesRevision(Revision):
                           for field in fields):
             return []
         sides = []
-        for name, field in (('Year Began', 'year_began'),
-                            ('Year Ended', 'year_ended')):
+        for name, field in ((_('Year Began'), 'year_began'),
+                            (_('Year Ended'), 'year_ended')):
             year = getattr(self, field)
             side = publisher_year_side(self.publisher, year,
                                        getattr(self, field + '_uncertain'))
             if side:
-                sides.append('%s %d is %s' % (name, year, side))
+                sides.append(_('%(name)s %(year)d is %(side)s') % {
+                  'name': name, 'year': year, 'side': side})
         if not sides:
             return []
-        return ['The years of the series are outside the years of the '
-                'publisher %s: %s. The years of the publisher may be wrong: '
-                'you can still submit the change.' % (self.publisher,
-                                                      '; '.join(sides))]
+        text = _('The years of the series are outside the years of the '
+                 'publisher %(publisher)s: %(years)s. The years of the '
+                 'publisher may be wrong: you can still submit the change.')
+        return [text % {'publisher': self.publisher,
+                        'years': '; '.join(sides)}]
 
     def _TODO_handle_prerequisites(self, changes):
         # Handle deletion of the singleton issue before getting the

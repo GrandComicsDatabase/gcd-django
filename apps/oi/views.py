@@ -889,15 +889,15 @@ def submit(request, id, confirmed=False):
         if warnings:
             return oi_render(
               request, 'oi/edit/confirm.html',
-              {'type': 'Submission',
-               'header_text': 'Are you sure you want to submit the change '
-                              'for %s?' % changeset,
+              {'type': _('Submission'),
+               'header_text': _('Are you sure you want to submit the change '
+                                'for %s?') % changeset,
                'warning': ' '.join(warnings),
                'url': urlresolvers.reverse('submit',
                                            kwargs={'id': changeset.id}),
                'comments': request.POST['comments'],
-               'confirm_button': 'Submission',
-               'cancel_button': 'Cancel'})
+               'confirm_button': _('Submission'),
+               'cancel_button': _('Cancel')})
 
     changeset.submit(notes=comment_text, imps_calculated=check_empty)
     if changeset.approver is not None:
