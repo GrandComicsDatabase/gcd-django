@@ -65,24 +65,27 @@
     <a href="{% url 'view_reading_order_item' item_id=item_before.id reading_order_id=reading_order.id %}"><button type="button" class="btn btn-default pull-right" data-dismiss="modal"><span class="glyphicon glyphicon-chevron-left"></span></button></a>
     {% endif %}
     </h1>
-    <h4>{% trans "In:" %} <a
-      href="{% url 'view_reading_order' reading_order.id %}?page={{ page }}"
-      >{{ reading_order.name }}</a>
+    <h4>
+    {% if request.user.collector != reading_order.collector %}
+      {% blocktrans trimmed with indexer=collection.collector.user.indexer %}
+        In: {{ collection_link }} / {{ indexer }}
+      {% endblocktrans %}
+    {% elif other_links %}
+      {% blocktrans trimmed %}
+        In: {{ collection_link }} Also in: {{ other_links }}
+      {% endblocktrans %}
+    {% else %}
+      {% blocktrans trimmed %}
+        In: {{ collection_link }}
+      {% endblocktrans %}
+    {% endif %}
     {% if request.user.collector == reading_order.collector %}
-      {% if other_reading_orders %}
-        {% trans "Also in:" %}
-        {% for other_reading_order in other_reading_orders %}
-          {% if not forloop.first %}/{% endif %}
-          <a href="{% url 'view_reading_order_item' item_id=other_reading_order.id reading_order_id=other_reading_order.reading_order.id %}">{{ other_reading_order.reading_order.name }}</a>
-        {% endfor %}
-      {% endif %}
       <button type="button" class="btn btn-primary pull-right"
               data-toggle="modal" href="#edit-item">{% trans "Edit" %}
       </button>
       <button type="button" class="btn btn-primary pull-right" onclick="remove_issue('{% url 'delete_reading_order_item' item.id reading_order.id %}');"
               id="remove-item" data-toggle="modal" data-issue="{{ item.issue.full_name }}" data-reading_order="{{ reading_order.name }}">{% trans "Delete from reading order" %}
       </button>
-    {% else %} / {{ collection.collector.user.indexer }}
     {% endif %}
     </h4>
   </div>

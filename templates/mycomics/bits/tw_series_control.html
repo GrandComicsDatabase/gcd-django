@@ -55,9 +55,10 @@
   {% else %}
   <form action="https://my.comics.org{{ select_url }}" method="get">
   {% endif %}
-    <button class="w-full"><input class="mx-0 my-1 w-full btn btn-blue-editing"
+    <button class="mx-0 my-1 w-full btn btn-blue-editing"
       type="submit" name="submit"
-      value="{% trans 'Select Issues From This Series' %}"></button>
+      value="{% trans 'Select Issues From This Series' %}"
+      >{% trans 'Select Issues From This Series' %}</button>
     <select class="ms-1" name="which_issues">
       <option value="base_issues">{% trans "without variants" %}</option>
       <option value="all_issues">{% trans "with variants" %}</option>

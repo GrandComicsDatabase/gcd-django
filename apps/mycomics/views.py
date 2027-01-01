@@ -15,7 +15,7 @@ from django.conf import settings
 from django.middleware import csrf
 from django.utils.cache import patch_vary_headers
 from django.utils.html import conditional_escape as esc
-from django.utils.html import mark_safe
+from django.utils.html import mark_safe, format_html, format_html_join
 from django.views.decorators.vary import vary_on_headers
 
 from djqscsv import render_to_csv_response
@@ -1533,16 +1533,31 @@ def view_reading_order_item(request, item_id, reading_order_id):
                                    .filter(reading_order__collector=collector)\
                                    .exclude(reading_order__id=reading_order.id)
     else:
-        other_reading_orders = None
+        other_reading_orders = ()
+
+    # each link goes whole into the sentence that says where the item is
+    link = '<a href="{}">{}</a>'
+    collection_link = format_html(
+      link,
+      urlresolvers.reverse('view_reading_order',
+                           kwargs={'reading_order_id': reading_order.id}) +
+      '?page=1', reading_order.name)
+    other_links = format_html_join(
+      ' / ', link,
+      ((urlresolvers.reverse(
+          'view_reading_order_item',
+          kwargs={'item_id': other.id,
+                  'reading_order_id': other.reading_order.id}),
+        other.reading_order.name) for other in other_reading_orders))
 
     return render(request, READING_ORDER_ITEM_TEMPLATE,
                   {'item': item,
                    'item_form': item_form,
                    'item_before': item_before,
                    'item_after': item_after,
-                   'page': 1,
+                   'collection_link': collection_link,
                    'reading_order': reading_order,
-                   'other_reading_orders': other_reading_orders, })
+                   'other_links': other_links, })
 
 
 @login_required
