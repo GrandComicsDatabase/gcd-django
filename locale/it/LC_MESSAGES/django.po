@@ -963,11 +963,21 @@ msgstr "Copia"
 msgid "Move"
 msgstr "Sposta"
 
-#: templates/mycomics/collection_item.html:51
-msgid "In:"
-msgstr "In:"
+#: templates/mycomics/collection_item.html:53
+#, python-format
+msgid "In: %(collection_link)s / %(indexer)s"
+msgstr "In: %(collection_link)s / %(indexer)s"
 
-#: templates/mycomics/collection_item.html:100
+#: templates/mycomics/collection_item.html:57
+#, python-format
+msgid "In: %(collection_link)s Also in: %(other_links)s"
+msgstr "In: %(collection_link)s Also in: %(other_links)s"
+
+#: templates/mycomics/collection_item.html:61
+#, python-format
+msgid "In: %(collection_link)s"
+msgstr "In: %(collection_link)s"
+
 #: templates/mycomics/reading_order_item.html:71
 msgid "Also in:"
 msgstr "Anche in:"

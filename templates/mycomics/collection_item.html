@@ -48,18 +48,18 @@
 {% endif %}
 <div class="flex flex-wrap items-center justify-between">
   <div class="mt-1">
-    {% trans "In:" %} <a href="{{ collection_url }}">{{ collection.name }}</a>
-  {% if request.user.collector == collection.collector %}
-    {% if other_collections %}
-      {% trans "Also in:" %}
-      {% for other_collection in other_collections %}
-        {% if not forloop.first %}/{% endif %}
-        <a href="{% url "view_item" item.id other_collection.id %}"
-          >{{ other_collection.name }}</a>
-      {% endfor %}
-    {% endif %}
+  {% if request.user.collector != collection.collector %}
+    {% blocktrans trimmed with indexer=collection.collector.user.indexer %}
+      In: {{ collection_link }} / {{ indexer }}
+    {% endblocktrans %}
+  {% elif other_links %}
+    {% blocktrans trimmed %}
+      In: {{ collection_link }} Also in: {{ other_links }}
+    {% endblocktrans %}
   {% else %}
-    / {{ collection.collector.user.indexer }}
+    {% blocktrans trimmed %}
+      In: {{ collection_link }}
+    {% endblocktrans %}
   {% endif %}
   </div>
   {% if request.user.collector == collection.collector %}

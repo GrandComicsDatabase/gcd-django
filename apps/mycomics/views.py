@@ -17,7 +17,7 @@ from django.conf import settings
 from django.middleware import csrf
 from django.utils.cache import patch_vary_headers
 from django.utils.html import conditional_escape as esc
-from django.utils.html import mark_safe
+from django.utils.html import mark_safe, format_html, format_html_join
 from django.views.decorators.vary import vary_on_headers
 
 from django_tables2 import RequestConfig
@@ -706,17 +706,26 @@ def view_item(request, item_id, collection_id):
         other_collections = item.collections.exclude(id=collection.id)
     else:
         collection_form = None
-        other_collections = None
+        other_collections = ()
 
     item_before, item_after, collection_url = \
         place_in_collection(request, item, collection)[:3]
+    # each link goes whole into the sentence that says where the item is
+    link = '<a href="{}">{}</a>'
+    collection_link = format_html(link, collection_url, collection.name)
+    other_links = format_html_join(
+      ' / ', link,
+      ((urlresolvers.reverse('view_item',
+                             kwargs={'item_id': item.id,
+                                     'collection_id': other.id}), other.name)
+       for other in other_collections))
     return render(request, COLLECTION_ITEM_TEMPLATE,
                   {'item': item,
                    'item_before': item_before,
                    'item_after': item_after,
-                   'collection_url': collection_url,
+                   'collection_link': collection_link,
                    'collection': collection,
-                   'other_collections': other_collections,
+                   'other_links': other_links,
                    'collection_form': collection_form})
 
 
