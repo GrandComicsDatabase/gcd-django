@@ -53,6 +53,8 @@ KEY_DATE_WRONG = gettext_lazy(
   'or day.')
 ENTER_KEY_DATE = gettext_lazy(
   'Enter the key date as YYYY-MM-DD, with 00 for an unknown month or day.')
+FIRST_DATE_WRONG = gettext_lazy(
+  'The date "%(value)s" is not valid: the month and the day must exist.')
 ON_SALE_WRONG = gettext_lazy(
   'The on-sale date "%(value)s" is not valid: the day must exist, in a '
   'year from %(first)d to %(last)d.')
@@ -101,24 +103,39 @@ def _check_key_date_present(form, on_sale):
     form.add_error('key_date', f'{reason} {ENTER_KEY_DATE}')
 
 
-class OnSaleDateField(forms.DateField):
-    """An on-sale date; the error of a wrong one names it and its form."""
+class FirstDateField(forms.DateField):
+    """A first date; the error of a wrong one names it and its form."""
+
+    wrong = FIRST_DATE_WRONG
 
     def to_python(self, value):
-        """Return the date, refuse one that is not in the years of comics."""
+        """Return the date, refuse one that does not exist."""
         try:
-            day = super().to_python(value)
+            return super().to_python(value)
         except forms.ValidationError:
-            pass
-        else:
-            if day is None or \
-               FIRST_ON_SALE_YEAR <= day.year <= gcddates.LAST_YEAR:
-                return day
+            raise self._error(value)
+
+    def _error(self, value):
+        """Return the error of a wrong date."""
         formats = f" {_('or')} ".join(
           str(FORMAT_NAMES[name]) for name in self.input_formats)
-        raise forms.ValidationError(
-          f"{ON_SALE_WRONG} {_('Enter it as %(formats)s.')}", code='invalid',
+        return forms.ValidationError(
+          f"{self.wrong} {_('Enter it as %(formats)s.')}", code='invalid',
           params={'value': value, 'formats': formats, **ON_SALE_YEARS})
+
+
+class OnSaleDateField(FirstDateField):
+    """An on-sale date, in the years of comics."""
+
+    wrong = ON_SALE_WRONG
+
+    def to_python(self, value):
+        """Return the date, refuse also one that is not in these years."""
+        day = super().to_python(value)
+        if day is None or \
+           FIRST_ON_SALE_YEAR <= day.year <= gcddates.LAST_YEAR:
+            return day
+        raise self._error(value)
 
 
 def _common_clean(cd, data):
@@ -1074,14 +1091,14 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
           'first publication date, the first on-sale date or both, '
           'and how often the series comes out. Leave both empty to '
           'add the issues without dates.'))
-    first_date = forms.DateField(
+    first_date = FirstDateField(
         required=False, input_formats=FIRST_DATE_FORMATS,
         label=gettext_lazy('First publication date'),
         help_text=gettext_lazy(
           'The date of the first new issue, as YYYY-MM-DD. For '
           'months, YYYY-MM is enough: the day is used only when '
           'the date is written with {day}.'))
-    first_on_sale_date = forms.DateField(
+    first_on_sale_date = FirstDateField(
         required=False, input_formats=FIRST_DATE_FORMATS,
         label=gettext_lazy('First on-sale date'),
         help_text=gettext_lazy(

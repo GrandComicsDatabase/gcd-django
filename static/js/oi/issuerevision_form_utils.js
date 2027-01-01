@@ -229,6 +229,15 @@ var WINTER = 13;
 var winterWords = new RegExp('^(winter|holiday|vinter|vinteren|vintern|' +
     'hiver|invierno|inverno|talvi|зима)$');
 
+// The number of a week, as in "uke 47 1970", and a quarter, as in "First
+// Quarter 1956", are no month and no day; "c. 1979" is circa.
+var noMonthNoDay = new RegExp(
+    '(?:uke|uge|vecka|week)\\s*\\d{1,2}(?:\\/\\d{1,2})?(?!\\d)|' +
+    '(?<![\\p{L}\\d])(?:[1-4][^\\d\\s]{0,5}|i{1,3}|iv|first|second|third|' +
+    'fourth|premi?er|deuxième|troisième|quatrième|primo|secondo|terzo|' +
+    'quarto)\\s+(?:quarter|trimestre|trim\\.)(?!\\p{L})|' +
+    '\\bc\\.(?=\\s*\\d{4})', 'giu');
+
 // The order of days, months and years in one date, and in a text of one or
 // more dates: "5 May 1990", "May 5-12 1990", "December 1989-January 1990".
 var oneDate = '(?:Y+(?:M+|MD+|D+M)?(?!Y)|(?:M+|(?:D+M+)+D*|(?:MD+)+)Y)';
@@ -257,11 +266,7 @@ function parsePubDate(pubDate, months) {
 
     var date = parseJpDate(pubDate), kinds = '', values = [];
 
-    // The number of a week, as in "uke 47 1970", is no month and no day;
-    // "c. 1979" is circa.
-    var text = pubDate.replace(jpDate, ' ').replace(
-        /(uke|uge|vecka|week)\s*\d{1,2}(\/\d{1,2})?(?!\d)|\bc\.(?=\s*\d{4})/gi,
-        ' ');
+    var text = pubDate.replace(jpDate, ' ').replace(noMonthNoDay, ' ');
 
     // Check whether each word is a year, a day or a month
     markMonths(text, months).toLowerCase().split(/[^\p{L}\p{M}\p{N}#]+/u)
@@ -469,6 +474,17 @@ $(function() {
             keyDateField.val(keyDateInfo.string ||
                 (savedText ? keyDateBefore : ''));
         }
+    });
+
+    // A second click on "Submit new Issues" adds no second change: the
+    // button is off until the page changes or the browser comes back to it.
+    var manyIssues = $('#id_number_of_issues').closest('form'),
+        addIssues = manyIssues.find('[name="add"]');
+    manyIssues.on('submit', function () {
+        addIssues.prop('disabled', true);
+    });
+    $(window).on('pageshow', function () {
+        addIssues.prop('disabled', false);
     });
 
     var isbnField = $('#id_isbn');
