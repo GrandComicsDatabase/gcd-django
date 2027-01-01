@@ -4,12 +4,14 @@ from decimal import Decimal
 from html import unescape
 from html.parser import HTMLParser
 
+import polib
 import pytest
 
 from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import translation
 
 from apps.gcd.models import CreditType, Issue
 from apps.gcd.models.creator import Creator, CreatorNameDetail
@@ -594,6 +596,23 @@ def test_boxes_of_the_ten_character_dates_leave_room_for_the_text(
     assert boxes == {'publication_date': ['w-full sm:min-w-44'],
                      'key_date': ['sm:w-36 lg:w-auto'],
                      'on_sale_date': ['sm:w-36 lg:w-auto']}
+
+
+@pytest.mark.django_db
+def test_list_wider_than_the_screen_scrolls_in_a_box(
+      adding_client, any_added_series, add_values):
+    """From 640 pixels the list is a table, which a phone held sideways is
+    too narrow for: it scrolls in a box no wider than the screen, and the
+    page does not."""
+    content = _list(adding_client, any_added_series, add_values,
+                    number_of_issues='2').content.decode()
+
+    box = '<div class="overflow-y-auto max-w-[calc(100vw-0.5rem)]">'
+    assert content.count(box) == 1
+    listed = content.split(box)[1].split('</div>')[0].strip()
+    assert listed.startswith('<table class="w-full">')
+    assert listed.endswith('</table>')
+    assert listed.count('type="checkbox"') == 2
 
 
 @pytest.mark.django_db
@@ -1378,7 +1397,7 @@ def test_compare_page_shows_the_dates(adding_client, any_added_series,
         assert '<td> %s\n  <td> %s\n' % (publication_date, key_date) \
             in content
     assert 'publication date, key date and notes' not in content
-    assert 'Keep in mind\nthat notes will always be blank.' in content
+    assert 'Keep in mind that notes will always be blank.' in content
 
 
 @pytest.mark.django_db
@@ -1393,7 +1412,7 @@ def test_compare_page_of_an_add_without_dates(
     assert 'Publication Date' not in content
     assert '<tr>\n  <th> Volume </th>' in content
     assert '<th> Display Number </th>\n  <th> Preview </th>' in content
-    assert ('Keep in mind\nthat publication date, key date and notes will '
+    assert ('Keep in mind that publication date, key date and notes will '
             'always be blank.\n</p>') in content
 
 
@@ -2888,3 +2907,311 @@ def test_longest_list_can_be_posted(adding_client, any_added_series,
 
     assert response.status_code == 302
     assert _saved_on_sale(any_added_series)[-1] == (1992, 2, 7)
+
+
+def _german(text):
+    """Return the test translation: capitals, the placeholders as they are."""
+    return re.sub(r'%\(\w+\)[sd]|%[sd]|\{\w+\}|[^%{]+',
+                  lambda part: part[0] if part[0][0] in '%{'
+                  else part[0].upper(), text)
+
+
+# The texts of the dates of new issues: those of the form, ...
+FORM_TEXTS = [
+  'Dates',
+  'Optional. To give each new issue its dates, enter the first publication '
+  'date, the first on-sale date or both, and how often the series comes out. '
+  'Leave both empty to add the issues without dates.',
+  'First publication date',
+  'The date of the first new issue, as YYYY-MM-DD. For months, YYYY-MM is '
+  'enough: the day is used only when the date is written with {day}.',
+  'First on-sale date',
+  'The day the first new issue went on sale, as YYYY-MM-DD, or YYYY-MM for '
+  'months. For months a day is repeated in every month: enter YYYY-MM when '
+  'it changes, and add the days you know in the list. Without a publication '
+  'date, the key date is made from this date.',
+  'Repeat every', 'days', 'weeks', 'months', 'Unit of the interval',
+  'For weeks, tick the weekdays below.', 'On weekdays',
+  'Only for weeks. With none ticked, the weekday of the first date is used. '
+  'The on-sale dates keep their distance from these days.',
+  'Written as',
+  'How the publication date is printed. {day}, {month} and {year} are '
+  'replaced, the rest is kept: {month} {year}, {day} {month} {year}, '
+  '{month} {day}, {year}. Without {day} the key date ends in 00, unless an '
+  'on-sale date of the same month or year has the day.',
+  'Month names',
+  'The twelve month names as printed, January first, separated by commas.',
+  'Preview Dates']
+# ... those of the list, with an error in a row, ...
+LIST_ISSUES = '%(count)s issues, from %(first)s to %(last)s.'
+LIST_TEXTS = [
+  'Nothing is saved yet. The row of %(day)s has an error: correct it.',
+  'Check the dates: they are saved as shown here. Correct a date in its box. '
+  'Tick No issue for a date without an issue, then select Preview Dates '
+  'again.',
+  NO_DAY_NOTE, 'Date', 'Volume', 'Number', 'Publication date', 'Keydate',
+  'On-sale date', '(uncertain)', 'No issue', '%(label)s of %(day)s',
+  'No issue on %(day)s',
+  'The on-sale date "%(value)s" is not valid: the day must exist, in a year '
+  'from %(first)d to %(last)d.',
+  'Enter it as %(formats)s.', 'or']
+# ... those above another list, ...
+LEFT_OUT_TEXTS = [
+  'Nothing is saved yet. This list is new: check it, then select Submit new '
+  'Issues again.',
+  'The new list does not have these dates. What you typed for them:',
+  'No publication date', 'No keydate', 'No on-sale date']
+DROPPED_TEXTS = [
+  'There is no first date now: the issues get no dates. Nothing is saved '
+  'yet. To add them without dates, select Submit new Issues again. For '
+  'dates, enter a first date.',
+  'What you typed in the list:']
+# ... those of the compare page ...
+COMPARE_TEXTS = [
+  'Volume', 'Issue Number', 'Display Number', 'Publication Date', 'Key Date',
+  'On-sale Date', 'Preview',
+  'The following fields are set for all issues in the issue range.',
+  'Keep in mind that notes will always be blank.']
+UNDATED_TEXT = ('Keep in mind that publication date, key date and notes will '
+                'always be blank.')
+# ... and the errors, each with what is typed to get it.
+ENTER_KEY_DATE = ('Enter the key date as YYYY-MM-DD, with 00 for an unknown '
+                  'month or day.')
+FORM_ERRORS = [
+  ({'first_date': '', 'button': 'preview'},
+   'Enter a first publication date or a first on-sale date to preview the '
+   'dates.', ()),
+  ({'first_date': '2099-06-01'},
+   'The dates do not fit: they go past the year 2099 or too many dates are '
+   'left out.', ()),
+  ({'number_of_issues': '401'},
+   'With dates, at most %d issues can be added at a time.', 400),
+  ({'date_month_names': 'a, b'},
+   'Enter the twelve month names, separated by commas.', ()),
+  ({'first_date': '1990-01', 'date_pattern': '{day} {month} {year}'},
+   'Enter the day too, as YYYY-MM-DD: the dates need it.', ()),
+  ({'date_unit': 'weeks', 'date_weekdays': '1'},
+   'The weekday of this date (%s) is not ticked in On weekdays.', 'Mo'),
+  ({'first_date': '1650-01-01'},
+   'The first publication date must be in the years %(first)d to %(last)d.',
+   {'first': 1700, 'last': 2099}),
+  ({'first_date': '', 'first_on_sale_date': '1750-01-01'},
+   'The first on-sale date must be in the years %(first)d to %(last)d.',
+   {'first': 1800, 'last': 2099}),
+  ({'date_pattern': '{month}'}, 'Include {year}.', ()),
+  ({'date_pattern': '{day} {year}'},
+   'Include {month} when {day} is used.', ()),
+  ({'date_pattern': '{year} {x}'},
+   'Only {day}, {month} and {year} can be written in braces.', ())]
+ROW_ERRORS = [
+  ({'dates-0-key_date': 'abc'},
+   ['The key date "%(value)s" is not valid: the day must exist, in a year '
+    'from 1700 to 2099. Enter it as YYYY-MM-DD, with 00 for an unknown month '
+    'or day.'], {'value': 'abc'}),
+  ({'dates-0-key_date': ''},
+   ['The key date is empty: the page writes it only from a publication date '
+    'that it can read.', ENTER_KEY_DATE], {}),
+  ({'dates-0-key_date': '', 'dates-0-publication_date': '',
+    'dates-0-on_sale_date': '1990'},
+   ['The key date is empty, but there is an on-sale date.',
+    ENTER_KEY_DATE], {})]
+ON_SALE_YEAR_WRONG = (
+  'The on-sale year "%(value)s" is not valid. Enter a year from %(first)d '
+  'to %(last)d, or its first three digits for a decade.')
+
+
+@pytest.fixture
+def german(settings, tmp_path):
+    """The German message file holds the test translation of each text; a
+    page asked with ?lang=de uses it."""
+    texts = (FORM_TEXTS + LIST_TEXTS + LEFT_OUT_TEXTS + DROPPED_TEXTS +
+             COMPARE_TEXTS + [UNDATED_TEXT, ON_SALE_YEAR_WRONG] +
+             [text for _, text, _ in FORM_ERRORS] +
+             [text for _, row_texts, _ in ROW_ERRORS for text in row_texts])
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
+                        'Plural-Forms': 'nplurals=2; plural=(n != 1);'}
+    for text in sorted(set(texts)):
+        catalog.append(polib.POEntry(msgid=text, msgstr=_german(text)))
+    one = LIST_ISSUES.replace('issues', 'issue')
+    catalog.append(polib.POEntry(
+      msgid=one, msgid_plural=LIST_ISSUES,
+      msgstr_plural={0: _german(one), 1: _german(LIST_ISSUES)}))
+    folder = tmp_path / 'de' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+
+
+def _post_german(client, page, action, changes, button='add'):
+    """Post the form of a page as _post, and ask for the page in German."""
+    data = _rendered(page, action)
+    data.update({name: [value] for name, value in changes.items()})
+    data[button] = ['']
+    return client.post(action + '?lang=de', data)
+
+
+def _shown_dates(page):
+    """Return the text of the last row of the form, the list of the dates."""
+    row = _words(page).split('id="dates-preview"')[1].split('</form>')[0]
+    row = row.split('sticky-action-bar')[0]
+    return ' '.join(unescape(re.sub('<[^>]*>', ' ', '<' + row)).split())
+
+
+@pytest.mark.django_db
+def test_form_of_the_dates_is_translated(
+      adding_client, any_added_series, german):
+    """Each label, help text, unit and button of the dates is translated,
+    and the weekdays are those of Django."""
+    page = adding_client.get(_url(any_added_series) + '?lang=de')
+
+    words = _words(page)
+    assert [text for text in FORM_TEXTS
+            if not re.search('[>"] ?%s ?[<"]' % re.escape(_german(text)),
+                             words)] == []
+    assert [str(name) for _, name
+            in page.context['form'].fields['date_weekdays'].choices] == [
+              'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+
+
+@pytest.mark.django_db
+def test_list_of_the_dates_is_translated(
+      adding_client, any_added_series, add_values, german):
+    """No English text is left in the list, with an error in a row, a date
+    without an issue and uncertain on-sale dates. The dates stay as they
+    are saved."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, dict(add_values, volume='4'),
+                 number_of_issues='3', date_unit='weeks',
+                 first_on_sale_date='1990-01-10',
+                 on_sale_date_uncertain='on')
+
+    page = _post_german(adding_client, page, action, {
+      'dates-0-on_sale_date': '1799', 'dates-1-skip': 'on'})
+
+    shown = _shown_dates(page)
+    assert _german(LIST_ISSUES) % {
+      'count': 3, 'first': '1990-01-15', 'last': '1990-02-05'} in shown
+    assert _german(LIST_TEXTS[0]) % {'day': '1990-01-15'} in shown
+    assert _german(ON_SALE_WRONG) % '1799' in shown
+    assert _german(NO_DAY_NOTE) in shown
+    assert 'KEYDATE OF 1990-02-05' in shown
+    assert 'NO ISSUE ON 1990-01-22' in shown
+    # The date without an issue shows its saved text, not a box.
+    assert set(re.findall('[A-Za-z]*[a-z][A-Za-z]*', shown)) == {
+      'January', 'Mo'}
+    assert _rows(page, action)[2]['publication_date'] == 'January 1990'
+
+
+@pytest.mark.django_db
+def test_list_of_one_issue_is_translated_in_the_singular(
+      adding_client, any_added_series, add_values, german):
+    """One new issue uses the singular of the sentence."""
+    action = _url(any_added_series)
+    page = adding_client.get(action)
+
+    page = _post_german(adding_client, page, action, _dated(
+      add_values, number_of_issues='1'), button='preview')
+
+    assert '1 ISSUE, FROM 1990-01 TO 1990-01.' in _shown_dates(page)
+
+
+@pytest.mark.django_db
+def test_what_was_typed_for_other_dates_is_translated(
+      adding_client, any_added_series, add_values, german):
+    """The lines above a new list, and those without a list, are
+    translated: a date that was emptied, one that was typed, a tick."""
+    action = _url(any_added_series)
+    first = _list(adding_client, any_added_series, add_values,
+                  first_on_sale_date='1990-01-20')
+    typed = {'dates-0-publication_date': '', 'dates-0-key_date': '',
+             'dates-0-on_sale_date': '', 'dates-1-key_date': '1990-02-19',
+             'dates-2-skip': 'on'}
+    lines = ('1990-01-15: NO PUBLICATION DATE, NO KEYDATE, NO ON-SALE DATE '
+             '1990-02-15: KEYDATE 1990-02-19 1990-03-15: NO ISSUE')
+
+    page = _post_german(adding_client, first, action, dict(
+      typed, first_date='1995-01-15', first_on_sale_date='1995-01-20'))
+
+    shown = _shown_dates(page)
+    assert _german(LEFT_OUT_TEXTS[0]) in shown
+    assert '%s %s' % (_german(LEFT_OUT_TEXTS[1]), lines) in shown
+
+    page = _post_german(adding_client, first, action, dict(
+      typed, first_date='', first_on_sale_date=''))
+
+    assert _shown_dates(page) == ' '.join(
+      [_german(text) for text in DROPPED_TEXTS] + [lines])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('changes, text, values', FORM_ERRORS)
+def test_errors_of_the_first_dates_are_translated(
+      adding_client, any_added_series, add_values, german, changes, text,
+      values):
+    """Each error of the form is translated at its field."""
+    action = _url(any_added_series)
+    changes = dict(changes)
+    button = changes.pop('button', 'add')
+
+    page = _post_german(adding_client, adding_client.get(action), action,
+                        _dated(add_values, **changes), button)
+
+    errors = page.context['form'].errors.values()
+    assert _german(text) % values in [error for field in errors
+                                      for error in field]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('changes, texts, values', ROW_ERRORS)
+def test_errors_of_a_row_are_translated(
+      adding_client, any_added_series, add_values, german, changes, texts,
+      values):
+    """Each error of the dates of an issue is translated in its row."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+
+    page = _post_german(adding_client, page, action, changes)
+
+    error = ' '.join(_german(text) for text in texts) % values
+    assert page.context['dates_formset'][0].errors['key_date'] == [error]
+
+
+@pytest.mark.django_db
+def test_year_on_sale_error_is_translated(any_added_series, any_indexer,
+                                          german):
+    """The form of one issue has its error of the year on sale in the
+    language of the page."""
+    form = issue_forms.get_issue_revision_form(
+      any_added_series.publisher, series=any_added_series,
+      user=any_indexer)({'year_on_sale': '5'})
+
+    with translation.override('de'):
+        assert form.errors['year_on_sale'] == [_german(ON_SALE_YEAR_WRONG) % {
+          'value': '5', 'first': 1800, 'last': 2099}]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('dated', [True, False])
+def test_compare_page_of_the_dates_is_translated(
+      adding_client, any_added_series, add_values, german, dated):
+    """The approver reads the new headings and what is always blank in the
+    language of the page."""
+    action = _url(any_added_series)
+    values = {} if dated else {'first_date': ''}
+    page = _list(adding_client, any_added_series, add_values, **values)
+    if dated:
+        _post(adding_client, page, action, {})
+    changeset = _new_revisions(any_added_series)[0].changeset
+
+    content = adding_client.get(
+      reverse('compare', kwargs={'id': changeset.id}) +
+      '?lang=de').content.decode().replace('\r\n', '\n')
+
+    assert _german(COMPARE_TEXTS[7]) in content
+    dates = ['PUBLICATION DATE', 'KEY DATE', 'ON-SALE DATE'] if dated else []
+    assert [heading.strip() for heading
+            in re.findall('<th>(.*?)</th>', content)][:len(dates) + 4] == [
+              'VOLUME', 'ISSUE NUMBER', 'DISPLAY NUMBER', *dates, 'PREVIEW']
+    assert (_german(COMPARE_TEXTS[8]) in content) == dated
+    assert (_german(UNDATED_TEXT) in content) == (not dated)
