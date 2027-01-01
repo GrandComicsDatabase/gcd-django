@@ -3054,7 +3054,7 @@ def _post_german(client, page, action, changes, button='add'):
 def _shown_dates(page):
     """Return the text of the last row of the form, the list of the dates."""
     row = _words(page).split('id="dates-preview"')[1].split('</form>')[0]
-    row = row.split('sticky-action-bar')[0]
+    row = row.split('<div class="sticky-action-bar')[0]
     return ' '.join(unescape(re.sub('<[^>]*>', ' ', '<' + row)).split())
 
 
@@ -3067,7 +3067,7 @@ def test_form_of_the_dates_is_translated(
 
     words = _words(page)
     assert [text for text in FORM_TEXTS
-            if not re.search('[>"] ?%s ?[<"]' % re.escape(_german(text)),
+            if not re.search('[>"] ?%s:? ?[<"]' % re.escape(_german(text)),
                              words)] == []
     assert [str(name) for _, name
             in page.context['form'].fields['date_weekdays'].choices] == [
