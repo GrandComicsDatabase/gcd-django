@@ -5,13 +5,15 @@ import pytest
 
 from django.db import models, connections
 from django.db.models.signals import post_migrate
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from taggit.managers import TaggableManager
 from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 from apps.gcd.models import (
+    Creator, CreatorNameDetail, CreditType,
     SeriesPublicationType, SeriesBondType, Issue, StoryType)
-from apps.stddata.models import Country, Language
+from apps.gcd.models.story import CREDIT_TYPES
+from apps.stddata.models import Country, Date, Language, Script
 from apps.stats.models import CountStats
 from apps.indexer.models import Indexer
 from apps.gcd.models.gcddata import GcdData
@@ -21,6 +23,8 @@ from apps.oi.models import (
     PrinterRevision, IndiciaPrinterRevision,
     BrandGroupRevision, BrandRevision, BrandUseRevision,
     SeriesRevision, SeriesBondRevision, IssueRevision, StoryRevision,
+    AwardRevision, CharacterNameDetailRevision, CharacterRevision,
+    CreatorNameDetailRevision, CreatorRevision, UniverseRevision,
     Changeset, CTYPES)
 
 
@@ -183,6 +187,36 @@ def any_indexer(any_country):
     # attached to act like a normal GCD user.  These tables get collapsed
     # in later versions of Django anyway (no more separate Profile).
     return indexer_user
+
+
+@pytest.fixture
+def editor(any_indexer):
+    """An editor who can reserve, approve and look at every page."""
+    # promotions of the indexer on approval need the groups of the site
+    for name in ('member', 'indexer', 'editor'):
+        Group.objects.get_or_create(name=name)
+    any_indexer.is_superuser = True
+    any_indexer.save()
+    any_indexer.indexer.max_reservations = 10
+    any_indexer.indexer.save()
+    return any_indexer
+
+
+@pytest.fixture
+def artist():
+    """The official name of an artist, for the credits of a sequence."""
+    script, _ = Script.objects.get_or_create(
+      id=Script.LATIN_PK,
+      defaults={'code': 'Latn', 'number': Script.LATIN_PK, 'name': 'Latin'})
+    for name, id in CREDIT_TYPES.items():
+        CreditType.objects.get_or_create(
+          id=id, defaults={'name': name, 'sort_code': id})
+    creator = Creator.objects.create(
+      gcd_official_name='Some Artist', sort_name='Artist, Some',
+      birth_date=Date.objects.create(), death_date=Date.objects.create())
+    return CreatorNameDetail.objects.create(
+      name='Some Artist', sort_name='Artist, Some', creator=creator,
+      is_official_name=True, in_script=script)
 
 
 @pytest.fixture
@@ -701,3 +735,78 @@ def any_edit_story_rev(any_added_story, any_editing_changeset):
                                     changeset=any_editing_changeset)
     issue_rev.save()
     return rev
+
+
+@pytest.fixture
+def any_added_award_rev(any_adding_changeset):
+    return AwardRevision.objects.create(
+      changeset=any_adding_changeset, name='Test Award')
+
+
+@pytest.fixture
+def any_added_award(any_added_award_rev):
+    any_added_award_rev.commit_to_display()
+    any_added_award_rev.changeset.state = states.APPROVED
+    any_added_award_rev.changeset.save()
+    return any_added_award_rev.award
+
+
+@pytest.fixture
+def any_added_universe_rev(any_adding_changeset):
+    return UniverseRevision.objects.create(
+      changeset=any_adding_changeset, multiverse='Test Multiverse',
+      name='Test Universe', designation='Earth 1')
+
+
+@pytest.fixture
+def any_added_universe(any_added_universe_rev):
+    any_added_universe_rev.commit_to_display()
+    any_added_universe_rev.changeset.state = states.APPROVED
+    any_added_universe_rev.changeset.save()
+    return any_added_universe_rev.universe
+
+
+@pytest.fixture
+def any_added_character_rev(any_adding_changeset, any_language):
+    """A character with its official name, which is a revision too."""
+    rev = CharacterRevision.objects.create(
+      changeset=any_adding_changeset, name='Test Hero',
+      sort_name='Test Hero', language=any_language)
+    CharacterNameDetailRevision.objects.create(
+      changeset=any_adding_changeset, character_revision=rev,
+      name='Test Hero', sort_name='Test Hero', is_official_name=True)
+    return rev
+
+
+@pytest.fixture
+def any_added_character(any_added_character_rev):
+    any_added_character_rev.commit_to_display()
+    for name in any_added_character_rev.character_name_revisions.all():
+        name.commit_to_display()
+    any_added_character_rev.changeset.state = states.APPROVED
+    any_added_character_rev.changeset.save()
+    return any_added_character_rev.character
+
+
+@pytest.fixture
+def any_added_creator_rev(any_adding_changeset, artist):
+    """A creator with an official and another name, both revisions too."""
+    rev = CreatorRevision.objects.create(
+      changeset=any_adding_changeset, gcd_official_name='Test Creator',
+      birth_date=Date.objects.create(), death_date=Date.objects.create())
+    for name in ('Test Creator', 'Other Name'):
+        CreatorNameDetailRevision.objects.create(
+          changeset=any_adding_changeset, creator_revision=rev, name=name,
+          sort_name=name, in_script=artist.in_script,
+          is_official_name=name == 'Test Creator')
+    return rev
+
+
+@pytest.fixture
+def any_added_creator(any_added_creator_rev):
+    any_added_creator_rev.commit_to_display()
+    for name in any_added_creator_rev.cr_creator_names.all():
+        name.commit_to_display()
+    any_added_creator_rev.changeset.state = states.APPROVED
+    any_added_creator_rev.changeset.save()
+    return any_added_creator_rev.creator

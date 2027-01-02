@@ -16,7 +16,9 @@ Related Links
     {% if issue.soo_image %}
     <li> <a href="{% url "issue_images" issue_id=issue.id %}">Statement of Ownership Scan</a></li>
     {% endif %}
-  {% else %}
+  {% elif issue.id %}
     <li> <a href="{% url "issue_images" issue_id=issue.id %}">No Issue Scans</a></li>
+  {% else %}
+    <li> No Issue Scans</li>
   {% endif %}
 </ul>

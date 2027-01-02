@@ -62,7 +62,7 @@ GCD :: Award :: {{ award.name }}
   {% with object=award object_class='award' object_name='award' %}
   {% include "gcd/bits/tw_status_banner.html" %}
   {% endwith %}
-  {% if request.user.is_authenticated %}
+  {% if request.user.is_authenticated and award.id %}
   <btn class="btn btn-blue-editing"><a href="{% url 'select_award_recipient' award_id=award.id %}">
     Add Award</a></btn>
   {% endif %}
