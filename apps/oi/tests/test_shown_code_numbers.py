@@ -475,16 +475,20 @@ def test_preview_names_an_issue_out_of_the_change_as_stored(
 def test_preview_in_a_bulk_change_names_the_other_issue_as_stored(
         editor, collector, two_issues, request, changed, row_type):
     """
-    A bulk change does not change code numbers: when one is typed on an
-    issue of an open bulk change, the Preview of the other issue still
-    names the first one with the code number that is stored.
+    A bulk change does not change code numbers: when an open one holds a
+    code number of an issue, from the time when the edit page offered it,
+    the Preview of the other issue still names the first one with the code
+    number that is stored.
     """
     base, variant = two_issues
     issue, other, stored = {'base': (base, variant, 'K-111'),
                             'variant': (variant, base, 'K-555')}[changed]
-    revisions = _open_bulk_change(editor, base.series).issuerevisions
-    _save(editor, revisions.get(issue=issue),
-          added=[(request.getfixturevalue(row_type), 'K-999')])
+    changeset = _open_bulk_change(editor, base.series)
+    revisions = changeset.issuerevisions
+    PublisherCodeNumberRevision(
+      number='K-999', number_type=request.getfixturevalue(row_type)
+    ).save_added_revision(changeset=changeset,
+                          issue_revision=revisions.get(issue=issue))
 
     page = _text(editor, _preview_url(revisions.get(issue=other)))
 
