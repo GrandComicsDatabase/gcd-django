@@ -299,7 +299,7 @@ msgstr "Rimanda all'indicizzatore"
 #: apps/oi/views.py:758
 msgid "This change still contains invalid issue or sequence data."
 msgstr ""
-"Questa modifica contiene ancora dati non validi del numero o delle sezioni."
+"Questa modifica contiene ancora dati non validi del numero o delle storie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/oi/views.py:793
@@ -752,11 +752,11 @@ msgstr "Le modifiche di oggi"
 
 #: templates/gcd/index.html:136
 msgid "On-sale this week"
-msgstr "In vendita questa settimana"
+msgstr "Uscite della settimana"
 
 #: templates/gcd/index.html:137
 msgid "On-sale this month"
-msgstr "In vendita questo mese"
+msgstr "Uscite del mese"
 
 #: templates/gcd/index.html:138
 msgid "International statistics"
@@ -768,7 +768,7 @@ msgstr "per lingua"
 
 #: templates/gcd/index.html:141 templates/gcd/tw_index.html:121
 msgid "by Country"
-msgstr "per nazione"
+msgstr "per paese"
 
 #: templates/gcd/index.html:167 templates/gcd/tw_index.html:82
 msgid "Last Updated Language Issues"
@@ -819,11 +819,11 @@ msgstr "Le modifiche di oggi"
 
 #: templates/gcd/tw_index.html:30
 msgid "On-sale Weekly"
-msgstr "In vendita questa settimana"
+msgstr "Uscite della settimana"
 
 #: templates/gcd/tw_index.html:31
 msgid "On-sale Monthly"
-msgstr "In vendita questo mese"
+msgstr "Uscite del mese"
 
 #: templates/gcd/tw_index.html:117
 msgid "International Statistics"
@@ -1143,7 +1143,7 @@ msgstr ""
 "candidati in base al file caricato.\n"
 "              Da lì, segna i numeri che vuoi importare in una collezione, ad "
 "esempio per le\n"
-"              varianti probabilmente vorrai aggiungerne solo una. Dopo aver "
+"              variant probabilmente vorrai aggiungerne solo una. Dopo aver "
 "cliccato \"Seleziona numeri\"\n"
 "              potrai scegliere una collezione e confermare "
 "l'importazione.</p>\n"
@@ -1174,7 +1174,7 @@ msgstr ""
 
 #: templates/mycomics/collections.html:78
 msgid "Import No Variants"
-msgstr "Importa senza varianti"
+msgstr "Importa senza variant"
 
 #: templates/mycomics/collections.html:79
 #: templates/mycomics/collections.html:92
@@ -1357,7 +1357,7 @@ msgid "issue indexes"
 msgstr "numeri indicizzati"
 
 msgid "stories"
-msgstr "sezioni"
+msgstr "storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "publishers"
@@ -1373,7 +1373,7 @@ msgstr "numeri"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "variant issues"
-msgstr "varianti"
+msgstr "variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "covers"
@@ -1415,9 +1415,8 @@ msgstr "Genere"
 msgid "Keywords"
 msgstr "Parole chiave"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Synopsis"
-msgstr "Sinossi"
+msgstr "Trama"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Title"
@@ -1577,7 +1576,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "New variants:"
-msgstr "Nuove varianti:"
+msgstr "Nuove variant:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/gcd/models/issue.py:1075
@@ -2062,7 +2061,7 @@ msgstr "[SOSTITUZIONE PROPOSTA]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[VARIANT]"
-msgstr "[VARIANTE]"
+msgstr "[VARIANT]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[ADDITIONAL]"
@@ -2324,9 +2323,8 @@ msgstr "Anno del premio"
 msgid "Award Year Uncertain"
 msgstr "Anno del premio incerto"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Binding"
-msgstr "Legatura"
+msgstr "Rilegatura"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Bio"
@@ -2850,11 +2848,11 @@ msgstr "URL"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant Cover Status"
-msgstr "Stato della copertina variante"
+msgstr "Stato della copertina variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant Name"
-msgstr "Nome della variante"
+msgstr "Nome della variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Verse"
@@ -2930,16 +2928,16 @@ msgstr "Anno di fine complessivo incerto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence added"
-msgstr "Sezione aggiunta"
+msgstr "Storia aggiunta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence deleted"
-msgstr "Sezione eliminata"
+msgstr "Storia eliminata"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Sequence %(number)s : %(changes)s"
-msgstr "Sezione %(number)s: %(changes)s"
+msgstr "Storia %(number)s: %(changes)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
@@ -3106,8 +3104,8 @@ msgstr[1] "premi ricevuti"
 msgctxt "items of a list"
 msgid "sequence"
 msgid_plural "sequences"
-msgstr[0] "sezione"
-msgstr[1] "sezioni"
+msgstr[0] "storia"
+msgstr[1] "storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
@@ -3338,7 +3336,7 @@ msgstr "numeri"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "ordered by number of"
 msgid "variant issues"
-msgstr "numeri variante"
+msgstr "numeri variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "ordered by number of"
@@ -3442,7 +3440,7 @@ msgstr "AND tra tutti i campi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence"
-msgstr "Sezione"
+msgstr "Storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -3532,7 +3530,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No show sequences"
-msgstr "Sezioni da non mostrare"
+msgstr "Storie da non mostrare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -3540,8 +3538,8 @@ msgid ""
 "sequences on the issue page. These still show in the Table of Contents and "
 "can be accessed by click on their entry there."
 msgstr ""
-"Seleziona i tipi di sezione che all'inizio non devono essere mostrati "
-"nell'elenco delle sezioni nella pagina del numero. Restano visibili nel "
+"Seleziona i tipi di storia che all'inizio non devono essere mostrati "
+"nell'elenco delle storie nella pagina del numero. Restano visibili nel "
 "sommario e vi si può accedere facendo clic sulla loro voce."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -3623,9 +3621,9 @@ msgid ""
 "and ads. The other issue content is accessible by a click."
 msgstr ""
 "Scegli con quale dettaglio viene mostrato un numero. La vista essenziale "
-"comprende le sezioni di storia e di copertina; il contenuto editoriale "
-"(predefinito) comprende tutto tranne promo e pubblicità. Gli altri contenuti "
-"del numero sono accessibili con un clic."
+"comprende le storie e le copertine; il contenuto editoriale (predefinito) "
+"comprende tutto tranne promo e pubblicità. Gli altri contenuti del numero "
+"sono accessibili con un clic."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "All approval emails"
@@ -3692,7 +3690,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant threshold"
-msgstr "Soglia delle varianti"
+msgstr "Soglia delle variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -3883,7 +3881,7 @@ msgstr "Dimensione della cache dei dati:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Summary view of variants for more than:"
-msgstr "Vista riassuntiva delle varianti oltre:"
+msgstr "Vista riassuntiva delle variant oltre:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Summary view of reprints for more than:"
@@ -4944,7 +4942,7 @@ msgstr "Anno di acquisizione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants Added Since"
-msgstr "Varianti aggiunte dal"
+msgstr "Variant aggiunte dal"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Added"
@@ -5257,7 +5255,7 @@ msgid ""
 "then transfer notes to that and remove this character."
 msgstr ""
 "Questo campo è obsoleto. L'universo va indicato per ogni apparizione nelle "
-"sezioni. Rimuovi questo valore se questa è l'unica versione del personaggio. "
+"storie. Rimuovi questo valore se questa è l'unica versione del personaggio. "
 "Se per questo personaggio esiste una specializzazione senza universo, "
 "trasferisci le note a quella e rimuovi questo personaggio."
 
@@ -5287,7 +5285,7 @@ msgid ""
 "transfer notes to that and remove this group."
 msgstr ""
 "Questo campo è obsoleto. L'universo va indicato per ogni apparizione nelle "
-"sezioni. Rimuovi questo valore se questa è l'unica versione del gruppo. Se "
+"storie. Rimuovi questo valore se questa è l'unica versione del gruppo. Se "
 "per questo gruppo esiste una specializzazione senza universo, trasferisci le "
 "note a quella e rimuovi questo gruppo."
 
@@ -5838,8 +5836,8 @@ msgid ""
 "separated with semicolons. If the credit applies to this sequence type but "
 "the creator is unknown, enter a question mark."
 msgstr ""
-"I crediti %s e simili per questa sezione, dove più crediti sono separati da "
-"punti e virgola. Se il credito vale per questo tipo di sezione ma l'autore è "
+"I crediti %s e simili per questa storia, dove più crediti sono separati da "
+"punti e virgola. Se il credito vale per questo tipo di storia ma l'autore è "
 "sconosciuto, inserisci un punto interrogativo."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5848,15 +5846,15 @@ msgid ""
 "cover or single-page illustration, and leave the script field blank. "
 msgstr ""
 "Seleziona questa casella se la sceneggiatura o il soggetto non si applicano "
-"a questa sezione, per es. per una copertina o un'illustrazione di una "
-"pagina, e lascia vuoto il campo sceneggiatura. "
+"a questa storia, per es. per una copertina o un'illustrazione di una pagina, "
+"e lascia vuoto il campo sceneggiatura. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Check this box if pencils does not apply to this sequence, e.g. for an "
 "unillustrated text article, and leave the pencils field blank. "
 msgstr ""
-"Seleziona questa casella se le matite non si applicano a questa sezione, per "
+"Seleziona questa casella se le matite non si applicano a questa storia, per "
 "es. per un articolo di testo non illustrato, e lascia vuoto il campo matite. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5864,16 +5862,15 @@ msgid ""
 "Check this box if inks does not apply to this sequence, e.g. for a story "
 "colored straight from pencils, and leave the inks field blank. "
 msgstr ""
-"Seleziona questa casella se le chine non si applicano a questa sezione, per "
-"es. per una storia colorata direttamente sulle matite, e lascia vuoto il "
-"campo chine. "
+"Seleziona questa casella se le chine non si applicano a questa storia, per "
+"es. se è colorata direttamente sulle matite, e lascia vuoto il campo chine. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Check this box if colors does not apply to this sequence, e.g. for a "
 "black-and-white comic, and leave the colors field blank. "
 msgstr ""
-"Seleziona questa casella se i colori non si applicano a questa sezione, per "
+"Seleziona questa casella se i colori non si applicano a questa storia, per "
 "es. per un fumetto in bianco e nero, e lascia vuoto il campo colori. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5881,7 +5878,7 @@ msgid ""
 "Check this box if letters does not apply to this sequence and leave the "
 "letters field blank. "
 msgstr ""
-"Seleziona questa casella se il lettering non si applica a questa sezione e "
+"Seleziona questa casella se il lettering non si applica a questa storia e "
 "lascia vuoto il campo lettering. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6214,7 +6211,7 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"Tipo di legatura, come saddle-stitched (punto metallico al dorso, come la "
+"Tipo di rilegatura, come saddle-stitched (punto metallico al dorso, come la "
 "maggior parte dei mensili USA), stapled (dalla copertina anteriore al retro, "
 "vicino al dorso), bound, squarebound, perfect bound, hardcover, trade "
 "paperback, mass market paperback. Può cambiare nel corso della serie."
@@ -6305,7 +6302,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues in this series can contain sequences about comics."
-msgstr "I numeri di questa serie possono contenere sezioni sul fumetto."
+msgstr "I numeri di questa serie possono contenere storie sul fumetto."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6323,11 +6320,11 @@ msgstr "Prenotazione richiesta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant name"
-msgstr "Nome della variante"
+msgstr "Nome della variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant cover status"
-msgstr "Stato della copertina variante"
+msgstr "Stato della copertina variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No title"
@@ -6679,7 +6676,7 @@ msgid ""
 "issue), <i>Second Printing</i>, <i>Newsstand</i>, <i>Direct</i>, or the name "
 "of the artist if different from the base issue."
 msgstr ""
-"Nome di questa variante. Per esempio: <i>Cover A</i> (se così indicata nel "
+"Nome di questa variant. Per esempio: <i>Cover A</i> (se così indicata nel "
 "numero), <i>Second Printing</i>, <i>Newsstand</i>, <i>Direct</i>, o il nome "
 "del disegnatore se diverso da quello del numero base."
 
@@ -6690,11 +6687,11 @@ msgid ""
 "scan, but cover artwork identical to base</i> (Only Scan Difference), and "
 "<i>variant with cover artwork different to base</i> (Artwork Difference)."
 msgstr ""
-"Scegli tra <i>variante con disegno di copertina e scansione della copertina "
-"identici alla base</i> (Nessuna differenza), <i>variante con scansione della "
+"Scegli tra <i>variant con disegno di copertina e scansione della copertina "
+"identici alla base</i> (Nessuna differenza), <i>variant con scansione della "
 "copertina diversa, ma disegno di copertina identico alla base</i> (Solo "
-"differenze di scansione) e <i>variante con disegno di copertina diverso "
-"dalla base</i> (Differenza nei disegni)."
+"differenze di scansione) e <i>variant con disegno di copertina diverso dalla "
+"base</i> (Differenza nei disegni)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -6820,12 +6817,12 @@ msgstr "%(first)s e %(second)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[VARIANT + BASE]"
-msgstr "[VARIANTE + BASE]"
+msgstr "[VARIANT + BASE]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(change)s [Variant]"
-msgstr "%(change)s [Variante]"
+msgstr "%(change)s [Variant]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7108,11 +7105,11 @@ msgstr "Invia i nuovi numeri"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Variant Issue"
-msgstr "Aggiunta di un numero variante"
+msgstr "Aggiunta di un numero variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Variant Issue"
-msgstr "Invia il nuovo numero variante"
+msgstr "Invia il nuovo numero variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Story"
@@ -7321,16 +7318,16 @@ msgstr "Aggiunta di numeri a %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Variant Issue of %(issue)s and edit both"
-msgstr "Aggiunta di un numero variante di %(issue)s e modifica di entrambi"
+msgstr "Aggiunta di un numero variant di %(issue)s e modifica di entrambi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Variant Issue of %(issue)s"
-msgstr "Aggiunta di un numero variante di %(issue)s"
+msgstr "Aggiunta di un numero variant di %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Save New Variant Issue"
-msgstr "Salva il nuovo numero variante"
+msgstr "Salva il nuovo numero variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Save Story"
@@ -7359,7 +7356,7 @@ msgstr "Invia il nuovo numero e copia dal precedente"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Save New Variant Issue For *%(issue)s* And Edit Both"
-msgstr "Salva il nuovo numero variante di *%(issue)s* e modifica entrambi"
+msgstr "Salva il nuovo numero variant di *%(issue)s* e modifica entrambi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[email address hidden]"
@@ -7413,7 +7410,7 @@ msgstr "modifica in blocco di numeri"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "variant_add"
-msgstr "aggiunta di variante"
+msgstr "aggiunta di variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7618,21 +7615,21 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "These new sequences will be removed with it: %(sequences)s"
-msgstr "Con essa saranno rimosse queste nuove sezioni: %(sequences)s"
+msgstr "Con essa saranno rimosse queste nuove storie: %(sequences)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Confirm Variant Removal"
-msgstr "Conferma la rimozione della variante"
+msgstr "Conferma la rimozione della variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Do you want to remove the new variant %(variant)s ?"
-msgstr "Vuoi rimuovere la nuova variante %(variant)s?"
+msgstr "Vuoi rimuovere la nuova variant %(variant)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Confirm removal of variant %(variant)s"
-msgstr "Conferma la rimozione della variante %(variant)s"
+msgstr "Conferma la rimozione della variant %(variant)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7650,7 +7647,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "The sequence \"%(sequence)s\" is marked for deletion."
-msgstr "La sezione \"%(sequence)s\" è contrassegnata per l'eliminazione."
+msgstr "La storia \"%(sequence)s\" è contrassegnata per l'eliminazione."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7675,8 +7672,8 @@ msgid ""
 "The characters of the sequence have changed since this page was opened. Open "
 "it again from the form of the sequence."
 msgstr ""
-"I personaggi della sezione sono cambiati da quando questa pagina è stata "
-"aperta. Riaprila dal modulo della sezione."
+"I personaggi della storia sono cambiati da quando questa pagina è stata "
+"aperta. Riaprila dal modulo della storia."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Awards"
@@ -7846,8 +7843,8 @@ msgstr[1] "numeri"
 msgctxt "statistics"
 msgid "variant issue"
 msgid_plural "variant issues"
-msgstr[0] "numero variante"
-msgstr[1] "numeri variante"
+msgstr[0] "numero variant"
+msgstr[1] "numeri variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
@@ -8811,10 +8808,9 @@ msgstr "Letterista"
 msgid "Editor"
 msgstr "Curatore editoriale"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:46
 msgid "Any Credit"
-msgstr "Qualsiasi credito"
+msgstr "Qualsiasi autore"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:49
@@ -9207,7 +9203,7 @@ msgstr "Elenco dei gruppi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequences List"
-msgstr "Elenco delle sezioni"
+msgstr "Elenco delle storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Additional Names:"
@@ -9306,7 +9302,7 @@ msgstr "Elenco delle testate"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence List"
-msgstr "Elenco delle sezioni"
+msgstr "Elenco delle storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Co-Creator List"
@@ -9633,7 +9629,7 @@ msgstr "Firma:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequences List (via linked credit records)"
-msgstr "Elenco delle sezioni (tramite i crediti collegati)"
+msgstr "Elenco delle storie (tramite i crediti collegati)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Genre:"
@@ -9688,7 +9684,7 @@ msgstr "Lista di controllo dei numeri (tramite le storie collegate)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequences List (via linked story records)"
-msgstr "Elenco delle sezioni (tramite le storie collegate)"
+msgstr "Elenco delle storie (tramite le storie collegate)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Logo Changes Pending"
@@ -9926,7 +9922,7 @@ msgstr "Tipo di carta:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Binding:"
-msgstr "Legatura:"
+msgstr "Rilegatura:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publishing Format:"
@@ -10090,7 +10086,7 @@ msgstr "Numeri in questo universo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequences in this universe"
-msgstr "Sezioni in questo universo"
+msgstr "Storie in questo universo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Donations"
@@ -10672,7 +10668,7 @@ msgstr "collezione non pubblica"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence Number"
-msgstr "Numero di sezione"
+msgstr "Numero di storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue / Story"
@@ -10718,15 +10714,15 @@ msgstr "Seleziona numeri di questa serie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "without variants"
-msgstr "senza varianti"
+msgstr "senza variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "with variants"
-msgstr "con varianti"
+msgstr "con variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "only variants"
-msgstr "solo varianti"
+msgstr "solo variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add All Issues"
@@ -10903,7 +10899,7 @@ msgstr "modifiche in blocco di numeri"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue variant add (with base)"
-msgstr "aggiunta di variante di numero (con base)"
+msgstr "aggiunta di variant di numero (con base)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Unassign"
@@ -11402,7 +11398,7 @@ msgstr "Scarta tutte le modifiche"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(variant of %(base_issue)s)"
-msgstr "(variante di %(base_issue)s)"
+msgstr "(variant di %(base_issue)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Migrate Editing"
@@ -11414,7 +11410,7 @@ msgstr "Modifica i campi del numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Remove New Variant"
-msgstr "Rimuovi la nuova variante"
+msgstr "Rimuovi la nuova variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Compare With & Copy From Preceding Issue"
@@ -11429,52 +11425,52 @@ msgid ""
 "A cover sequence exists for the cover artwork, which is different between "
 "variant and base."
 msgstr ""
-"Esiste una sezione di copertina per il disegno di copertina, che è diverso "
-"tra variante e base."
+"Esiste una storia di tipo copertina per il disegno di copertina, che è "
+"diverso tra variant e base."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Changes between variant and base besides the cover are so far not supported, "
 "while some changes can be captured in the notes."
 msgstr ""
-"Differenze tra variante e base oltre alla copertina finora non sono "
+"Differenze tra variant e base oltre alla copertina finora non sono "
 "supportate, anche se alcune si possono annotare nelle note."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Sequence"
-msgstr "Aggiungi sezione"
+msgstr "Aggiungi storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Copy Cover Sequence"
-msgstr "Copia sezione di copertina"
+msgstr "Copia storia di tipo copertina"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Copy Sequence"
-msgstr "Copia sezione"
+msgstr "Copia storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "sequence number (1.5 will go between 1 &amp; 2; -1 will go before 0)"
-msgstr "numero della sezione (1.5 va tra 1 e 2; -1 va prima di 0)"
+msgstr "numero della storia (1.5 va tra 1 e 2; -1 va prima di 0)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "A cover sequence can be added in case the cover artwork is different between "
 "variant and base."
 msgstr ""
-"Si può aggiungere una sezione di copertina se il disegno di copertina è "
-"diverso tra variante e base."
+"Si può aggiungere una storia di tipo copertina se il disegno di copertina è "
+"diverso tra variant e base."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reorder Issue Sequences"
-msgstr "Riordina le sezioni del numero"
+msgstr "Riordina le storie del numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Variant Issue"
-msgstr "Aggiungi numero variante"
+msgstr "Aggiungi numero variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Edit Issue & Sequence Reprint Links"
-msgstr "Modifica i collegamenti di ristampa del numero e delle sezioni"
+msgstr "Modifica i collegamenti di ristampa del numero e delle storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Reprint"
@@ -11507,7 +11503,7 @@ msgstr "Sposta copertine tra i due numeri"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No stories for this issue/variant."
-msgstr "Nessuna storia per questo numero o variante."
+msgstr "Nessuna storia per questo numero o variant."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Compare & Copy"
@@ -11515,7 +11511,7 @@ msgstr "Confronta e copia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Remove New Sequence"
-msgstr "Rimuovi la nuova sezione"
+msgstr "Rimuovi la nuova storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Mark To Delete"
@@ -11535,7 +11531,7 @@ msgstr "Ripristina"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "number of sequence to copy"
-msgstr "numero della sezione da copiare"
+msgstr "numero della storia da copiare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Import Issue (TSV)"
@@ -11555,19 +11551,19 @@ msgstr "Importa numero (YAML)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Import Sequences (TSV)"
-msgstr "Importa sezioni (TSV)"
+msgstr "Importa storie (TSV)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Import Sequences (CSV)"
-msgstr "Importa sezioni (CSV)"
+msgstr "Importa storie (CSV)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Import Sequences (JSON)"
-msgstr "Importa sezioni (JSON)"
+msgstr "Importa storie (JSON)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Import Sequences (YAML)"
-msgstr "Importa sezioni (YAML)"
+msgstr "Importa storie (YAML)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11627,7 +11623,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reorder And Further Edit Sequence"
-msgstr "Riordina e continua a modificare la sezione"
+msgstr "Riordina e continua a modificare la storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Open in a new window"
@@ -11753,7 +11749,7 @@ msgstr "Panoramica dei progetti in corso sui dati"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues with several covers to move to variants"
-msgstr "Numeri con più copertine da spostare nelle varianti"
+msgstr "Numeri con più copertine da spostare nelle variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Stories with type filler"
@@ -12268,15 +12264,15 @@ msgstr "Pubblicazione a fumetti (fumetti: 50+x%)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is a Variant"
-msgstr "È una variante"
+msgstr "È una variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has a Variant Name"
-msgstr "Ha un nome di variante"
+msgstr "Ha un nome di variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has Variants"
-msgstr "Ha varianti"
+msgstr "Ha variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Pages"
@@ -12300,11 +12296,11 @@ msgstr "parti del numero sono state ristampate"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue level reprints from sequences"
-msgstr "ristampe a livello di numero tratte da sezioni"
+msgstr "ristampe a livello di numero tratte da storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue level reprinted in sequences"
-msgstr "ristampato in sezioni a livello di numero"
+msgstr "ristampato in storie a livello di numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover is Needed"
@@ -12945,7 +12941,7 @@ msgstr "Differenza nei disegni"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[unnamed variant]"
-msgstr "[variante senza nome]"
+msgstr "[variant senza nome]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12974,7 +12970,7 @@ msgstr "Crediti con \"?\""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover Sequence"
-msgstr "Sezione di copertina"
+msgstr "Storia di tipo copertina"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover Scan"
@@ -12991,7 +12987,7 @@ msgstr "I collegamenti di ristampa devono unire numeri diversi."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "in %(issue)s <i>sequence</i> %(story)s"
-msgstr "in %(issue)s <i>sezione</i> %(story)s"
+msgstr "in %(issue)s <i>storia</i> %(story)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13001,7 +12997,7 @@ msgstr "in %(issue)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "from %(issue)s <i>sequence</i> %(story)s"
-msgstr "da %(issue)s <i>sezione</i> %(story)s"
+msgstr "da %(issue)s <i>storia</i> %(story)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13287,17 +13283,17 @@ msgid ""
 "Indexed pages add up the page counts of all sequences; \"?\" credits count "
 "the credit fields that start with \"?\" and the uncertain credits."
 msgstr ""
-"Le pagine indicizzate sommano il numero di pagine di tutte le sezioni; i "
+"Le pagine indicizzate sommano il numero di pagine di tutte le storie; i "
 "crediti \"?\" contano i campi dei crediti che iniziano con \"?\" e i crediti "
 "incerti."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show Without Variants"
-msgstr "Mostra senza varianti"
+msgstr "Mostra senza variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show With Variants"
-msgstr "Mostra con le varianti"
+msgstr "Mostra con le variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First Issue Cover"
@@ -13313,15 +13309,15 @@ msgstr "Passa alle <a href=\"{url}\">copertine caricate da me</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "sequences"
-msgstr "sezioni"
+msgstr "storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues with all sequences"
-msgstr "numeri con tutte le sezioni"
+msgstr "numeri con tutte le storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues with some sequences"
-msgstr "numeri con alcune sezioni"
+msgstr "numeri con alcune storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not reprinted"
@@ -13433,7 +13429,7 @@ msgstr "Dettagli della serie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Editions and variants"
-msgstr "Edizioni e varianti"
+msgstr "Edizioni e variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue details"
@@ -13495,9 +13491,8 @@ msgstr "Paese dell'editore"
 msgid "Issue title"
 msgstr "Titolo del numero"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant"
-msgstr "Variante"
+msgstr "Variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story title"
@@ -13545,7 +13540,7 @@ msgstr "Origine dei crediti"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is a variant"
-msgstr "È una variante"
+msgstr "È una variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Use on-sale dates instead of cover dates"
@@ -13582,11 +13577,11 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants only"
-msgstr "Solo varianti"
+msgstr "Solo variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Non-variants only"
-msgstr "Solo non varianti"
+msgstr "Solo non variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Linked features only"
@@ -13598,11 +13593,11 @@ msgstr "Solo testate testuali"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Fully indexed (non-variants)"
-msgstr "Indicizzati completamente (non varianti)"
+msgstr "Indicizzati completamente (non variant)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Not fully indexed (non-variants)"
-msgstr "Non indicizzati completamente (non varianti)"
+msgstr "Non indicizzati completamente (non variant)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In collections"
@@ -14224,10 +14219,10 @@ msgid ""
 "the GCD, so a story can count as not reprinted although it was."
 msgstr ""
 "Solo storie a fumetti originali, senza quelle che sono a loro volta la "
-"ristampa di una sezione. Sono incluse le ristampe collegate solo al numero "
-"di origine, ma non a una storia di origine. Si possono considerare solo le "
-"ristampe registrate correttamente nel GCD, quindi una storia può risultare "
-"non ristampata anche se lo è stata."
+"ristampa di un'altra storia. Sono incluse le ristampe collegate solo al "
+"numero di origine, ma non a una storia di origine. Si possono considerare "
+"solo le ristampe registrate correttamente nel GCD, quindi una storia può "
+"risultare non ristampata anche se lo è stata."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Search.."
@@ -14476,7 +14471,7 @@ msgstr "Data di uscita:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "This issue is a variant of <a href=\"%(url)s\">%(full_name)s</a>."
-msgstr "Questo numero è una variante di <a href=\"%(url)s\">%(full_name)s</a>."
+msgstr "Questo numero è una variant di <a href=\"%(url)s\">%(full_name)s</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Data"
@@ -15385,7 +15380,7 @@ msgstr "Errore: il file \"%(name)s\" non è un'immagine valida."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants can only be uploaded to the base issue."
-msgstr "Le varianti si possono caricare solo sul numero base."
+msgstr "Le variant si possono caricare solo sul numero base."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -15417,7 +15412,7 @@ msgstr "copertina da sostituire"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The variant artwork status may only be changed by the approver."
 msgstr ""
-"Lo stato dei disegni della variante può essere modificato solo "
+"Lo stato dei disegni della variant può essere modificato solo "
 "dall'approvatore."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15778,7 +15773,7 @@ msgid ""
 "gatefold cover."
 msgstr ""
 "Al momento non si possono caricare copertine pieghevoli quando si crea una "
-"variante caricando l'immagine di copertina. Crea prima il numero variante e "
+"variant caricando l'immagine di copertina. Crea prima il numero variant e "
 "poi carica la copertina pieghevole."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15787,13 +15782,13 @@ msgid ""
 "issue), \"Second Printing\", \"Newsstand\", \"Direct\", or the name of the "
 "artist if different from the base issue."
 msgstr ""
-"Nome di questa variante. Per esempio: \"Cover A\" (se indicata così nel "
+"Nome di questa variant. Per esempio: \"Cover A\" (se indicata così nel "
 "numero), \"Second Printing\", \"Newsstand\", \"Direct\" o il nome del "
 "disegnatore se diverso da quello del numero base."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant artwork"
-msgstr "Disegni della variante"
+msgstr "Disegni della variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15801,13 +15796,13 @@ msgid ""
 "base issue. If checked a cover sequence will be generated with question "
 "marks in the creator fields on approval."
 msgstr ""
-"Seleziona questa casella se la copertina variante caricata ha disegni "
-"diversi dal numero base. Se è selezionata, all'approvazione sarà generata "
-"una sezione di copertina con punti interrogativi nei campi degli autori."
+"Seleziona questa casella se la copertina variant caricata ha disegni diversi "
+"dal numero base. Se è selezionata, all'approvazione sarà generata una storia "
+"di tipo copertina con punti interrogativi nei campi degli autori."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Request variant reservation"
-msgstr "Richiedi la prenotazione della variante"
+msgstr "Richiedi la prenotazione della variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15815,9 +15810,9 @@ msgid ""
 "missing data. Check this box to have the variant issue reserved to you "
 "automatically when it is approved."
 msgstr ""
-"L'ideale è richiedere la prenotazione della nuova variante per completare "
-"più tardi i dati mancanti. Seleziona questa casella perché il numero "
-"variante ti sia prenotato automaticamente quando viene approvato."
+"L'ideale è richiedere la prenotazione della nuova variant per completare più "
+"tardi i dati mancanti. Seleziona questa casella perché il numero variant ti "
+"sia prenotato automaticamente quando viene approvato."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Mark image for replacement"
@@ -15957,8 +15952,8 @@ msgid ""
 "A cover sequence exists for this variant. Before changing the variant cover "
 "status please first mark it for delete or remove it."
 msgstr ""
-"Per questa variante esiste una sezione di copertina. Prima di cambiare lo "
-"stato della copertina variante, contrassegnala per l'eliminazione o "
+"Per questa variant esiste una storia di tipo copertina. Prima di cambiare lo "
+"stato della copertina variant, contrassegna la storia per l'eliminazione o "
 "rimuovila."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15966,8 +15961,8 @@ msgid ""
 "A cover scan exists for this variant. Before changing the variant cover "
 "status please first delete the cover scan in a separate change."
 msgstr ""
-"Per questa variante esiste una scansione di copertina. Prima di cambiare lo "
-"stato della copertina variante, elimina la scansione con una modifica "
+"Per questa variant esiste una scansione di copertina. Prima di cambiare lo "
+"stato della copertina variant, elimina la scansione con una modifica "
 "separata."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15975,8 +15970,8 @@ msgid ""
 "A cover move exists for this variant. Before setting the variant cover "
 "status to \"No Difference\" please first undo the cover move."
 msgstr ""
-"Per questa variante esiste uno spostamento di copertina. Prima di impostare "
-"lo stato della copertina variante su \"Nessuna differenza\", annulla lo "
+"Per questa variant esiste uno spostamento di copertina. Prima di impostare "
+"lo stato della copertina variant su \"Nessuna differenza\", annulla lo "
 "spostamento della copertina."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16954,7 +16949,7 @@ msgstr "Migra"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence type not allowed for this issue or series."
-msgstr "Tipo di sezione non ammesso per questo numero o questa serie."
+msgstr "Tipo di storia non ammesso per questo numero o questa serie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17233,7 +17228,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence Details"
-msgstr "Dettagli della sezione"
+msgstr "Dettagli della storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17274,7 +17269,7 @@ msgid ""
 "automatically."
 msgstr ""
 "Seleziona un logo della testata solo se è presente <b>direttamente</b> nella "
-"sezione. La testata corrispondente ai loghi selezionati sarà aggiunta "
+"storia. La testata corrispondente ai loghi selezionati sarà aggiunta "
 "automaticamente."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17294,7 +17289,7 @@ msgid ""
 "For sequence types with non-optional fields the corresponding no-field is to "
 "be checked in case the type of credit does not apply."
 msgstr ""
-"Per i tipi di sezione con campi non facoltativi, va spuntata la casella "
+"Per i tipi di storia con campi non facoltativi, va spuntata la casella "
 "«Senza…» corrispondente se quel tipo di credito non si applica."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17302,7 +17297,7 @@ msgid ""
 "If a credit field is not required for a sequence type it can be left unset "
 "or blank."
 msgstr ""
-"Se un campo dei crediti non è richiesto per un tipo di sezione, si può "
+"Se un campo dei crediti non è richiesto per un tipo di storia, si può "
 "lasciare non impostato o vuoto."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17324,7 +17319,7 @@ msgid ""
 "If the credit applies to a sequence type, but the creator is unknown enter a "
 "question mark."
 msgstr ""
-"Se il credito si applica al tipo di sezione ma l'autore è sconosciuto, "
+"Se il credito si applica al tipo di storia ma l'autore è sconosciuto, "
 "inserisci un punto interrogativo."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17421,7 +17416,7 @@ msgid ""
 "Check this box if there is no separate editor for this sequence. This is "
 "common when there is an editor for the whole issue."
 msgstr ""
-"Seleziona questa casella se non c'è un editor separato per questa sezione. È "
+"Seleziona questa casella se non c'è un editor separato per questa storia. È "
 "frequente quando c'è un editor per l'intero numero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17533,15 +17528,15 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The sequence type cannot have a feature."
-msgstr "Questo tipo di sezione non può avere una testata."
+msgstr "Questo tipo di storia non può avere una testata."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The sequence type cannot have a story arc."
-msgstr "Questo tipo di sezione non può avere un arco narrativo."
+msgstr "Questo tipo di storia non può avere un arco narrativo."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The sequence type cannot have a genre."
-msgstr "Questo tipo di sezione non può avere un genere."
+msgstr "Questo tipo di storia non può avere un genere."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature for a letters page."
@@ -17553,11 +17548,11 @@ msgstr "Seleziona la testata corretta per una rubrica redazionale."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Incorrect feature for this sequence."
-msgstr "Testata errata per questa sezione."
+msgstr "Testata errata per questa storia."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No feature logos for cover sequences."
-msgstr "Nessun logo della testata per le sezioni di copertina."
+msgstr "Nessun logo della testata per le storie di tipo copertina."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature logo for a letters page."
@@ -17569,7 +17564,7 @@ msgstr "Seleziona il logo della testata corretto per una rubrica redazionale."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Incorrect feature logo for this sequence."
-msgstr "Logo della testata errato per questa sezione."
+msgstr "Logo della testata errato per questa storia."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17581,7 +17576,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "The synopsis field may not be longer than %(limit)d characters."
-msgstr "Il campo della sinossi non può superare i %(limit)d caratteri."
+msgstr "Il campo della trama non può superare i %(limit)d caratteri."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17638,7 +17633,7 @@ msgstr "Servono modifiche nella scheda Personaggi."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Sequence %(sequence_number)s: %(title)s"
-msgstr "Sezione %(sequence_number)s: %(title)s"
+msgstr "Storia %(sequence_number)s: %(title)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "concise description, including background and premise"
@@ -17647,12 +17642,12 @@ msgstr "descrizione concisa, con antefatto e premessa"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "to %(issue)s <br><i>sequence</i> %(sequence)s"
-msgstr "a %(issue)s <br><i>sezione</i> %(sequence)s"
+msgstr "a %(issue)s <br><i>storia</i> %(sequence)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "from %(issue)s <br><i>sequence</i> %(sequence)s"
-msgstr "da %(issue)s <br><i>sezione</i> %(sequence)s"
+msgstr "da %(issue)s <br><i>storia</i> %(sequence)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17846,10 +17841,11 @@ msgid ""
 "Cover: \"The front cover, always the first sequence indexed.\" and \"There "
 "are two cases in which there can be a second cover sequence\"."
 msgstr ""
-"La copertina deve essere la prima sezione. Una seconda copertina è ammessa "
-"solo subito dopo (sovraccoperta) o come ultima sezione (flip book). Wiki "
-"\"Type\", Cover: \"The front cover, always the first sequence indexed.\" e "
-"\"There are two cases in which there can be a second cover sequence\"."
+"La copertina deve essere la prima storia del numero. Una seconda copertina è "
+"ammessa solo subito dopo (sovraccoperta) o come ultima storia (flip book). "
+"Wiki \"Type\", Cover: \"The front cover, always the first sequence "
+"indexed.\" e \"There are two cases in which there can be a second cover "
+"sequence\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17858,9 +17854,9 @@ msgid ""
 "the issue page count of %(page_count)s. In doubt, flag page count uncertain "
 "for the issue or at least one of the sequences."
 msgstr ""
-"La somma delle pagine di tutte le sezioni è %(page_count_sum)s e supera le "
+"La somma delle pagine di tutte le storie è %(page_count_sum)s e supera le "
 "%(page_count)s pagine del numero. In caso di dubbio, segna come incerto il "
-"numero di pagine del numero o di almeno una delle sezioni."
+"numero di pagine del numero o di almeno una delle storie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18165,7 +18161,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may add variants."
-msgstr "Solo chi ha la prenotazione può aggiungere varianti."
+msgstr "Solo chi ha la prenotazione può aggiungere variant."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Selected cover does not correspond to selected issue."
@@ -18249,11 +18245,11 @@ msgstr "Solo chi ha la prenotazione può aggiungere storie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot add more than one story to a variant issue."
-msgstr "A un numero variante non si può aggiungere più di una storia."
+msgstr "A un numero variant non si può aggiungere più di una storia."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You must supply a sequence number for the new story."
-msgstr "Devi indicare un numero di sezione per la nuova storia."
+msgstr "Devi indicare il numero della nuova storia."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -18261,13 +18257,13 @@ msgid ""
 "use.  You may use a decimal number to insert a sequence between two existing "
 "sequences, or a negative number to insert before sequence zero."
 msgstr ""
-"Le nuove storie vanno aggiunte con un numero di sezione non ancora usato.  "
-"Puoi usare un numero decimale per inserire una sezione tra due esistenti, o "
-"un numero negativo per inserirla prima della sezione zero."
+"Le nuove storie vanno aggiunte con un numero di storia non ancora usato.  "
+"Puoi usare un numero decimale per inserire una storia tra due esistenti, o "
+"un numero negativo per inserirla prima della storia zero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number must be a number."
-msgstr "Il numero di sezione deve essere un numero."
+msgstr "Il numero di storia deve essere un numero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Error in accessing this routine."
@@ -18275,7 +18271,7 @@ msgstr "Errore nell'accesso a questa funzione."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence with this number does not exist."
-msgstr "Non esiste una sezione con questo numero."
+msgstr "Non esiste una storia con questo numero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may access this page."
@@ -18322,8 +18318,7 @@ msgid ""
 "linebreaks, which are not supported for this field."
 msgstr ""
 "Una voce delle note di ristampa è formata male, molto probabilmente perché "
-"per una sezione contiene interruzioni di riga, non supportate in questo "
-"campo."
+"per una storia contiene interruzioni di riga, non supportate in questo campo."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18355,27 +18350,27 @@ msgstr "Nota sulla ristampa: %(note)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequences cannot be copied into a new issue before it is approved."
 msgstr ""
-"Le sezioni non si possono copiare in un nuovo numero prima che sia approvato."
+"Le storie non si possono copiare in un nuovo numero prima che sia approvato."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "A cover sequence can only be copied into a variant if its cover artwork is "
 "different from the base issue."
 msgstr ""
-"Una sezione di copertina si può copiare in una variante solo se i disegni "
+"Una storia di tipo copertina si può copiare in una variant solo se i disegni "
 "della copertina sono diversi dal numero base."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only a cover sequence can be copied into a variant issue."
-msgstr "In un numero variante si può copiare solo una sezione di copertina."
+msgstr "In un numero variant si può copiare solo una storia di tipo copertina."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Sequences of type \"about comics\" can only be copied to a series which has "
 "\"about comics\" sequences."
 msgstr ""
-"Le sezioni di tipo \"sul fumetto\" si possono copiare solo in una serie che "
-"ha sezioni \"sul fumetto\"."
+"Le storie di tipo \"sul fumetto\" si possono copiare solo in una serie che "
+"ha storie \"sul fumetto\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may copy stories."
@@ -18472,17 +18467,19 @@ msgid ""
 "A cover sequence can only be added to a variant if its cover artwork is "
 "different from the base issue."
 msgstr ""
-"Una sezione di copertina si può aggiungere a una variante solo se i disegni "
-"della copertina sono diversi dal numero base."
+"Una storia di tipo copertina si può aggiungere a una variant solo se i "
+"disegni della copertina sono diversi dal numero base."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only a cover sequence can be added to a variant issue."
-msgstr "A un numero variante si può aggiungere solo una sezione di copertina."
+msgstr ""
+"A un numero variant si può aggiungere solo una storia di tipo copertina."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot add more than one cover sequence to a variant issue."
 msgstr ""
-"A un numero variante non si può aggiungere più di una sezione di copertina."
+"A un numero variant non si può aggiungere più di una storia di tipo "
+"copertina."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18490,7 +18487,7 @@ msgid ""
 "Sequences of type \"%(name)s\" cannot be added to this issue of a non-comics "
 "publication."
 msgstr ""
-"Le sezioni di tipo \"%(name)s\" non si possono aggiungere a questo numero di "
+"Le storie di tipo \"%(name)s\" non si possono aggiungere a questo numero di "
 "una pubblicazione non a fumetti."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -18520,7 +18517,7 @@ msgstr "Le storie si possono spostare solo tra due numeri."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This sequence cannot be moved to the other issue."
-msgstr "Questa sezione non si può spostare nell'altro numero."
+msgstr "Questa storia non si può spostare nell'altro numero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Error while reserving reprints."
@@ -18543,8 +18540,8 @@ msgid ""
 "Covers cannot be moved to a variant with the variant cover status \"No "
 "Difference\"."
 msgstr ""
-"Le copertine non si possono spostare su una variante con lo stato della "
-"copertina variante \"Nessuna differenza\"."
+"Le copertine non si possono spostare su una variant con lo stato della "
+"copertina variant \"Nessuna differenza\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cannot move the cover as it is already reserved."
@@ -18558,15 +18555,15 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Please undo the cover move before removing the variant."
-msgstr "Annulla lo spostamento della copertina prima di rimuovere la variante."
+msgstr "Annulla lo spostamento della copertina prima di rimuovere la variant."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "A sequence was moved to this variant. Please use Move To Other Issue to move "
 "it back before removing the variant."
 msgstr ""
-"Una sezione è stata spostata in questa variante. Usa Sposta in un altro "
-"numero per riportarla indietro prima di rimuovere la variante."
+"Una storia è stata spostata in questa variant. Usa Sposta in un altro numero "
+"per riportarla indietro prima di rimuovere la variant."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may delete or restore stories."
@@ -19100,7 +19097,7 @@ msgstr "per la ricerca di: %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."
-msgstr "Questa selezione richiede solo sezioni."
+msgstr "Questa selezione richiede solo storie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This category cannot be reordered."
@@ -19180,17 +19177,17 @@ msgstr "Oggetto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "edit sequence"
-msgstr "modifica la sezione"
+msgstr "modifica la storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "This sequence is <span class=\"changed\">moved from the other issue</span>."
 msgstr ""
-"Questa sezione è <span class=\"changed\">spostata dall'altro numero</span>."
+"Questa storia è <span class=\"changed\">spostata dall'altro numero</span>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "There are changes to this sequence"
-msgstr "Ci sono modifiche a questa sezione"
+msgstr "Ci sono modifiche a questa storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "There are changes to this issue"
@@ -19198,7 +19195,7 @@ msgstr "Ci sono modifiche a questo numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "There are <u>no</u> changes to this sequence"
-msgstr "<u>Non</u> ci sono modifiche a questa sezione"
+msgstr "<u>Non</u> ci sono modifiche a questa storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "There are <u>no</u> changes to this issue"
@@ -19281,7 +19278,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Sequences %(start_index)s-%(end_index)s of %(total)s"
-msgstr "Sezioni %(start_index)s-%(end_index)s di %(total)s"
+msgstr "Storie %(start_index)s-%(end_index)s di %(total)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19298,12 +19295,12 @@ msgid ""
 "class=\"comparison_highlight\">current issue data of the base issue</span>."
 msgstr ""
 "Il record seguente della <span class=\"added_highlight\">nuova "
-"variante</span> è confrontato con i <span "
-"class=\"comparison_highlight\">dati attuali del numero base</span>."
+"variant</span> è confrontato con i <span class=\"comparison_highlight\">dati "
+"attuali del numero base</span>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Existing variants are"
-msgstr "Le varianti esistenti sono"
+msgstr "Le variant esistenti sono"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19311,7 +19308,7 @@ msgid ""
 "This is a <span class=\"comparison_highlight\">variant of "
 "%(variant_of)s</span>."
 msgstr ""
-"Questa è una <span class=\"comparison_highlight\">variante di "
+"Questa è una <span class=\"comparison_highlight\">variant di "
 "%(variant_of)s</span>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19340,14 +19337,14 @@ msgstr "Conferma la voce di ristampa - Vai al riepilogo del numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Confirm Reprint Entry - Create Corresponding Sequence"
-msgstr "Conferma la voce di ristampa - Crea la sezione corrispondente"
+msgstr "Conferma la voce di ristampa - Crea la storia corrispondente"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Confirm Reprint Entry - Create Corresponding Sequence, Including Credit "
 "Qualifiers"
 msgstr ""
-"Conferma la voce di ristampa - Crea la sezione corrispondente, comprese le "
+"Conferma la voce di ristampa - Crea la storia corrispondente, comprese le "
 "precisazioni dei crediti"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19494,7 +19491,7 @@ msgstr "Inverti la direzione della ristampa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create Corresponding Sequence"
-msgstr "Crea la sezione corrispondente"
+msgstr "Crea la storia corrispondente"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19676,7 +19673,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The above sequence was moved from the following issue."
-msgstr "La sezione qui sopra è stata spostata dal numero seguente."
+msgstr "La storia qui sopra è stata spostata dal numero seguente."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19809,7 +19806,7 @@ msgid ""
 "issue</span> with variant name: %(variant_name)s"
 msgstr ""
 "copertina caricata per un nuovo <span class=\"comparison_highlight\">numero "
-"variante</span> con nome di variante: %(variant_name)s"
+"variant</span> con nome di variant: %(variant_name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "cover uploaded"
@@ -19847,21 +19844,21 @@ msgid ""
 "class=\"comparison_highlight\">different</span> from the base issue, a story "
 "sequence with '?' for the credits will be created."
 msgstr ""
-"La copertina variante ha disegni <span "
+"La copertina variant ha disegni <span "
 "class=\"comparison_highlight\">diversi</span> dal numero base: sarà creata "
-"una sezione di storia con '?' nei crediti."
+"una storia con '?' nei crediti."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "The variant cover has the same artwork as the base issue, no separate story "
 "sequence needed."
 msgstr ""
-"La copertina variante ha gli stessi disegni del numero base: non serve una "
-"sezione di storia separata."
+"La copertina variant ha gli stessi disegni del numero base: non serve una "
+"storia separata."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Flip the variant artwork flag"
-msgstr "Inverti l'opzione dei disegni della variante"
+msgstr "Inverti l'opzione dei disegni della variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20023,7 +20020,7 @@ msgid ""
 "%(sequence_number)s."
 msgstr ""
 "Gli oggetti saranno copiati nell'ordine mostrato qui sotto, a partire dalla "
-"sezione %(sequence_number)s."
+"storia %(sequence_number)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The destination has changed. Nothing has been copied."
@@ -20132,7 +20129,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create Matching Sequence"
-msgstr "Crea la sezione corrispondente"
+msgstr "Crea la storia corrispondente"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20140,7 +20137,7 @@ msgid ""
 "Do you want to create a new sequence in %(issue)s which is reprinted from "
 "%(source_issue)s ?"
 msgstr ""
-"Vuoi creare in %(issue)s una nuova sezione ristampata da %(source_issue)s?"
+"Vuoi creare in %(issue)s una nuova storia ristampata da %(source_issue)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20148,15 +20145,15 @@ msgid ""
 "Do you want to create a new sequence in %(issue)s which is reprinted in "
 "%(source_issue)s ?"
 msgstr ""
-"Vuoi creare in %(issue)s una nuova sezione ristampata in %(source_issue)s?"
+"Vuoi creare in %(issue)s una nuova storia ristampata in %(source_issue)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The new sequence will have a copy of the following sequence data:"
-msgstr "La nuova sezione avrà una copia dei seguenti dati di sezione:"
+msgstr "La nuova storia avrà una copia dei dati seguenti:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create Sequence"
-msgstr "Crea la sezione"
+msgstr "Crea la storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20174,7 +20171,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add variant issue with new cover"
-msgstr "Aggiungi un numero variante con una nuova copertina"
+msgstr "Aggiungi un numero variant con una nuova copertina"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add additional cover (dust jacket, flip cover)"
@@ -20198,11 +20195,11 @@ msgstr "Modifiche alla copertina in attesa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Press to create a new variant issue with this cover."
-msgstr "Premi per creare un nuovo numero variante con questa copertina."
+msgstr "Premi per creare un nuovo numero variant con questa copertina."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create variant for cover"
-msgstr "Crea una variante per la copertina"
+msgstr "Crea una variant per la copertina"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Replace"
@@ -20237,7 +20234,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of this issue are reprinted <i>from</i> the sequence"
-msgstr "parti di questo numero sono ristampate <i>dalla</i> sezione"
+msgstr "parti di questo numero sono ristampate <i>dalla</i> storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of this issue are reprinted <i>from</i> the issue"
@@ -20245,7 +20242,7 @@ msgstr "parti di questo numero sono ristampate <i>dal</i> numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of this issue are reprinted <i>in</i> the sequence"
-msgstr "parti di questo numero sono ristampate <i>nella</i> sezione"
+msgstr "parti di questo numero sono ristampate <i>nella</i> storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of this issue are reprinted <i>in</i> the issue"
@@ -20257,19 +20254,19 @@ msgstr "Note di ristampa attuali:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "sequence reprinted <i>from</i> the sequence:"
-msgstr "sezione ristampata <i>dalla</i> sezione:"
+msgstr "storia ristampata <i>dalla</i> storia:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "sequence reprinted <i>from</i> the issue:"
-msgstr "sezione ristampata <i>dal</i> numero:"
+msgstr "storia ristampata <i>dal</i> numero:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "sequence reprinted <i>in</i> the sequence:"
-msgstr "sezione ristampata <i>nella</i> sezione:"
+msgstr "storia ristampata <i>nella</i> storia:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "sequence reprinted <i>in</i> the issue:"
-msgstr "sezione ristampata <i>nel</i> numero:"
+msgstr "storia ristampata <i>nel</i> numero:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20306,7 +20303,7 @@ msgid ""
 "Are you sure you want to remove the following story (sequence number: "
 "%(sequence_number)s) from the edit of %(issue)s ?"
 msgstr ""
-"Vuoi davvero rimuovere la storia seguente (numero di sezione: "
+"Vuoi davvero rimuovere la storia seguente (numero di storia: "
 "%(sequence_number)s) dalla modifica di %(issue)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -20487,8 +20484,8 @@ msgid ""
 "You can reorder the stories in an issue by clicking and moving one sequence "
 "(or more) to the correct position."
 msgstr ""
-"Puoi riordinare le storie di un numero cliccando e spostando una sezione (o "
-"più) nella posizione corretta."
+"Puoi riordinare le storie di un numero cliccandone e spostandone una (o più) "
+"nella posizione corretta."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20498,7 +20495,7 @@ msgid ""
 "of changes. For instance:"
 msgstr ""
 "Puoi riordinare le storie di un numero anche cambiando uno o più numeri di "
-"sezione. Poiché i numeri di questo modulo non devono essere interi, puoi "
+"storia. Poiché i numeri di questo modulo non devono essere interi, puoi "
 "spostarne uno e far scorrere gli altri in su o in giù con il minimo di "
 "modifiche. Per esempio:"
 
@@ -20508,9 +20505,9 @@ msgid ""
 "numbers calculated by the code, so do not worry about what exact numbers are "
 "used in this form. They only need to be in the correct order."
 msgstr ""
-"I numeri di sezione effettivamente salvati nel database saranno numeri "
-"interi calcolati dal codice, quindi non preoccuparti dei numeri esatti usati "
-"in questo modulo. Devono solo essere nell'ordine corretto."
+"I numeri di storia effettivamente salvati nel database saranno numeri interi "
+"calcolati dal codice, quindi non preoccuparti dei numeri esatti usati in "
+"questo modulo. Devono solo essere nell'ordine corretto."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20529,17 +20526,17 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select Sequence"
-msgstr "Seleziona la sezione"
+msgstr "Seleziona la storia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select for <i>%(revision)s</i> a sequence to compare with & copy from"
 msgstr ""
-"Seleziona per <i>%(revision)s</i> una sezione da confrontare e da cui copiare"
+"Seleziona per <i>%(revision)s</i> una storia da confrontare e da cui copiare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select a sequence from the data cache:"
-msgstr "Seleziona una sezione dalla cache dei dati:"
+msgstr "Seleziona una storia dalla cache dei dati:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select a cover from the data cache:"
@@ -20547,16 +20544,16 @@ msgstr "Seleziona una copertina dalla cache dei dati:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select a sequence linked via reprint:"
-msgstr "Seleziona una sezione collegata tramite ristampa:"
+msgstr "Seleziona una storia collegata tramite ristampa:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select a sequence from the current changeset:"
-msgstr "Seleziona una sezione dalla modifica in corso:"
+msgstr "Seleziona una storia dalla modifica in corso:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "sequence %(number)s: <a href=\"%(compare_url)s\">%(story)s</a>"
-msgstr "sezione %(number)s: <a href=\"%(compare_url)s\">%(story)s</a>"
+msgstr "storia %(number)s: <a href=\"%(compare_url)s\">%(story)s</a>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Flip Direction"
@@ -20683,7 +20680,7 @@ msgstr "Numeri senza copertina"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add a variant cover"
-msgstr "Aggiungi una copertina variante"
+msgstr "Aggiungi una copertina variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20754,7 +20751,7 @@ msgstr "da aggiungere."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(without variants) to"
-msgstr "(senza varianti) a"
+msgstr "(senza variant) a"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Switch to Monthly"
@@ -20991,22 +20988,22 @@ msgstr[1] "Modifica le copertine"
 #, python-format
 msgid "%(num_variants)s variant cover scan"
 msgid_plural "%(num_variants)s variant cover scans"
-msgstr[0] "%(num_variants)s scansione di copertina variante"
-msgstr[1] "%(num_variants)s scansioni di copertine varianti"
+msgstr[0] "%(num_variants)s scansione di copertina variant"
+msgstr[1] "%(num_variants)s scansioni di copertine variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "This issue has %(num_variants)s variant"
 msgid_plural "This issue has %(num_variants)s variants"
-msgstr[0] "Questo numero ha %(num_variants)s variante"
-msgstr[1] "Questo numero ha %(num_variants)s varianti"
+msgstr[0] "Questo numero ha %(num_variants)s variant"
+msgstr[1] "Questo numero ha %(num_variants)s variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "There exist %(num_variants)s further variant"
 msgid_plural "There exist %(num_variants)s further variants"
-msgstr[0] "Esiste %(num_variants)s ulteriore variante"
-msgstr[1] "Esistono %(num_variants)s ulteriori varianti"
+msgstr[0] "Esiste %(num_variants)s ulteriore variant"
+msgstr[1] "Esistono %(num_variants)s ulteriori variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "printer"
@@ -21152,7 +21149,7 @@ msgstr "Non possono esserci codici di ordinamento duplicati: %(code)f"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Cannot have duplicate sequence_numbers: %(code)f"
-msgstr "Non possono esserci numeri di sezione duplicati: %(code)f"
+msgstr "Non possono esserci numeri di storia duplicati: %(code)f"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21252,14 +21249,14 @@ msgstr[1] "altre copertine attuali"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "pending variant add"
 msgid_plural "pending variant adds"
-msgstr[0] "aggiunta di variante in attesa"
-msgstr[1] "aggiunte di varianti in attesa"
+msgstr[0] "aggiunta di variant in attesa"
+msgstr[1] "aggiunte di variant in attesa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Existing variant without cover"
 msgid_plural "Existing variants without covers"
-msgstr[0] "Variante esistente senza copertine"
-msgstr[1] "Varianti esistenti senza copertine"
+msgstr[0] "Variant esistente senza copertine"
+msgstr[1] "Variant esistenti senza copertine"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21337,7 +21334,7 @@ msgid ""
 "class=\"left\">%(issue)s</div></div>"
 msgstr ""
 "<h1 class=\"item_id search_id\"><div class=\"left\">Carica una copertina "
-"variante per</div></h1> <div class=\"item_id\"><div "
+"variant per</div></h1> <div class=\"item_id\"><div "
 "class=\"left\">%(issue)s</div></div>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -21406,13 +21403,13 @@ msgid_plural ""
 "issue."
 msgstr[0] ""
 "Non caricare copertine che appartengono a una <span class=\"changed "
-"p-1\">aggiunta di variante in attesa.</span> <a class=\"font-bold\" "
-"href=\"#pending_variant_adds\">%(count)s aggiunta di variante in attesa</a> "
+"p-1\">aggiunta di variant in attesa.</span> <a class=\"font-bold\" "
+"href=\"#pending_variant_adds\">%(count)s aggiunta di variant in attesa</a> "
 "per questo numero."
 msgstr[1] ""
 "Non caricare copertine che appartengono a una <span class=\"changed "
-"p-1\">aggiunta di variante in attesa.</span> <a class=\"font-bold\" "
-"href=\"#pending_variant_adds\">%(count)s aggiunte di varianti in attesa</a> "
+"p-1\">aggiunta di variant in attesa.</span> <a class=\"font-bold\" "
+"href=\"#pending_variant_adds\">%(count)s aggiunte di variant in attesa</a> "
 "per questo numero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -21430,8 +21427,8 @@ msgstr[1] "Copertine in attesa"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Pending Variant Add"
 msgid_plural "Pending Variant Adds"
-msgstr[0] "Aggiunta di variante in attesa"
-msgstr[1] "Aggiunte di varianti in attesa"
+msgstr[0] "Aggiunta di variant in attesa"
+msgstr[1] "Aggiunte di variant in attesa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21503,7 +21500,7 @@ msgstr "Statistiche per lingua, ordinate per numero di"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Statistics by country, ordered by number of"
-msgstr "Statistiche per nazione, ordinate per numero di"
+msgstr "Statistiche per paese, ordinate per numero di"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21534,7 +21531,7 @@ msgstr "%(button)s %(which_issues)s da aggiungere."
 msgid ""
 "%(button)s <span class=\"ms-1\">(without variants) to</span> %(collections)s"
 msgstr ""
-"%(button)s <span class=\"ms-1\">(senza varianti) a</span> %(collections)s"
+"%(button)s <span class=\"ms-1\">(senza variant) a</span> %(collections)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21712,7 +21709,7 @@ msgstr "Aggiunta del premio: %(award)s per %(kind)s: %(recipient)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(Variant)"
-msgstr "(Variante)"
+msgstr "(Variant)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "in the group {group}"
