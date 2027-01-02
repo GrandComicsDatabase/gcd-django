@@ -162,6 +162,25 @@ def test_runs_link_each_creator_once_in_sort_order(client):
 
 
 @pytest.mark.django_db
+def test_runs_order_creators_with_the_same_sort_name(client):
+    """Creators with the same sort name stand in the order in which they
+    came into the database, whatever credit was entered first."""
+    series = _series(3)
+    issue = dict(enumerate(series.active_issues(), start=1))
+    older, younger = (_name('John Smith (b. %d)' % year, 'Smith, John')
+                      for year in (1940, 1970))
+    _story(issue[1], 22, [younger, older])
+    _story(issue[2], 22, [younger])
+    _story(issue[3], 22, [older, younger])
+
+    rows, _ = _rows(client, series, credits=('script',))
+
+    both = 'John Smith (b. 1940), John Smith (b. 1970)'
+    assert rows[0] == [('#1', both), ('#2', 'John Smith (b. 1970)'),
+                       ('#3', both)]
+
+
+@pytest.mark.django_db
 def test_runs_take_the_first_of_the_longest_comic_stories(client):
     """Of the comic stories with the most pages, the first one in the
     issue is the main story, in whatever order they were entered."""
@@ -395,6 +414,68 @@ def italian_texts(settings, tmp_path):
 def _words(response):
     """The text of a page, with one space between its words."""
     return ' '.join(strip_tags(response.content.decode()).split())
+
+
+@pytest.mark.django_db
+def test_runs_stay_in_the_order_of_the_issues(client):
+    """The runs follow the order of the issues: no column heading is a
+    link that sorts, and a sort typed in the address changes nothing."""
+    series = _series(3)
+    names = [_name('Some Writer'), _name('Other Writer')]
+    for number, issue in enumerate(series.active_issues().order_by('pk')):
+        _story(issue, 22, [names[number % 2]])
+
+    for sort in ('', '&sort=issues', '&sort=-issues'):
+        response = client.get(_url(series, 'script') + sort)
+
+        assert response.status_code == 200
+        headings = re.findall(r'<th(?: [^>]*)?>(.*?)</th>',
+                              response.content.decode(), re.DOTALL)
+        assert [heading.strip() for heading in headings] == [
+          'Issues', 'Script']
+        assert [strip_tags(row.get_cell('issues'))
+                for row in response.context['table'].rows] == [
+          '#1', '#2', '#3']
+
+
+@pytest.mark.django_db
+def test_runs_of_a_deleted_series_lead_to_its_history(client):
+    """The runs page of a deleted series sends the reader to the change
+    history of the series, as its other pages do."""
+    series = _series(1)
+    Series.objects.filter(id=series.id).update(deleted=True)
+
+    response = client.get(_url(series))
+
+    assert response.status_code == 302
+    assert response.url == '/series/%d/history/' % series.id
+
+
+@pytest.mark.django_db
+def test_runs_heading_links_the_series_and_its_publisher(client):
+    """The heading above and below the runs links the series and its
+    publisher; the reader sees no HTML code in it."""
+    series = _series(1)
+
+    content = client.get(_url(series)).content.decode()
+
+    assert content.count(
+      'of the script credits on the main stories of '
+      '<a href="/series/%d/">Some Series</a> '
+      '(<a href="/publisher/%d/">Some Publisher</a>, 2020 series)' % (
+        series.id, series.publisher_id)) == 2
+    assert '&lt;a href' not in content
+
+
+@pytest.mark.django_db
+def test_runs_say_that_credits_may_be_missing(client):
+    """The page says what a run is, and that the credits not yet moved to
+    links are missing from it."""
+    words = _words(client.get(_url(_series(1))))
+
+    assert RUN_DISCLAIMER + (
+      ' Text credits are currently being migrated to links. Therefore not '
+      'all credits in our database are shown here.') in words
 
 
 @pytest.mark.django_db
