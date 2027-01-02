@@ -11,7 +11,6 @@ import pytest
 
 from django.contrib.auth.models import Permission
 from django.urls import reverse
-from django.utils import translation
 
 from apps.gcd.models import Publisher, Series
 from apps.oi import states
