@@ -838,7 +838,9 @@ def submit(request, id):
 
     The page has its own GET request, with the typed comment kept in the
     session: loaded again, it does not repeat the POST, which may have
-    added data, e.g. the series of add_series.
+    added data, e.g. the series of add_series. It asks only while the
+    change is open and still has a warning: with the years corrected, the
+    change opens again, as after Cancel.
     """
     comments_key = 'submit_comments_%d' % id
     if request.method != 'POST' and comments_key not in request.session:
@@ -852,25 +854,32 @@ def submit(request, id):
           {'error_text': 'A change may only be submitted by its author.'})
 
     if request.method != 'POST':
-        return oi_render(
-          request, 'oi/edit/confirm.html',
-          {'title_text': _('Confirm Submission'),
-           'header_text': _('Are you sure you want to submit the change '
-                            'for %s?') % changeset,
-           'warning': ' '.join(
-             changeset.inline_revision().submit_warnings()),
-           'url': request.path,
-           'comments': request.session[comments_key],
-           'confirm_label': _('Confirm Submission'),
-           'cancel_button': _('Cancel')})
+        comments = request.session[comments_key]
+        warnings = changeset.state == states.OPEN and \
+            changeset.inline_revision().submit_warnings()
+        if warnings:
+            return oi_render(
+              request, 'oi/edit/confirm.html',
+              {'title_text': _('Confirm Submission'),
+               'header_text': _('Are you sure you want to submit the change '
+                                'for %s?') % changeset,
+               'warning': ' '.join(warnings),
+               'url': request.path,
+               'comments': comments,
+               'confirm_label': _('Confirm Submission'),
+               'cancel_button': _('Cancel')})
+    else:
+        comments = request.POST['comments']
 
     if changeset.inline():
         # only an inline change gets the question, and this answers it
         request.session.pop(comments_key, None)
-    comment_text = request.POST['comments'].strip()
-    if 'cancel' in request.POST:
-        # from the confirmation page below: the change stays open and
-        # keeps the typed comment, as Save does
+    if request.method != 'POST' and changeset.state != states.OPEN:
+        return _cant_get(request)
+    comment_text = comments.strip()
+    if request.method != 'POST' or 'cancel' in request.POST:
+        # from the confirmation page, or nothing left to ask there: the
+        # change stays open and keeps the typed comment, as Save does
         if comment_text:
             changeset.comments.create(commenter=request.user,
                                       text=comment_text,
