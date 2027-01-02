@@ -815,6 +815,28 @@ def test_reading_list_item_in_two_lists(client, data, lang):
         kwargs={'item_id': also.id, 'reading_order_id': other.id})) in content
 
 
+def test_reading_list_item_separates_the_other_lists(client, data):
+    """
+    The links to the other reading lists of an item are divided by " / ".
+    """
+    links = []
+    for number, name in enumerate(('Other List', 'Third List'), 1):
+        other = ReadingOrder.objects.create(
+          collector=data['reading_order'].collector, name=name)
+        also = ReadingOrderItem.objects.create(
+          issue=data['issue'], reading_order=other, sequence_number=number)
+        links.append('<a href="%s">%s</a>' % (
+          reverse('view_reading_order_item',
+                  kwargs={'item_id': also.id,
+                          'reading_order_id': other.id}), name))
+    here = {'item_id': data['reading_item'].id,
+            'reading_order_id': data['reading_order'].id}
+
+    content = _open(client, 'en', 'view_reading_order_item', here)
+
+    assert ' / '.join(links) in content
+
+
 @both_languages
 def test_reading_list_item_of_another_reader(client, data, lang):
     """
