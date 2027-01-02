@@ -651,13 +651,10 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
             return None
 
     def render_was_read(self, record):
-        # check if user tracks read status and is reading list user
-        if self.reading_order.was_read_used and self.csrf_token:
-            if record.was_read:
-                return 'was read'
-            else:
-                return 'was not read'
-        return ''
+        # __init__ hides the column from all but the owner who tracks reads
+        if record.was_read:
+            return 'was read'
+        return 'was not read'
 
 
 class CollectionItemCoverTable(IssueCoverTable):
