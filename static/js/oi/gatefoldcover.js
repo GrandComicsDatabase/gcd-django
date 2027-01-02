@@ -69,7 +69,8 @@ $(window).on('load', function() {
 
 
     // Put the preview image in the box set aside for it
-    $('#preview_box').html('<img src="' + $('img#cropbox').attr('src') + '" id="preview">');
+    $('#preview_box').html('<img src="' + $('img#cropbox').attr('src') +
+                           '" id="preview" alt="Front part of the cover">');
 
     // Now create a jcrop object with some defaults
     // The onChange and onSelect attributes specify a function to run
