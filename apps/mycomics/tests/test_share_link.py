@@ -518,6 +518,34 @@ def test_item_pages_have_no_own_want_filter_with_the_link(client, data,
                                                     key) in page
 
 
+@pytest.mark.parametrize('reader', [None, 'reader'])
+def test_readers_of_a_public_collection_filter_by_own_want(client, data,
+                                                           reader):
+    """A public collection offers the own/want filter to every reader, and
+    the page of an item follows it too: the item that the filter leaves
+    out is no neighbor, and the name of the collection keeps the filter.
+    Source: #1004, "A public collection reads as before"."""
+    want = data.want
+    want.public = True
+    want.save()
+    _record_own_want_status(data)
+    owned, wanted = data.items
+    if reader:
+        client.force_login(getattr(data, reader))
+    for own, shown, other in (('True', owned, wanted),
+                              ('False', wanted, owned)):
+        page = client.get('%s?own=%s' % (_collection_url(want),
+                                         own)).content.decode()
+        assert 'name="own"' in page
+        assert 'href="%s?own=%s"' % (_item_url(shown, want), own) in page
+        assert 'href="%s' % _item_url(other, want) not in page
+        page = client.get('%s?own=%s' % (_item_url(shown, want),
+                                         own)).content.decode()
+        assert 'href="%s' % _item_url(other, want) not in page
+        assert 'href="%s?own=%s&amp;page=1"' % (_collection_url(want),
+                                                own) in page
+
+
 @pytest.mark.parametrize('way', ['link', 'public'])
 @pytest.mark.parametrize('reader', [None, 'reader'])
 def test_only_the_owner_has_a_location_filter_on_item_pages(client, data,
