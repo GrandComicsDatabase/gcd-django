@@ -253,6 +253,9 @@ class FeatureLogoRevisionForm(forms.ModelForm):
         model = FeatureLogoRevision
         fields = model._base_field_list
 
+    class Media:
+        js = ('js/oi/name_picker.js',)
+
     def __init__(self, *args, **kwargs):
         super(FeatureLogoRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
@@ -263,7 +266,8 @@ class FeatureLogoRevisionForm(forms.ModelForm):
     feature_name = forms.ModelMultipleChoiceField(
         queryset=FeatureNameDetail.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2Multiple(
-          url='feature_name_autocomplete')
+          url='feature_name_autocomplete',
+          attrs={'data-minimum-input-length': 1})
     )
     generic = forms.BooleanField(
         required=False,

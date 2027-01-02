@@ -9,7 +9,8 @@ from django.contrib.auth.decorators import login_required, \
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import BooleanField, Exists, ExpressionWrapper, \
-                             OuterRef, Q, Value, IntegerField, F
+                             OuterRef, Q, Value, IntegerField, F, Prefetch, \
+                             prefetch_related_objects
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, \
@@ -980,6 +981,22 @@ class CreatorAutocomplete(LoginRequiredMixin,
         return qs
 
 
+class _NamePickerPaginationMixin:
+    def get_paginator(self, queryset, per_page, **kwargs):
+        """Select2 only needs to know whether another match follows."""
+        try:
+            page = int(self.request.GET.get(self.page_kwarg) or 1)
+        except ValueError:
+            # Django handles "last" and rejects non-numeric page numbers.
+            return super().get_paginator(queryset, per_page, **kwargs)
+
+        # LazyPaginator treats zero as page one and slices before checking
+        # the upper bound. Keep invalid offsets out of the database.
+        if not 1 <= page <= sys.maxsize // per_page:
+            raise Http404
+        return LazyPaginator(queryset, per_page, **kwargs)
+
+
 class CreatorNameAutocomplete(LoginRequiredMixin,
                               autocomplete.Select2QuerySetView):
     def get_queryset(self):
@@ -1080,7 +1097,7 @@ class FeatureAutocomplete(LoginRequiredMixin,
         return qs
 
 
-class FeatureNameAutocomplete(LoginRequiredMixin,
+class FeatureNameAutocomplete(LoginRequiredMixin, _NamePickerPaginationMixin,
                               autocomplete.Select2QuerySetView):
     def get_queryset(self, interactive=True):
         qs = FeatureNameDetail.objects.filter(deleted=False)
@@ -1110,6 +1127,13 @@ class FeatureNameAutocomplete(LoginRequiredMixin,
                               interactive=interactive)
 
         return qs
+
+    def get_results(self, context):
+        # Batch the labels after pagination, including for UNION results.
+        features = Feature.objects.select_related('language', 'feature_type')
+        prefetch_related_objects(context['object_list'],
+                                 Prefetch('feature', queryset=features))
+        return super().get_results(context)
 
 
 class FeatureLogoAutocomplete(LoginRequiredMixin,
@@ -1199,22 +1223,8 @@ class CharacterAutocomplete(LoginRequiredMixin,
         return qs
 
 
-class CharacterNameAutocomplete(LoginRequiredMixin,
+class CharacterNameAutocomplete(LoginRequiredMixin, _NamePickerPaginationMixin,
                                 autocomplete.Select2QuerySetView):
-    def get_paginator(self, queryset, per_page, **kwargs):
-        """Select2 only needs to know whether another match follows."""
-        try:
-            page = int(self.request.GET.get(self.page_kwarg) or 1)
-        except ValueError:
-            # Django handles "last" and rejects non-numeric page numbers.
-            return super().get_paginator(queryset, per_page, **kwargs)
-
-        # LazyPaginator treats zero as page one and slices before checking
-        # the upper bound. Keep invalid offsets out of the database.
-        if not 1 <= page <= sys.maxsize // per_page:
-            raise Http404
-        return LazyPaginator(queryset, per_page, **kwargs)
-
     def get_queryset(self):
         qs = CharacterNameDetail.objects.filter(deleted=False)
         qs = qs.exclude(character__universe__isnull=False,
