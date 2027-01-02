@@ -1538,7 +1538,8 @@ def view_reading_order_item(request, item_id, reading_order_id):
        collector == request.user.collector:
         other_reading_orders = item.issue.readingorderitem_set\
                                    .filter(reading_order__collector=collector)\
-                                   .exclude(reading_order__id=reading_order.id)
+                                   .exclude(reading_order=reading_order)\
+                                   .select_related('reading_order')
     else:
         other_reading_orders = ()
 
