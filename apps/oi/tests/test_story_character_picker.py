@@ -1,4 +1,4 @@
-"""Story character pickers: search on typing, but allow scoped browsing."""
+"""Story pickers: search on typing, but allow scoped browsing."""
 
 import shutil
 import subprocess
@@ -7,8 +7,9 @@ from unittest.mock import MagicMock
 
 import pytest
 from django.conf import settings
+from django.urls import reverse
 
-from apps.gcd.models import Character
+from apps.gcd.models import Character, FeatureLogo
 from apps.oi.forms.story import StoryCharacterRevisionForm, StoryRevisionForm
 
 NODE = shutil.which('node')
@@ -44,8 +45,32 @@ def test_appearing_characters_redisplays_selected_names(any_language):
     assert 'Alias' in html
 
 
+def test_feature_logos_wait_for_input():
+    """Keep thumbnails and both filters when waiting for one character."""
+    form = StoryRevisionForm(user=MagicMock())
+    html = str(form['feature_logo'])
+    assert reverse('feature_logo_autocomplete') in html
+    assert 'data-minimum-input-length="1"' in html
+    widget = form.fields['feature_logo'].widget
+    assert widget.attrs['data-html'] is True
+    assert widget.forward == ['language_code', 'type']
+
+
+@pytest.mark.django_db
+def test_feature_logos_redisplay_selected_logos():
+    """Saved and submitted logos appear without an autocomplete request."""
+    logo = FeatureLogo.objects.create(name='Strip', sort_name='Strip')
+    initial = {'feature_logo': [logo.pk]}
+    data = {'feature_logo': [str(logo.pk)]}
+    for form in (StoryRevisionForm(user=MagicMock(), initial=initial),
+                 StoryRevisionForm(user=MagicMock(), data=data)):
+        html = str(form['feature_logo'])
+        assert f'value="{logo.pk}" selected' in html
+        assert logo.name in html
+
+
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
-def test_clearing_or_closing_cancels_old_character_searches():
+def test_clearing_or_closing_cancels_old_name_searches():
     """A late result must not replace the prompt after clearing the input."""
     script = Path(settings.STATICFILES_DIRS[0], 'js', 'oi',
                   'storyrevision_form_utils.js')
@@ -71,17 +96,24 @@ require('vm').runInNewContext(
         $: () => ({on() {}, change() {}, ready() {}}),
         clearTimeout: id => calls.push(id)
     });
-const start = name => init({detail: {element: {name}}});
+const start = (name, minimumInputLength) =>
+    init({detail: {element: {name, dataset: {minimumInputLength}}}});
 start('group_members');
 start('character');
+start('story_arc');
 assert.deepEqual(listeners, {});
-start('appearing_characters');
-listeners['results:message']({message: 'noResults'});
-assert.deepEqual(calls, []);
-listeners['results:message']({message: 'inputTooShort'});
-assert.deepEqual(calls, [42, 'abort']);
-calls.length = 0;
-listeners.close();
-assert.deepEqual(calls, [42, 'abort']);
+for (const name of ['appearing_characters', 'feature_logo']) {
+    delete listeners.close;
+    delete listeners['results:message'];
+    start(name, '1');
+    listeners['results:message']({message: 'noResults'});
+    assert.deepEqual(calls, []);
+    listeners['results:message']({message: 'inputTooShort'});
+    assert.deepEqual(calls, [42, 'abort']);
+    calls.length = 0;
+    listeners.close();
+    assert.deepEqual(calls, [42, 'abort']);
+    calls.length = 0;
+}
 """
     subprocess.run([NODE, '-e', check, str(script)], check=True)

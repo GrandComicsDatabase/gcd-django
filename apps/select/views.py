@@ -9,7 +9,8 @@ from django.contrib.auth.decorators import login_required, \
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import BooleanField, Exists, ExpressionWrapper, \
-                             OuterRef, Q, Value, IntegerField, F
+                             OuterRef, Q, Value, IntegerField, F, Prefetch, \
+                             prefetch_related_objects
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, \
@@ -30,7 +31,7 @@ from taggit.models import Tag
 
 from apps.gcd.models import Publisher, Series, Issue, Story, StoryType, \
                             Creator, CreatorNameDetail, CreatorSignature, \
-                            Feature, FeatureNameDetail, FeatureLogo, \
+                            Feature, FeatureNameDetail, FeatureLogo, Image, \
                             IndiciaPrinter, School, \
                             Character, CharacterNameDetail, Group, \
                             GroupNameDetail, Universe, StoryArc, Brand, \
@@ -980,6 +981,22 @@ class CreatorAutocomplete(LoginRequiredMixin,
         return qs
 
 
+class _NamePickerPaginationMixin:
+    def get_paginator(self, queryset, per_page, **kwargs):
+        """Select2 only needs to know whether another match follows."""
+        try:
+            page = int(self.request.GET.get(self.page_kwarg) or 1)
+        except ValueError:
+            # Django handles "last" and rejects non-numeric page numbers.
+            return super().get_paginator(queryset, per_page, **kwargs)
+
+        # LazyPaginator treats zero as page one and slices before checking
+        # the upper bound. Keep invalid offsets out of the database.
+        if not 1 <= page <= sys.maxsize // per_page:
+            raise Http404
+        return LazyPaginator(queryset, per_page, **kwargs)
+
+
 class CreatorNameAutocomplete(LoginRequiredMixin,
                               autocomplete.Select2QuerySetView):
     def get_queryset(self):
@@ -1112,13 +1129,27 @@ class FeatureNameAutocomplete(LoginRequiredMixin,
         return qs
 
 
-class FeatureLogoAutocomplete(LoginRequiredMixin,
+class FeatureLogoAutocomplete(LoginRequiredMixin, _NamePickerPaginationMixin,
                               autocomplete.Select2QuerySetView):
+    def get_results(self, context):
+        """Fetch the visible logos' scans once for both Select2 labels."""
+        prefetch_related_objects(
+          context['object_list'],
+          Prefetch('image_resources',
+                   queryset=Image.objects.filter(deleted=False, type_id=6),
+                   to_attr='logo_images'))
+        return super().get_results(context)
+
     def get_result_label(self, feature_logo):
-        if feature_logo.logo:
+        images = getattr(feature_logo, 'logo_images', None)
+        if images is None or len(images) > 1:
+            # Keep the model's behavior for unbatched or ambiguous logos.
+            image = feature_logo.logo
+        else:
+            image = images[0] if images else None
+        if image:
             return format_html(
-              '%s <img src="%s">' % (feature_logo.name,
-                                     feature_logo.logo.icon_url))
+              '%s <img src="%s">' % (feature_logo.name, image.icon_url))
         else:
             if feature_logo.generic:
                 return format_html('%s [generic]' % feature_logo.name)
@@ -1199,22 +1230,8 @@ class CharacterAutocomplete(LoginRequiredMixin,
         return qs
 
 
-class CharacterNameAutocomplete(LoginRequiredMixin,
+class CharacterNameAutocomplete(LoginRequiredMixin, _NamePickerPaginationMixin,
                                 autocomplete.Select2QuerySetView):
-    def get_paginator(self, queryset, per_page, **kwargs):
-        """Select2 only needs to know whether another match follows."""
-        try:
-            page = int(self.request.GET.get(self.page_kwarg) or 1)
-        except ValueError:
-            # Django handles "last" and rejects non-numeric page numbers.
-            return super().get_paginator(queryset, per_page, **kwargs)
-
-        # LazyPaginator treats zero as page one and slices before checking
-        # the upper bound. Keep invalid offsets out of the database.
-        if not 1 <= page <= sys.maxsize // per_page:
-            raise Http404
-        return LazyPaginator(queryset, per_page, **kwargs)
-
     def get_queryset(self):
         qs = CharacterNameDetail.objects.filter(deleted=False)
         qs = qs.exclude(character__universe__isnull=False,
