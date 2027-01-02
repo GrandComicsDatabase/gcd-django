@@ -1,5 +1,6 @@
 import re
 
+import polib
 import pytest
 
 from django.contrib.auth.models import User
@@ -354,3 +355,107 @@ def test_runs_answer_the_raw_database_fields_as_other_lists(client, export):
     page = client.get(_url(series))
     assert page.status_code == 200
     assert '_export=' not in page.content.decode()
+
+
+# the texts of the runs page, and of the link to it, that the translators
+# of the site get; the headings have the series in their own order
+RUN_HEADINGS = {
+  credit: 'of the %s credits on the main stories of %%(series)s' % credit
+  for credit in RUN_CREDITS}
+RUN_DISCLAIMER = (
+  'A run is a sequence of issues with the same creators on the longest '
+  'comic story; variants are left out.')
+RUN_TEXTS = (
+  'Creator Runs', 'Credit Type', 'Issues', 'no main story',
+  'no linked credit', RUN_DISCLAIMER) + tuple(
+  credit.capitalize() for credit in RUN_CREDITS)
+
+
+@pytest.fixture
+def italian_texts(settings, tmp_path):
+    """An Italian message file with "[it] " before each text of the runs
+    page; its headings name the series first."""
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
+                        'Plural-Forms': 'nplurals=2; plural=(n != 1);'}
+    for text in RUN_TEXTS:
+        catalog.append(polib.POEntry(msgid=text, msgstr='[it] ' + text))
+    for credit, heading in RUN_HEADINGS.items():
+        catalog.append(polib.POEntry(
+          msgid=heading, msgstr='[it] %%(series)s: %s' % credit))
+    catalog.append(polib.POEntry(
+      msgid='run', msgid_plural='runs',
+      msgstr_plural={0: '[it] one run', 1: '[it] many runs'}))
+    folder = tmp_path / 'it' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+
+
+def _words(response):
+    """The text of a page, with one space between its words."""
+    return ' '.join(strip_tags(response.content.decode()).split())
+
+
+@pytest.mark.django_db
+def test_runs_page_in_another_language(client, italian_texts):
+    """Each text of the runs page is a whole text for the translators, so
+    a page in Italian shows the Italian text of the message file."""
+    series = _series(3)
+    issue = dict(enumerate(series.active_issues(), start=1))
+    _story(issue[1], 22, **{credit: [_name('Some %s' % credit)]
+                            for credit in RUN_CREDITS})
+    _story(issue[2], 22)
+
+    for credit in RUN_CREDITS:
+        response = client.get(_url(series, credit) + '&lang=it')
+
+        assert response.status_code == 200
+        content, words = response.content.decode(), _words(response)
+        assert '[it] Some Series (Some Publisher, 2020 series): %s' % (
+          credit) in words
+        assert '[it] ' + RUN_DISCLAIMER in words
+        assert '>[it] Credit Type' in content
+        assert _choice(content) == [
+          ('[it] ' + choice.capitalize(), choice == credit)
+          for choice in RUN_CREDITS]
+        assert [column.header for column
+                in response.context['table'].columns] == [
+          '[it] Issues', '[it] ' + credit.capitalize()]
+        assert [tuple(strip_tags(cell) for cell in row)
+                for row in response.context['table'].rows] == [
+          ('#1', 'Some %s' % credit), ('#2', '[it] no linked credit'),
+          ('#3', '[it] no main story')]
+        assert '1 to 3 of 3 [it] many runs' in words
+
+
+@pytest.mark.django_db
+def test_runs_link_in_another_language(client, italian_texts):
+    """The link of the series page to the runs is a text for the
+    translators."""
+    series = _series(1)
+
+    page = client.get(reverse('show_series', args=[series.id]),
+                      {'lang': 'it'}).content.decode()
+
+    assert re.findall(r"href='%s'>\s*([^<]*?)\s*</a>" % re.escape(
+      _url(series)), page) == ['[it] Creator Runs']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('issues, lang, text', [
+  (0, 'en', 'No runs found.'), (1, 'en', '1 to 1 of 1 run'),
+  (2, 'en', '1 to 1 of 1 run'), (0, 'it', 'No [it] many runs found.'),
+  (1, 'it', '1 to 1 of 1 [it] one run')])
+def test_runs_count_in_each_language(client, italian_texts, issues, lang,
+                                     text):
+    """The word for the runs agrees with their number, by the rule of the
+    language of the page; one run can have two issues."""
+    series = _series(issues)
+    for issue in series.active_issues():
+        _story(issue, 22)
+
+    words = _words(client.get(_url(series), {'lang': lang}))
+
+    assert text in words
+    assert '1 runs' not in words
