@@ -22,6 +22,7 @@ from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
 from django.db.models import Min, Max, Count, F, Prefetch, Q
 from django.db.models.fields import Field
+from django.db.models.expressions import Case, OuterRef, Subquery, When
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
 from django.utils.translation import gettext as _, gettext_lazy
@@ -61,6 +62,8 @@ from apps.gcd.views.details import (  # noqa: F401
 
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.views.search import do_advanced_search, used_search
+from apps.gcd.markdown_extension import keep_gcd_references, \
+                                        read_gcd_references
 from apps.gcd.templatetags.credits import format_page_count
 from apps.gcd.models.cover import ZOOM_LARGE, ZOOM_MEDIUM
 from apps.gcd.models.reprint import INTERNAL_REPRINT_ERROR, \
@@ -5137,6 +5140,7 @@ def _about_comics_copy_error(request, stories, issue_revision):
 
 
 @transaction.atomic
+@keep_gcd_references()
 def copy_cached_sequences(request, data, select_key):
     """Preview or atomically copy selected covers and stories."""
     issue_revision = get_object_or_404(
@@ -5326,6 +5330,9 @@ def copy_cached_sequences(request, data, select_key):
                               if story.id in cover_ids
                               else story.type.name),
             })
+        # The page shows the notes of each chosen sequence: the records
+        # of all their GCD links are read together.
+        read_gcd_references(story.notes for story in stories)
         return oi_render(request, 'oi/edit/confirm_copy_sequence.html', {
             'bulk_copy': True,
             'issue_revision': issue_revision, 'stories': stories,
@@ -7185,6 +7192,31 @@ def show_cover_queue(request):
       callback=get_preview_image_tags_per_page)
 
 
+def _compared_issue_notes(changeset, revision, prev_rev):
+    """Return the notes that the compare page of an issue change shows.
+
+    They are the notes of the issue and of every sequence of the change,
+    each as the change has it and as it was before the change. One query
+    reads those of the sequences, whatever their number. It reads those
+    of all the pages of sequences: the template cuts the page that is
+    shown.
+    """
+    # As Revision.previous() of a sequence: its previous revision, or, for
+    # a discarded change, which no longer has one, the last committed
+    # revision of the sequence at that time.
+    last_committed = StoryRevision.objects.filter(
+        story_id=OuterRef('story_id'), committed=True,
+        created__lte=OuterRef('created')).order_by('-created')
+    notes = [revision.notes, prev_rev.notes if prev_rev else '']
+    for sequence_notes in changeset.storyrevisions.values_list(
+            'notes', 'previous_revision__notes',
+            Case(When(committed=False, story__isnull=False,
+                      then=Subquery(last_committed.values('notes')[:1])))):
+        notes.extend(sequence_notes)
+    return notes
+
+
+@keep_gcd_references()
 def compare(request, id):
     changeset = get_object_or_404(Changeset.objects
                                   .prefetch_related('comments__commenter'),
@@ -7307,6 +7339,12 @@ def compare(request, id):
         revision_before.compare_changes()
     for revision_after in revisions_after:
         revision_after.compare_changes()
+
+    if model_name == 'issue' and template == 'oi/edit/compare.html':
+        # the page shows the notes of the issue and of its sequences: the
+        # records of all their GCD links are read together
+        read_gcd_references(
+            _compared_issue_notes(changeset, revision, prev_rev))
 
     # the links to the pages of sequences keep the other parameters
     query = request.GET.copy()
@@ -7525,6 +7563,7 @@ def image_compare(request, changeset, revision, extra_revision=None):
 
 
 @login_required
+@keep_gcd_references()
 def preview(request, id, model_name):
     revision = get_object_or_404(REVISION_CLASSES[model_name], id=id)
 

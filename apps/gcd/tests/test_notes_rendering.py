@@ -1,10 +1,9 @@
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
 from django.contrib.auth.models import AnonymousUser
-from django.http import Http404
 from django.template import Context, Template
 from django.template.base import VariableNode
 from django.template.defaulttags import ForNode, IfNode
@@ -310,21 +309,20 @@ def test_appearance_template_preserves_plain_text():
     assert '<p' not in rendered
 
 
+@pytest.mark.django_db
 def test_gcd_links_and_missing_references():
-    obj = Mock()
-    obj.get_absolute_url.return_value = '/group/123/'
-    obj.object_markdown_name.return_value = 'Example & Friends'
-    with patch('apps.gcd.markdown_extension.get_object_or_404',
-               return_value=obj):
-        rendered = render_markdown('[gcd_link_group](123)')
-        assert 'href="/group/123/"' in rendered
-        assert 'Example &amp; Friends' in rendered
-        rendered = render_markdown('[gcd_link_name_group](123){Team}')
-        assert '>Team</a>' in rendered
-    with patch('apps.gcd.markdown_extension.get_object_or_404',
-               side_effect=Http404):
-        assert 'No corresponding GCD object found' in render_markdown(
-            '[gcd_link_group](123)')
+    language, _ = Language.objects.get_or_create(
+        code='zg', defaults={'name': 'Link Test Language'})
+    group = Group.objects.create(name='Example & Friends',
+                                 sort_name='Example & Friends',
+                                 language=language)
+    rendered = render_markdown('[gcd_link_group](%d)' % group.id)
+    assert 'href="/group/%d/"' % group.id in rendered
+    assert 'Example &amp; Friends' in rendered
+    rendered = render_markdown('[gcd_link_name_group](%d){Team}' % group.id)
+    assert '>Team</a>' in rendered
+    assert 'No corresponding GCD object found' in render_markdown(
+        '[gcd_link_group](%d)' % (group.id + 1))
 
 
 def test_group_appearance_template_preserves_plain_text():

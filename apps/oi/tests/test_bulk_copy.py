@@ -29,9 +29,11 @@ def copy_context():
     issue = MagicMock(id=20, changeset_id=10, variant_of=None)
     issue.active_stories.return_value = existing
     sources = [SimpleNamespace(id=7, type_id=STORY_TYPES['comic story'],
-                               type=SimpleNamespace(name='comic story')),
+                               type=SimpleNamespace(name='comic story'),
+                               notes=''),
                SimpleNamespace(id=8, type_id=STORY_TYPES['comic story'],
-                               type=SimpleNamespace(name='comic story'))]
+                               type=SimpleNamespace(name='comic story'),
+                               notes='')]
     data = {'issue_revision_id': 20, 'story': True, 'sequence_number': 1}
     with ExitStack() as stack:
         stack.enter_context(patch('apps.oi.views.IssueRevision.objects.select_for_update'))
@@ -213,7 +215,8 @@ def test_other_user_cannot_copy(copy_context):
 
 def test_mixed_copy_places_one_cover_at_zero_and_keeps_story_order(copy_context):
     c = copy_context
-    c.sources.append(SimpleNamespace(id=9, type_id=STORY_TYPES['cover']))
+    c.sources.append(SimpleNamespace(id=9, type_id=STORY_TYPES['cover'],
+                                     notes=''))
     request = request_for(c, {
         'copy_selected_cached_objects': 'story',
         'cached_objects': ['story_7', 'story_8'], 'selected_cover': 'cover_9'})
@@ -238,7 +241,8 @@ def test_mixed_copy_places_one_cover_at_zero_and_keeps_story_order(copy_context)
 
 def test_radio_cover_can_be_copied_without_stories(copy_context):
     c = copy_context
-    c.sources[:] = [SimpleNamespace(id=9, type_id=STORY_TYPES['cover'])]
+    c.sources[:] = [SimpleNamespace(id=9, type_id=STORY_TYPES['cover'],
+                                    notes='')]
     request = request_for(c, {'copy_selected_cached_objects': 'story',
                              'selected_cover': 'cover_9'})
     request.session['cached_covers'] = [9]
@@ -266,7 +270,8 @@ def test_non_cover_sources_cannot_be_submitted_as_covers(copy_context, post):
 def test_three_covers_have_explicit_main_or_all_become_reprints(
         copy_context, existing_cover):
     c = copy_context
-    c.sources[:] = [SimpleNamespace(id=pk, type_id=STORY_TYPES['cover'])
+    c.sources[:] = [SimpleNamespace(id=pk, type_id=STORY_TYPES['cover'],
+                                    notes='')
                     for pk in [7, 8, 9]]
     if existing_cover:
         c.existing[0].type_id = STORY_TYPES['cover']
@@ -308,7 +313,8 @@ def test_main_cover_must_belong_to_signed_selection(copy_context):
 
 
 def cover_preview(c):
-    c.sources[:] = [SimpleNamespace(id=9, type_id=STORY_TYPES['cover'])]
+    c.sources[:] = [SimpleNamespace(id=9, type_id=STORY_TYPES['cover'],
+                                    notes='')]
     request = request_for(c, {'copy_selected_cached_objects': 'story',
                              'selected_cover': 'cover_9'})
     request.session['cached_covers'] = [9]
@@ -408,7 +414,8 @@ def test_individual_options_can_all_be_unchecked(copy_context):
 
 def test_main_cover_review_preserves_options_by_source_id(copy_context):
     c = copy_context
-    c.sources[:] = [SimpleNamespace(id=pk, type_id=STORY_TYPES['cover'])
+    c.sources[:] = [SimpleNamespace(id=pk, type_id=STORY_TYPES['cover'],
+                                    notes='')
                     for pk in [7, 8]]
     request = request_for(c, {'copy_selected_cached_objects': 'cover',
                              'selected_covers': ['cover_7', 'cover_8']})
@@ -475,7 +482,8 @@ def variant_copy(copy_context):
     c.issue.variant_of = MagicMock()
     c.issue.variant_cover_status = 3
     c.issue.active_stories.return_value = []
-    c.sources[:] = [SimpleNamespace(id=9, type_id=STORY_TYPES['cover'])]
+    c.sources[:] = [SimpleNamespace(id=9, type_id=STORY_TYPES['cover'],
+                                    notes='')]
 
     def lookup(model, **kwargs):
         """Answer get_object_or_404 for both models the views ask for."""
@@ -534,7 +542,8 @@ def cover_reprint(c):
 
 def several_covers(c):
     """Copy two covers at once."""
-    c.sources[:] = [SimpleNamespace(id=pk, type_id=STORY_TYPES['cover'])
+    c.sources[:] = [SimpleNamespace(id=pk, type_id=STORY_TYPES['cover'],
+                                    notes='')
                     for pk in (8, 9)]
 
 
