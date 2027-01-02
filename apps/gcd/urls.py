@@ -318,6 +318,8 @@ urlpatterns = [
     path('series/<int:series_id>/reprints_in_language/',
       gcd_views.details.series_reprints_in_language,
       name='series_reprints_in_language'),
+    path('series/<int:series_id>/reprints/',
+      gcd_views.details.series_reprints, name='series_reprints'),
     path('series/<int:series_id>/issues_to_migrate/',
       gcd_views.details.series_issues_to_migrate,
       name='series_migrate'),
