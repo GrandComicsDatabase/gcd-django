@@ -21,6 +21,7 @@ ALREADY = 'You have already voted on this ballot.'
 NOT_OPEN = 'This ballot is not open for votes.'
 ONE_BALLOT = 'You can vote on only one ballot at a time.'
 NO_OPTION = 'You must choose at least one option to vote.'
+TOO_MANY = 'You may not vote for more than 2 options'
 CHANGE = 'value="Change My Vote"'
 CONTACT = 'contact an administrator'
 CHECKED = re.compile(r'value="(\d+)"\s+checked>')
@@ -263,6 +264,105 @@ def test_ballot_page_checks_all_the_choices_of_the_vote(client):
 
         assert page.count('type="checkbox" name="option"') == 3
         assert sorted(re.findall(CHECKED, page)) == sorted(map(str, ids))
+
+
+def _two_choice_ballot():
+    """
+    Return an open ballot with the options For, Against and Neither, where
+    a voter may choose up to two of them.
+    """
+    topic = _ballot()
+    topic.vote_type = VoteType.objects.create(
+      name='Test Two Choices', max_votes=2, max_winners=2)
+    topic.save()
+    topic.options.create(name='Neither', ballot_position=2)
+    return topic
+
+
+def _three_options(topic, fields):
+    """
+    Return the data of a request that chooses the three options of `topic`:
+    as checked boxes, or as numbered fields with all or one of them filled.
+    """
+    ids = list(topic.options.order_by('id').values_list('id', flat=True))
+    if fields == 'boxes':
+        return {'option': ids}
+    return {'option_%d' % id: '' if fields == 'one_filled' and index else 1
+            for index, id in enumerate(ids)}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('fields', ['boxes', 'all_filled', 'one_filled'])
+def test_change_to_more_options_than_allowed_is_refused(client, fields):
+    """
+    "Please vote for up to 2 of the following options": a changed vote for
+    three options is refused, in whatever fields the request sends them,
+    and the old vote stays.
+    """
+    topic = _two_choice_ballot()
+    client.force_login(_voter())
+    _vote(client, topic, 'For')
+    old = list(Vote.objects.values())
+
+    response = client.post(reverse('vote'), _three_options(topic, fields),
+                           follow=True)
+
+    assert TOO_MANY in response.content.decode()
+    assert list(Vote.objects.values()) == old
+    assert _names(Vote.objects.all()) == ['For']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('fields', ['boxes', 'all_filled', 'one_filled'])
+def test_first_vote_for_more_options_than_allowed_is_refused(client, fields):
+    """A first vote for three options of two is refused and not saved."""
+    topic = _two_choice_ballot()
+    client.force_login(_voter())
+
+    response = client.post(reverse('vote'), _three_options(topic, fields),
+                           follow=True)
+
+    assert TOO_MANY in response.content.decode()
+    assert not Vote.objects.exists()
+
+
+@pytest.mark.django_db
+def test_option_sent_more_than_once_is_one_choice(client):
+    """
+    An option that a request repeats is one choice: with one other option
+    it is within the two that the ballot allows, and it is saved once.
+    """
+    topic = _two_choice_ballot()
+    client.force_login(_voter())
+    _vote(client, topic, 'For')
+    against, neither = [topic.options.get(name=name).id
+                        for name in ('Against', 'Neither')]
+
+    response = client.post(reverse('vote'),
+                           {'option': [against, against, neither]},
+                           follow=True)
+
+    assert TOO_MANY not in response.content.decode()
+    assert _names(Vote.objects.all()) == ['Against', 'Neither']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('max_votes', [None, 0])
+def test_ranking_without_a_limit_takes_all_the_options(client, max_votes):
+    """
+    A ballot with no number of votes set, blank or 0, shows the fields for
+    the ranks of all its options, and a changed ranking of all is saved.
+    """
+    topic = _two_choice_ballot()
+    topic.vote_type.max_votes = max_votes
+    topic.vote_type.save()
+    client.force_login(_voter())
+    _rank(client, topic, {'For': 1, 'Against': 2, 'Neither': 3})
+
+    _rank(client, topic, {'For': 3, 'Against': 2, 'Neither': 1})
+
+    assert _ranks_in_form(client, topic) == \
+        {'For': '3', 'Against': '2', 'Neither': '1'}
 
 
 @pytest.mark.django_db
