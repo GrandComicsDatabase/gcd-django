@@ -8,7 +8,6 @@ from django.core.files.base import ContentFile
 from django.urls import reverse
 from django.utils import translation
 from django.utils.html import strip_tags
-from django.utils.translation import trans_real
 from PIL import Image as PillowImage
 
 from apps.gcd.models import BrandGroup, BrandUse, ImageType, \
@@ -19,22 +18,6 @@ from apps.oi.models import (
     ImageRevision, IndiciaPublisherRevision, IssueRevision,
     PublisherRevision, SeriesRevision)
 from apps.oi.templatetags.compare import field_value
-
-
-class _Marked(trans_real.DjangoTranslation):
-    """A test translation: "[it] " before every text that is marked."""
-
-    def gettext(self, message):
-        """The message after "[it] "."""
-        return '[it] ' + message
-
-
-@pytest.fixture
-def italian(monkeypatch):
-    """Italian uses the test translation, until the end of the test."""
-    monkeypatch.setitem(trans_real._translations, 'it', _Marked('it'))
-    yield
-    translation.deactivate()
 
 
 @pytest.mark.parametrize('field', ['has_about_comics',

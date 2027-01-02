@@ -12,7 +12,6 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.urls import reverse
 from django.utils import translation
-from django.utils.translation import trans_real
 
 from apps.gcd.models import Publisher, Series
 from apps.oi import states
@@ -61,22 +60,6 @@ def _confirm_form(content):
     forms = [form for form in parser.forms if 'confirm' in form['submit']]
     assert len(forms) == 1
     return forms[0]
-
-
-class _Marked(trans_real.DjangoTranslation):
-    """A test translation: "[it] " before every text that is marked."""
-
-    def gettext(self, message):
-        """The message after "[it] "."""
-        return '[it] ' + message
-
-
-@pytest.fixture
-def italian(monkeypatch):
-    """Italian uses the test translation, until the end of the test."""
-    monkeypatch.setitem(trans_real._translations, 'it', _Marked('it'))
-    yield
-    translation.deactivate()
 
 
 @pytest.fixture

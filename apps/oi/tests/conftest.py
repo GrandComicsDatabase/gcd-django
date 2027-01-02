@@ -6,6 +6,8 @@ import pytest
 from django.db import models, connections
 from django.db.models.signals import post_migrate
 from django.contrib.auth.models import User
+from django.utils import translation
+from django.utils.translation import trans_real
 from taggit.managers import TaggableManager
 from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
@@ -22,6 +24,22 @@ from apps.oi.models import (
     BrandGroupRevision, BrandRevision, BrandUseRevision,
     SeriesRevision, SeriesBondRevision, IssueRevision, StoryRevision,
     Changeset, CTYPES)
+
+
+class _Marked(trans_real.DjangoTranslation):
+    """A test translation: "[it] " before every text that is marked."""
+
+    def gettext(self, message):
+        """The message after "[it] "."""
+        return '[it] ' + message
+
+
+@pytest.fixture
+def italian(monkeypatch):
+    """Italian uses the test translation, until the end of the test."""
+    monkeypatch.setitem(trans_real._translations, 'it', _Marked('it'))
+    yield
+    translation.deactivate()
 
 
 @pytest.fixture
