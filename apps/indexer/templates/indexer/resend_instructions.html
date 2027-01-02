@@ -1,25 +1,32 @@
 {% extends "gcd/tw_base_view.html" %}
+{% load i18n %}
 {% load static %}
 
-{% block title %} GCD :: New Account Confirmation {% endblock %}
+{% block title %} GCD :: {% trans "New Account Confirmation" %} {% endblock %}
 
 {% block view_body %}
-<h2>Thank you for interest in a GCD Account!</h2>
+<h2>{% trans "Thank you for interest in a GCD Account!" %}</h2>
 <p>
+{% blocktrans trimmed %}
 You already registered an account with this email address, but did not
-confirm it so far.</p>
+confirm it so far.
+{% endblocktrans %}</p>
 
 <p>
+{% blocktrans trimmed %}
 Before you can start using your account, we need confirmation of your email
 address.  We have sent an automatic email to the address you supplied with a URL
 that will activate your account.  Please visit that URL within the number
 of days specified in the email.  As soon as you do that, you can start
-using your account!</p>
+using your account!
+{% endblocktrans %}</p>
 
 <p>
-You might need to check your spam folder.
+{% trans "You might need to check your spam folder." %}
+{% blocktrans trimmed %}
 If you have other setups to prevent unsolicited email
 please make sure that our automatic email is not stuck there.
+{% endblocktrans %}
 </p>
 {% endblock %}
 

@@ -5,6 +5,7 @@ from apps.indexer.views import render_error, ViewTerminationError
 from django.db import OperationalError
 from django.utils.deprecation import MiddlewareMixin
 from django.utils.log import log_response
+from django.utils.translation import gettext as _
 
 # MySQL gave up on a lock wait, or broke a deadlock.
 LOCK_CONFLICTS = (1205, 1213)
@@ -23,8 +24,8 @@ class ErrorHandlingMiddleware(MiddlewareMixin):
         if isinstance(exception, OperationalError) and \
            exception.args[:1] and exception.args[0] in LOCK_CONFLICTS:
             response = render_error(
-              request, 'An error occurred when processing the request. '
-                       'Please check and try again.',
+              request, _('An error occurred when processing the request. '
+                         'Please check and try again.'),
               redirect=False)
             # A failed request for the log and for a script, as the server
             # error was; 503 tells that it can be sent again.
