@@ -118,9 +118,6 @@ Disallow: /
 User-agent: WebReaper
 Disallow: /
 
-User-agent: msnbot
-Crawl-delay: 1
-
 #User-agent: bingbot
 #Crawl-delay: 1
 
@@ -162,7 +159,3 @@ Disallow: /issue/711094/
 Disallow: /issue/213575/
 
 # Sitemap: https://www.comics.org/sitemap.xml
-
-User-agent: Yandex
-Crawl-delay: 1 # sets a 1 second time-out
-
