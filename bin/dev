@@ -389,6 +389,50 @@ copy_dump_catalog() {
   } | mysql_root
 }
 
+# Received awards point at their recipients through content type ids, which
+# differ between the dump and the migrated database, so they are matched by app
+# label and model. The ids are read from the dump, not from the copied rows, so
+# a second run gives the same result.
+copy_dump_award_recipients() {
+  local stage="gcd_dev_import_stage" target="$MYSQL_DATABASE" tables unlinked
+  tables="$(mysql_root_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${stage}' AND table_name IN ('gcd_received_award', 'django_content_type');")"
+  if [[ "$tables" != "2" ]]; then
+    echo "The dump lacks gcd_received_award or django_content_type; award recipients are not linked."
+    return
+  fi
+  mysql_root <<SQL
+UPDATE ${target}.gcd_received_award AS award
+  JOIN ${stage}.gcd_received_award AS source_award
+    ON source_award.id = award.id
+  JOIN ${stage}.django_content_type AS source_type
+    ON source_type.id = source_award.content_type_id
+  JOIN ${target}.django_content_type AS target_type
+    ON target_type.app_label = source_type.app_label
+   AND target_type.model = source_type.model
+  SET award.content_type_id = target_type.id;
+SQL
+  unlinked="$(mysql_root_query "
+    SELECT CONCAT(
+      IFNULL(CONCAT(source_type.app_label, '.', source_type.model),
+             CONCAT('content type ', source_award.content_type_id)),
+      ': ', COUNT(*))
+    FROM ${stage}.gcd_received_award AS source_award
+    LEFT JOIN ${stage}.django_content_type AS source_type
+      ON source_type.id = source_award.content_type_id
+    LEFT JOIN ${target}.django_content_type AS target_type
+      ON target_type.app_label = source_type.app_label
+      AND target_type.model = source_type.model
+    WHERE source_award.content_type_id IS NOT NULL
+      AND target_type.id IS NULL
+    GROUP BY source_award.content_type_id, source_type.app_label,
+             source_type.model
+    ORDER BY source_award.content_type_id;")"
+  if [[ -n "$unlinked" ]]; then
+    echo "Award recipients with no local content type are not linked; they keep the id of the dump:"
+    echo "$unlinked"
+  fi
+}
+
 # Keywords are django-taggit rows. Tagged items point at their objects through
 # content type ids, which differ between the dump and the migrated database, so
 # they are matched by app label and model. Only catalog (gcd) objects are copied.
@@ -430,6 +474,8 @@ setup_dump_database() {
   copy_dump_catalog
   echo "Copying keywords of catalog records..."
   copy_dump_keywords
+  echo "Linking received awards to their recipients..."
+  copy_dump_award_recipients
   mysql_root_query 'DROP DATABASE gcd_dev_import_stage;'
 }
 
