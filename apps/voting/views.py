@@ -398,6 +398,10 @@ def vote(request):
         return render_error(
           request, 'Please access this page through the correct form.')
 
+    # Two votes that one voter sends at the same moment would both find no
+    # earlier vote, so the second one waits here until the first is saved.
+    User.objects.select_for_update().get(pk=request.user.pk)
+
     first = True
     topic = None
     voter = None
