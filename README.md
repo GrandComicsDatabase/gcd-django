@@ -30,7 +30,8 @@ not require Docker; the platform guides identify the combinations tested so far.
 
 For the default Docker setup with deterministic development data, run
 `./bin/dev setup`. Contributors who have manually downloaded an authenticated
-GCD catalog archive can use `./bin/dev setup --dump ~/Downloads/current.zip`.
+GCD catalog archive can use
+`./bin/dev setup --dump ~/Downloads/gcd-mysql-2026-11-15.zip`.
 
 The core guide is the canonical setup path. The older `docs/Getting_Started*.md`
 pages are retired redirects, so existing links still lead to current guidance.
