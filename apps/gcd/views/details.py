@@ -3653,10 +3653,23 @@ def daily_changes(request, show_date=None, user=False):
       })
 
 
-def _other_site_link(request, list_name):
+def _on_sale_url(request, url_name, **kwargs):
+    """
+    Return the address of another on-sale list with the
+    filters and the order of this one. Its page number stays behind, and
+    so does a date in the query: the path names the list to open.
+    """
+    query = _query_to_keep(request)
+    for name in ('year', 'month', 'week'):
+        query.pop(name, None)
+    return urlresolvers.reverse(url_name, kwargs=kwargs, query=query)
+
+
+def _other_site_link(request, text):
     """
     Return the box that opens the same list on the other site, with its
     filters and its order. Only my.comics.org has the collection filter.
+    The text of the box takes the name of the other site at %(site)s.
     """
     if settings.MYCOMICS:
         site, color = 'www.comics.org', 'bg-gcd'
@@ -3670,7 +3683,41 @@ def _other_site_link(request, list_name):
     return format_html(
       '<div class="{} mt-1 ml-1 font-bold px-2 py-1 text-center rounded">'
       '<a class="text-white visited:text-white" href="https://{}{}">'
-      '{} at {}</a></div>', color, site, url, list_name, site)
+      '{}</a></div>', color, site, url, text % {'site': site})
+
+
+def _on_sale_buttons(request, period, year, number, variant, other_date):
+    """
+    Return the buttons above an on-sale list: the same list with or without
+    variants, the list of the other period, and the box of the other site.
+    The period is 'week' or 'month' and the number is that of the week or
+    the month; without a year the list is that of today. The other_date
+    is the date that the list of the other period opens.
+    """
+    if year:
+        shown_list, shown_date = 'on_sale_%sly', {'year': year, period: number}
+    else:
+        shown_list, shown_date = 'on_sale_this_%s', {}
+    if period == 'week':
+        other_period, switch_text = 'month', _('Switch to Monthly')
+        box_text = _('Weekly on-sale list at %(site)s')
+    else:
+        other_period, switch_text = 'week', _('Switch to Weekly')
+        box_text = _('Monthly on-sale list at %(site)s')
+    same, other = '', '_no_variant'
+    if not variant:
+        same, other = other, same
+    return format_html(
+      '<div class="flex"><div class="mt-1 flex-1"><a href="{}">'
+      '<button class="btn btn-blue">{}</button></a></div>'
+      '<div class="mt-1"><a href="{}">'
+      '<button class="btn btn-blue">{}</button>'
+      '</a></div>{}</div>',
+      _on_sale_url(request, shown_list % period + other, **shown_date),
+      _('Show Without Variants') if variant else _('Show With Variants'),
+      _on_sale_url(request, 'on_sale_%sly' % other_period + same,
+                   **other_date),
+      switch_text, _other_site_link(request, box_text))
 
 
 def _select_on_sale_issues(request, context):
@@ -3738,9 +3785,7 @@ def do_on_sale_weekly(request, year=None, week=None):
     else:
         choose_url_after = ""
 
-    cross_link = urlresolvers.reverse("on_sale_monthly",
-                                      kwargs={'year': monday.year,
-                                              'month': monday.month})
+    cross_link = {'year': monday.year, 'month': monday.month}
 
     vars = {
         'items': issues_on_sale,
@@ -3776,32 +3821,8 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
                                           template_name=TW_SORT_TABLE_TEMPLATE,
                                           order_by=('issues'))
 
-    if variant:
-        if year:
-            switch_url = urlresolvers.reverse("on_sale_weekly_no_variant",
-                                              kwargs={'year': year,
-                                                      'week': week})
-        else:
-            switch_url = urlresolvers.reverse("on_sale_this_week_no_variant")
-        switch_name = 'Show Without Variants'
-    else:
-        if year:
-            switch_url = urlresolvers.reverse("on_sale_weekly",
-                                              kwargs={'year': year,
-                                                      'week': week})
-        else:
-            switch_url = urlresolvers.reverse("on_sale_this_week")
-        switch_name = 'Show With Variants'
-
-    switch_link = '<div class="flex"><div class="mt-1 flex-1"><a href="%s">' \
-                  '<button class="btn btn-blue">%s</button></a></div>' % (
-                    switch_url, switch_name)
-    cross_link = '<div class="mt-1"><a href="%s">' \
-                 '<button class="btn btn-blue">Switch to Monthly</button>' \
-                 '</a></div>%s</div>' % (
-                   context['cross_link'],
-                   _other_site_link(request, 'Weekly on-sale list'))
-    context['result_disclaimer'] = mark_safe(switch_link + cross_link)
+    context['result_disclaimer'] = _on_sale_buttons(
+      request, 'week', year, week, variant, context['cross_link'])
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
     context['filter_form'] = filter.form
@@ -3860,10 +3881,9 @@ def do_on_sale_monthly(request, year=None, month=None):
                           .exclude(on_sale_date__contains='?') \
                           .order_by('on_sale_date')[0]
 
-    cross_link = urlresolvers.reverse("on_sale_weekly",
-                                      kwargs={'year': start_date.year,
-                                              'week': start_date.isocalendar()
-                                                                .week+1})
+    # The 8th, unlike the 1st, is never in a week of another year.
+    cross_link = {'year': start_date.year,
+                  'week': (start_date + timedelta(weeks=1)).isocalendar()[1]}
 
     vars = {
         'items': issues_on_sale,
@@ -3897,34 +3917,8 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
         issues_on_sale = issues_on_sale.filter(variant_of=None)
     filter, issues_on_sale = filter_issues(request, issues_on_sale)
 
-    if variant:
-        if year:
-            switch_url = urlresolvers.reverse("on_sale_monthly_no_variant",
-                                              kwargs={'year': year,
-                                                      'month': month})
-        else:
-            switch_url = urlresolvers.reverse(
-              "on_sale_this_month_no_variant")
-        switch_name = 'Show Without Variants'
-    else:
-        if year:
-            switch_url = urlresolvers.reverse("on_sale_monthly",
-                                              kwargs={'year': year,
-                                                      'month': month})
-        else:
-            switch_url = urlresolvers.reverse("on_sale_this_month")
-        switch_name = 'Show With Variants'
-
-    switch_link = '<div class="flex"><div class="mt-1 flex-1"><a href="%s">' \
-                  '<button class="btn btn-blue">%s</button></a></div>' % (
-                    switch_url, switch_name)
-    cross_link = '<div class="mt-1"><a href="%s">' \
-                 '<button class="btn btn-blue">Switch to Weekly</button>' \
-                 '</a></div>%s</div>' % (
-                   context['cross_link'],
-                   _other_site_link(request, 'Monthly on-sale list'))
-
-    context['result_disclaimer'] = mark_safe(switch_link + cross_link)
+    context['result_disclaimer'] = _on_sale_buttons(
+      request, 'month', year, month, variant, context['cross_link'])
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
     context['filter_form'] = filter.form

@@ -5,12 +5,13 @@ from py3votecore.schulze_method import SchulzeMethod
 from py3votecore.condorcet import CondorcetHelper
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import F, Prefetch, Q
 import django.urls as urlresolvers
 from django.core.mail import send_mail
 from django.http import HttpResponseRedirect
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.contrib.auth.decorators import permission_required
 from django.contrib.auth.models import User
 from django.contrib.auth.views import redirect_to_login
@@ -195,12 +196,13 @@ def _calculate_results(unresolved):
             ballots = []
             for voter in voters:
                 votes = Vote.objects.filter(option__in=options, voter=voter)\
-                                    .order_by('rank')
+                                    .order_by(
+                                      F('rank').asc(nulls_last=True))
                 ordered_votes = []
-                last_rank = votes[0].rank-1
+                last_rank = None
                 current_rank = 0
                 for vote in votes:
-                    if vote.rank == last_rank:
+                    if ordered_votes and vote.rank == last_rank:
                         ordered_votes[-1].append(vote.option_id)
                     else:
                         ordered_votes.append([vote.option_id])
@@ -211,8 +213,8 @@ def _calculate_results(unresolved):
                 # Abstain is not a candidate of the count, so it cannot
                 # win; the other ranks of the voter count as ranked.  A
                 # voter who ranks Abstain first and all the other options
-                # together after it gives no ballot: the form stores the
-                # options left blank at one last rank.
+                # together after it gives no ballot: the options left
+                # blank have no rank and are together after the others.
                 if len(ordered_votes) <= 2 and \
                    abstain_ids.issuperset(ordered_votes[0]):
                     continue
@@ -353,9 +355,21 @@ def topic(request, id):
         # Note that if this was a secret ballot, this will be an empty
         # queryset.  That is OK, the UI won't look at it in that case.
         # But this is why "voted" is not just a check for at least one vote.
-        votes = topic.options.filter(votes__voter=request.user)
+        # The voter's own votes of all the options, read in one query: the
+        # show_rank filter takes from them the ranks of the table of the
+        # current vote and of the form.
+        own_votes = Prefetch('votes',
+                             queryset=Vote.objects.filter(voter=request.user))
+        # An option left blank in a ranking has no rank and comes last.
+        votes = topic.options.filter(votes__voter=request.user) \
+                             .order_by(
+                               F('votes__rank').asc(nulls_last=True),
+                               'ballot_position', 'name', 'id') \
+                             .prefetch_related(own_votes)
+        options = topic.options.prefetch_related(own_votes)
     else:
         voted, votes = False, topic.options.none()
+        options = votes
     on_board = topic.agenda.permission.codename == 'on_board'
     show_voters = not topic.agenda.secret_ballot and (is_voter or on_board)
 
@@ -363,6 +377,7 @@ def topic(request, id):
                   {'topic': topic,
                    'voted': voted,
                    'votes': votes,
+                   'options': options,
                    'closed': closed,
                    'show_voters': show_voters,
                    'settings': settings})
@@ -370,6 +385,15 @@ def topic(request, id):
 
 @permission_required('indexer.can_vote')
 def vote(request):
+    """
+    Save the vote that the form of the ballot page sends, on one ballot
+    that is open. On a ballot that is not secret it replaces the voter's
+    earlier vote; on a secret one a second vote is refused.
+    A vote for more options than the ballot allows is refused, and the
+    earlier vote stays.
+    A rank is saved as the voter typed it. An option left blank in a
+    ranking is saved with no rank, and counts after all the ranked ones.
+    """
     if request.method != 'POST':
         return render_error(
           request, 'Please access this page through the correct form.')
@@ -379,6 +403,7 @@ def vote(request):
     voter = None
     option_params = request.POST.getlist('option')
     ranks = {}
+    new_votes = []
     if not option_params:
         # ranked_choice, collect all ranks
         values = list(request.POST)
@@ -393,6 +418,10 @@ def vote(request):
                           'You must enter a full number for the ranking.')
                 else:
                     ranks[int(value[7:])] = None
+        # A ranking with every rank blank chooses no option, as a form
+        # with no option checked: the check below refuses both.
+        if all(rank is None for rank in ranks.values()):
+            ranks = {}
         options = Option.objects.filter(id__in=list(ranks))
     else:
         options = Option.objects.filter(id__in=option_params)
@@ -402,6 +431,10 @@ def vote(request):
     if not options:
         return render_error(request,
                             'You must choose at least one option to vote.')
+    # The checks below look at the ballot of the first option only.
+    if len({option.topic_id for option in options}) > 1:
+        return render_error(request,
+                            _('You can vote on only one ballot at a time.'))
     for option in options:
         if first is True:
             first = False
@@ -416,6 +449,12 @@ def vote(request):
                   'on this ballot.  You must have the "%s" permission.' %
                   topic.agenda.permission.name)
 
+            # The same conditions as the open ballots of the agenda page.
+            if not topic.open or topic.result_calculated or \
+               topic.deadline <= timezone.now():
+                return render_error(request,
+                                    _('This ballot is not open for votes.'))
+
             if topic.token is not None and \
                request.POST['token'].strip() != topic.token:
                 return render_error(
@@ -423,9 +462,11 @@ def vote(request):
                   'You must supply an authorization token in order '
                   'to vote on this topic.')
 
-            if topic.vote_type.max_votes is not None and \
-               len(option_params) > topic.vote_type.max_votes:
-                plural = 's' if len(option_params) > 1 else ''
+            # The options found, not the values sent: a request can send
+            # them as ranks, or repeat one. No limit means no check.
+            if topic.vote_type.max_votes and \
+               len(options) > topic.vote_type.max_votes:
+                plural = 's' if len(options) > 1 else ''
                 return render_error(
                   request,
                   'You may not vote for more than %d option%s' %
@@ -436,9 +477,12 @@ def vote(request):
                                                   voter=request.user)
                 already_voted = receipts.count() > 0
             else:
+                # While the ballot is open, a new vote replaces the old
+                # one, in the transaction of the request.
                 voter = request.user
-                already_voted = Vote.objects.filter(
-                  option__topic=topic, voter=request.user).count() > 0
+                Vote.objects.filter(option__topic=topic,
+                                    voter=voter).delete()
+                already_voted = False
 
             if already_voted:
                 return render_error(
@@ -447,16 +491,10 @@ def vote(request):
                   'change your vote, please contact the voting administrator '
                   'at ' + settings.EMAIL_VOTING_ADMIN)
 
-        if not option_params:
-            # for ranked choice options can be empty, set these last in ranking
-            if option.id in ranks:
-                rank = ranks[option.id]
-            if not rank:
-                rank = max(v for v in ranks.values() if v is not None) + 1
-        else:
-            rank = None
-        vote = Vote(option=option, voter=voter, rank=rank)
-        vote.save()
+        new_votes.append(Vote(option=option, voter=voter,
+                              rank=ranks.get(option.id)))
+    # One insert for all the options of the vote.
+    Vote.objects.bulk_create(new_votes)
 
     if topic.agenda.secret_ballot:
         # We email the salt and the vote string to the voter, and store

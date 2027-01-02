@@ -45,7 +45,8 @@ class IndexerAdmin(admin.ModelAdmin):
                        'registration_key', 'registration_expires'),
         }),
         ('Indexing', {
-            'fields': ('mentor', 'is_new', 'max_reservations', 'max_ongoing'),
+            'fields': ('mentor', 'is_new', 'max_reservations', 'max_ongoing',
+                       'is_away'),
         }),
         ('Profile', {
             'fields': ('country', 'languages', 'interests', 'deceased'),
@@ -70,6 +71,22 @@ class IndexerAdmin(admin.ModelAdmin):
                 mentors |= User.objects.filter(pk=obj.mentor_id)
             form.base_fields['mentor'].queryset = mentors
         return form
+
+    def get_queryset(self, request):
+        """
+        Leave the points out of what a save here writes: a change closed
+        while the page is being saved has just added some to them.
+        """
+        return super().get_queryset(request).defer('imps')
+
+    def save_model(self, request, obj, form, change):
+        """
+        Take the changes from an editor who is set as away here, as their
+        own profile page does.
+        """
+        if 'is_away' in form.changed_data and obj.is_away:
+            obj.release_reviews()
+        super().save_model(request, obj, form, change)
 
     def has_delete_permission(self, request, obj=None):
         """

@@ -1,5 +1,6 @@
 {% load i18n %}
 {% load static %}
+{% load display %}
 
 <div>
   <div class="flex">
@@ -11,8 +12,9 @@
     </div>
   {% if error_link %}
     <div class="px-2">
-    {% with page=request.build_absolute_uri|urlencode %}
-    {% blocktrans with page as uri and error_subject|urlencode as error_sub %}
+    {% page_address as reported_address %}
+    {% with uri=reported_address|urlencode error_sub=error_subject|urlencode %}
+    {% blocktrans %}
     If you believe any of this data to be incorrect, please
       <a class="new_window" href="https://errors.comics.org/enter_bug.cgi?product=GCD&amp;bug_file_loc={{ uri }}&amp;short_desc={{ error_sub }}"
          target="_blank">let us know</a>.
