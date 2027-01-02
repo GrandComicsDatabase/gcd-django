@@ -12,7 +12,8 @@
         Copy or move {{ issue }} to another collection
       {% endblocktrans %}
     </h2>
-    <form method="POST" action="{% url "move_item" item.id collection.id %}">
+    {% url "move_item" item.id collection.id as move %}
+    <form method="POST" action="{{ move }}{% querystring %}">
       {% csrf_token %}
       {{ collection_form.collection.label_tag }}
       {{ collection_form.collection }}

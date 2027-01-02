@@ -11,7 +11,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from html import unescape
 from types import SimpleNamespace
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 
 import pytest
 from django.conf import settings
@@ -376,12 +376,21 @@ def test_the_secret_link_keeps_its_key_with_a_date(client, site):
 
     page = _since(client, site, key='some-key')
     assert _shown(page, site, items) == items[:1]
-    assert 'href="%s?key=some-key"' % _item_url(site, items[0]) in page
+    link, = set(re.findall(r'href="%s\?([^"]*)"' % _item_url(site, items[0]),
+                           page))
+    assert parse_qs(unescape(link)) == {'key': ['some-key'],
+                                        'variants_since': [DAY]}
     assert '<input type="hidden" name="key" value="some-key">' in page
     links = re.findall(r'href="([^"]*page=2[^"]*)"', page)
     assert links
     for link in links:
         assert 'key=some-key' in link and 'variants_since=' + DAY in link
+
+    page = client.get('%s?key=some-key&variants_since=%s' % (
+      _item_url(site, items[1]), DAY)).content.decode()
+    back, = re.findall(r'href="%s\?([^"]*)"' % _url(site), page)
+    assert parse_qs(unescape(back)) == {
+      'key': ['some-key'], 'variants_since': [DAY], 'page': ['2']}
 
 
 def test_the_date_goes_with_the_other_filters_and_pages(client, site):

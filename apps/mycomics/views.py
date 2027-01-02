@@ -5,6 +5,7 @@ import chardet
 
 from datetime import datetime
 from functools import wraps
+from urllib.parse import urlsplit
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
@@ -13,22 +14,21 @@ from django.shortcuts import render, get_object_or_404, redirect
 import django.urls as urlresolvers
 from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.core.exceptions import PermissionDenied
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.conf import settings
 from django.middleware import csrf
 from django.utils.cache import patch_vary_headers
 from django.utils.html import conditional_escape as esc
-from django.utils.html import mark_safe
+from django.utils.html import mark_safe, format_html, format_html_join
 from django.views.decorators.vary import vary_on_headers
 
+from django_tables2 import RequestConfig
 from djqscsv import render_to_csv_response
 import csv
 
 from apps.indexer.views import render_error, ErrorWithMessage
 from apps.gcd.models import Issue, Series, StoryArc
-from apps.gcd.models.issue import CollectionItemCoverTable, \
-                                  PublisherCodeNumber, \
-                                  ReadingOrderItemCoverTable
+from apps.gcd.models.issue import PublisherCodeNumber
 from apps.gcd.views import ResponsePaginator, paginate_response
 from apps.gcd.views.details import TW_SORT_GRID_TEMPLATE
 from apps.gcd.views.details import configure_table
@@ -47,11 +47,14 @@ from apps.stddata.forms import DateForm
 from apps.mycomics.models import Collection, CollectionItem, Subscription, \
                                  Location, PurchaseLocation, \
                                  ReadingOrder, ReadingOrderItem, \
-                                 CollectionItemFilter, ConditionGrade
+                                 CollectionItemFilter, ConditionGrade, \
+                                 CollectionItemCoverTable, \
+                                 ReadingOrderItemCoverTable
 from django.utils.translation import gettext as _
 
 INDEX_TEMPLATE = 'mycomics/index.html'
 COLLECTION_TEMPLATE = 'mycomics/tw_collection.html'
+COLLECTION_GRID_TEMPLATE = 'mycomics/bits/tw_collection_grid.html'
 COLLECTION_SERIES_TEMPLATE = 'mycomics/tw_collection_series.html'
 COLLECTION_LIST_TEMPLATE = 'mycomics/collections.html'
 TW_GENERIC_FORM_TEMPLATE = 'mycomics/tw_generic_edit_form.html'
@@ -142,6 +145,17 @@ def get_share_key(request, collection):
     return key
 
 
+def address_without_key(request):
+    """
+    Returns the address of the page without the parameter key. The pages
+    of a collection and of its items send the owner, and the readers of a
+    public collection, there: they need no key, so no link may carry it.
+    """
+    query = request.GET.copy()
+    del query['key']
+    return request.path + ('?' + query.urlencode() if query else '')
+
+
 @login_required
 def collections_list(request):
     def_have = request.user.collector.default_have_collection
@@ -151,6 +165,31 @@ def collections_list(request):
     vars = {'collection_list': collection_list}
 
     return render(request, COLLECTION_LIST_TEMPLATE, vars)
+
+
+def filter_items(request, collection, items, **choices):
+    """
+    The filter of the items of a collection by the values of the request,
+    for its page and the pages of its items, so that both read an address
+    in the same way. The owner may only filter by own locations. A reader
+    with the secret link has no own/want filter, since the item pages do
+    not show that status to this reader.
+    """
+    is_owner = request.user.is_authenticated and \
+        collection.collector == request.user.collector
+    if is_owner:
+        collector = request.user.collector
+        choices['locations'] = collector.location_set.all()
+        choices['purchase_locations'] = collector.purchaselocation_set.all()
+    else:
+        # only the owner sees locations; None would list those of all users
+        choices['locations'] = Location.objects.none()
+        choices['purchase_locations'] = PurchaseLocation.objects.none()
+    found = CollectionItemFilter(request.GET, queryset=items,
+                                 collection=collection, **choices)
+    if not is_owner and collection.public is not True:
+        found.filters.pop('own', None)
+    return found
 
 
 def view_collection(request, collection_id):
@@ -172,6 +211,8 @@ def view_collection(request, collection_id):
         return redirect('%s?next=%s' % (settings.LOGIN_URL, request.path))
     else:
         raise PermissionDenied
+    if 'key' in request.GET and not share_key:
+        return redirect(address_without_key(request))
 
     items = collection.items.all().select_related('issue__series')
     base_url = urlresolvers.reverse('view_collection',
@@ -205,30 +246,19 @@ def view_collection(request, collection_id):
                                     flat=True).order_by().distinct())
     if request.user.is_authenticated and \
        collection.collector == request.user.collector:
-        locations = request.user.collector.location_set.all()
-        purchase_locations = request.user.collector.purchaselocation_set.all()
         csrf_token = csrf.get_token(request)
     else:
-        # only the owner sees locations; None would list those of all users
-        locations = Location.objects.none()
-        purchase_locations = PurchaseLocation.objects.none()
         csrf_token = None
-    f = CollectionItemFilter(request.GET, queryset=items,
-                             collection=collection, publishers=publishers,
-                             series=series, locations=locations,
-                             purchase_locations=purchase_locations)
+    f = filter_items(request, collection, items, publishers=publishers,
+                     series=series)
     vars['filter'] = f
-    # a reader with the secret link keeps its key on the next pages
     vars['share_key'] = share_key
-    vars['key_query'] = '?key=' + share_key if share_key else ''
     vars['share_url'] = share_url
-    if share_key:
-        # the item pages show no own/want status to a reader with the
-        # secret link, so the page has no filter for it
-        f.filters.pop('own', None)
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
-                                  alpha=True)
+                                  # the letters follow the order of names
+                                  alpha=request.GET.get('sort', '') in
+                                  ('', 'issue'))
     page = paginator.paginate(request)
     get_copy = request.GET.copy()
     get_copy.pop('page', None)
@@ -238,15 +268,20 @@ def view_collection(request, collection_id):
         extra_query_string = ''
     vars['extra_query_string'] = extra_query_string
     vars['query_string'] = get_copy.urlencode()
+    # the links to the items keep the sort and the filters: the item page
+    # steps through the same list and finds the page of the item in it. A
+    # reader with the secret link keeps its key in the same way.
+    vars['item_query'] = '?' + get_copy.urlencode() if get_copy else ''
     vars['search_inside_url'] = urlresolvers.reverse(
         "advanced_search") + \
         "?target=issue&in_collection=%s" \
         "&in_selected_collection=on" % collection_id
     table = CollectionItemCoverTable(f.qs,
-                                     template_name=TW_SORT_GRID_TEMPLATE,
+                                     template_name=COLLECTION_GRID_TEMPLATE,
                                      collection=collection,
                                      csrf_token=csrf_token,
-                                     key_query=vars['key_query'])
+                                     item_query=vars['item_query'],
+                                     order_by=('issue'))
     configure_table(request, table, page)
     f.load_added_variants([row.record for row in table.paginated_rows])
     vars['table'] = table
@@ -480,12 +515,12 @@ def get_item_for_collector(item_id, collector):
 
 
 def check_item_is_in_collection(request, item, collection):
-    if item not in collection.items.all():
+    if not collection.items.filter(id=item.id).exists():
         raise ErrorWithMessage("This item doesn't belong to given collection.")
 
 
 def check_item_is_not_in_collection(request, item, collection):
-    if item in collection.items.all():
+    if collection.items.filter(id=item.id).exists():
         raise ErrorWithMessage("This item already does belong to given "
                                "collection.")
 
@@ -517,6 +552,51 @@ def remove_items_from_collection(items, collection):
     return deleted
 
 
+def shown_collection_url(request, collection):
+    """
+    The address, on this site, of the page of the collection whose card
+    sent the request with htmx; empty for a request from another page.
+    """
+    shown = urlsplit(request.headers.get('HX-Current-URL', ''))
+    if shown.path != urlresolvers.reverse(
+      'view_collection', kwargs={'collection_id': collection.id}):
+        return ''
+    return shown._replace(scheme='', netloc='', fragment='').geturl()
+
+
+def place_in_collection(request, item, collection, share_key=''):
+    """
+    Returns the ids of the items before and after the item, None at the
+    ends, and the address of the page of the collection that shows it: in
+    the list of view_collection with the filters and the sort of the
+    request. An item that left the filter with an edit keeps its place.
+    Reads the ids alone. Used for the arrows and the way back of the page
+    of the item. The last value says whether the address has a sort or a
+    filter; other values of the request, and refused ones, are left out.
+    The address keeps the share_key of a reader with the secret link.
+    """
+    found = filter_items(request, collection, collection.items.all())
+    items = collection.items.filter(
+      Q(id=item.id) | Q(id__in=found.qs.order_by().values('id')))
+    table = CollectionItemCoverTable(items, collection=collection,
+                                     csrf_token=None, item_query='')
+    RequestConfig(request, paginate=False).configure(table)
+    ids = list(table.data.data.values_list('id', flat=True))
+    place = ids.index(item.id)
+    query = found.used_values()
+    if table.order_by:
+        query['sort'] = table.order_by
+    in_list = bool(query)
+    query['page'] = place // get_default_per_page(request) + 1
+    if share_key:
+        query['key'] = share_key
+    return (ids[place - 1] if place else None,
+            ids[place + 1] if place + 1 < len(ids) else None,
+            urlresolvers.reverse('view_collection',
+                                 kwargs={'collection_id': collection.id},
+                                 query=query), in_list)
+
+
 @login_required
 @htmx_redirect
 def delete_item(request, item_id, collection_id):
@@ -539,29 +619,22 @@ def delete_item(request, item_id, collection_id):
 
     check_item_is_in_collection(request, item, collection)
 
-    position = collection.items.filter(
-      issue__series__sort_name__lte=item.issue.series.sort_name)\
-        .exclude(issue__series__sort_name=item.issue.series.sort_name,
-                 issue__series__year_began__gt=item.issue.series.year_began)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code__gte=item.issue.sort_code).count()
-
+    card_url = shown_collection_url(request, collection)
+    # the place is read before the item leaves it
+    url, in_list = (card_url, True) if card_url else \
+        place_in_collection(request, item, collection)[2:]
     messages.success(
       request,
       mark_safe(_("Item <b>%s</b> removed from %s") % (
                   esc(item.issue.full_name()),
                   esc(collection))))
-    if not remove_items_from_collection([item], collection):
-        return HttpResponseRedirect(urlresolvers.reverse(
+    deleted = remove_items_from_collection([item], collection)
+    if not (deleted or in_list):
+        url = urlresolvers.reverse(
           'view_item',
           kwargs={'item_id': item.id,
-                  'collection_id': item.collections.all()[0].id}))
-
-    return HttpResponseRedirect(urlresolvers.reverse('view_collection',
-                                kwargs={'collection_id': collection_id}) +
-                                "?page=%d" % (position /
-                                              get_default_per_page(request)
-                                              + 1))
+                  'collection_id': item.collections.all()[0].id})
+    return HttpResponseRedirect(url)
 
 
 @login_required
@@ -642,7 +715,8 @@ def move_item(request, item_id, collection_id):
 
     return HttpResponseRedirect(urlresolvers.reverse('view_item',
                                 kwargs={'item_id': item_id,
-                                        'collection_id': collection_id}))
+                                        'collection_id': collection_id},
+                                query=request.GET))
 
 
 @login_required
@@ -685,8 +759,15 @@ def move_or_delete_items(request, collection_id):
     elif request.POST.get('action') == 'move' and collection_form.is_valid():
         to_collection = request.user.collector.collections.get(
           id=collection_form.cleaned_data['collection'])
+        # new rows in the order of the old ones, which Added sorts by
+        links = CollectionItem.collections.through.objects
+        added = list(links.filter(
+          collection=collection, collectionitem__in=items).order_by('id')
+          .values_list('collectionitem_id', flat=True))
         collection.items.remove(*items)
-        to_collection.items.add(*items)
+        links.bulk_create(
+          [links.model(collection=to_collection, collectionitem_id=item_id)
+           for item_id in added], ignore_conflicts=True)
         messages.success(request, mark_safe(_(
           "Items moved to <b>%s</b>: %d") % (esc(to_collection), len(items))))
         moved = CollectionItem.objects.filter(id__in=[i.id for i in items])
@@ -724,6 +805,8 @@ def view_item(request, item_id, collection_id):
                                             request.path))
         else:
             raise PermissionDenied
+    if 'key' in request.GET and not share_key:
+        return redirect(address_without_key(request))
     item = get_item_for_collector(item_id, collector)
 
     check_item_is_in_collection(request, item, collection)
@@ -734,50 +817,26 @@ def view_item(request, item_id, collection_id):
         other_collections = item.collections.exclude(id=collection.id)
     else:
         collection_form = None
-        other_collections = None
+        other_collections = ()
 
-    # TODO with django1.6 use first/last here
-    item_before = collection.items.filter(
-      issue__series__sort_name__lte=item.issue.series.sort_name)\
-        .exclude(issue__series__sort_name=item.issue.series.sort_name,
-                 issue__series__year_began__gt=item.issue.series.year_began)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code__gt=item.issue.sort_code)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code=item.issue.sort_code,
-                 id__gte=item.id).reverse()
-
-    if item_before:
-        page = int(item_before.count() / get_default_per_page(request) + 1)
-        item_before = item_before[0]
-    else:
-        page = 1
-    item_after = collection.items.filter(
-      issue__series__sort_name__gte=item.issue.series.sort_name)\
-        .exclude(issue__series__sort_name=item.issue.series.sort_name,
-                 issue__series__year_began__lt=item.issue.series.year_began)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code__lt=item.issue.sort_code)\
-        .exclude(issue__series_id=item.issue.series.id,
-                 issue__sort_code=item.issue.sort_code,
-                 id__lte=item.id)
-    if item_after:
-        item_after = item_after[0]
-
-    # a reader with the secret link keeps its key on the next pages
-    key_query = '?key=' + share_key if share_key else ''
-    page_query = '?page=%d' % page
-    if share_key:
-        page_query += '&key=' + share_key
-
+    item_before, item_after, collection_url = \
+        place_in_collection(request, item, collection, share_key)[:3]
+    # each link goes whole into the sentence that says where the item is
+    link = '<a href="{}">{}</a>'
+    collection_link = format_html(link, collection_url, collection.name)
+    other_links = format_html_join(
+      ' / ', link,
+      ((urlresolvers.reverse('view_item',
+                             kwargs={'item_id': item.id,
+                                     'collection_id': other.id}), other.name)
+       for other in other_collections))
     return render(request, COLLECTION_ITEM_TEMPLATE,
                   {'item': item,
                    'item_before': item_before,
                    'item_after': item_after,
-                   'key_query': key_query,
-                   'page_query': page_query,
+                   'collection_link': collection_link,
                    'collection': collection,
-                   'other_collections': other_collections,
+                   'other_links': other_links,
                    'collection_form': collection_form})
 
 
@@ -817,7 +876,8 @@ def edit_item(request, item_id, collection_id):
     check_item_is_in_collection(request, item, collection)
     item_url = urlresolvers.reverse('view_item',
                                     kwargs={'item_id': item_id,
-                                            'collection_id': collection_id})
+                                            'collection_id': collection_id},
+                                    query=request.GET)
     if 'cancel' in request.POST:
         return HttpResponseRedirect(item_url)
 
@@ -852,6 +912,8 @@ def edit_item(request, item_id, collection_id):
     return render(request, template,
                   {'item': item, 'item_form': item_form,
                    'collection': collection,
+                   'collection_link': format_html(
+                     '<a href="{}">{}</a>', item_url, collection.name),
                    'sell_date_form': sell_date_form,
                    'acquisition_date_form': acquisition_date_form})
 

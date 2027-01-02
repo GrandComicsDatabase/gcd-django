@@ -947,6 +947,12 @@ msgstr "Collezioni"
 msgid "Editing item in collection"
 msgstr "Modifica elemento nella collezione"
 
+#: templates/mycomics/bits/tw_collection_item_edit_modal.html:11
+#: templates/mycomics/tw_collection_item_edit.html:9
+#, python-format
+msgid "Editing item in collection %(collection_link)s"
+msgstr "Modifica elemento nella collezione %(collection_link)s"
+
 #: templates/mycomics/collection_item.html:30
 #: templates/mycomics/generic_edit_form.html:19
 #: templates/mycomics/reading_order_item.html:24
@@ -963,7 +969,21 @@ msgstr "Copia"
 msgid "Move"
 msgstr "Sposta"
 
-#: templates/mycomics/collection_item.html:100
+#: templates/mycomics/collection_item.html:53
+#, python-format
+msgid "In: %(collection_link)s / %(indexer)s"
+msgstr "In: %(collection_link)s / %(indexer)s"
+
+#: templates/mycomics/collection_item.html:57
+#, python-format
+msgid "In: %(collection_link)s Also in: %(other_links)s"
+msgstr "In: %(collection_link)s Anche in: %(other_links)s"
+
+#: templates/mycomics/collection_item.html:61
+#, python-format
+msgid "In: %(collection_link)s"
+msgstr "In: %(collection_link)s"
+
 #: templates/mycomics/reading_order_item.html:71
 msgid "Also in:"
 msgstr "Anche in:"

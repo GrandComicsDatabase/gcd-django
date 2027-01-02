@@ -6,16 +6,18 @@
 <table class="border" {% if table.attrs %} {{ table.attrs.as_html }}{% endif %} >
     {% block table.thead %}
     {% if table.show_header %}
-    <thead class="bg-blue-100">
-        <tr class="flex flex-row max-sm:ms-6">
+    <thead class="{% if mycomics_red %}bg-red-100
+                  {% else %}bg-blue-100{% endif %}">
+        <tr class="flex flex-row{% if mycomics_red %}">
+                  {% else %} max-sm:ms-6">{% endif %}
         {% if table.context.select_key %}
         <th> Selection </th>
         {% endif %}
         {% for column in table.columns %}
             {% if column.orderable %}
-            <th class="px-2">
+            <th class="px-2">{% block table.sort_link %}
             <a class="visited:text-link-gcd" href="{% querystring table.prefixed_order_by_field=column.order_by_alias.next %}">
-                {{ column.header }}
+                {{ column.header }}{% endblock table.sort_link %}
                 {% if column.is_ordered %}
                     {% if column.order_by_alias|first == '-' %}
                        <span>&#x25BC;</span> <!-- Down arrow -->

@@ -6,9 +6,9 @@
 {% block view_body %}
 <h1>{{ item.issue.full_name }}</h1>
 <p>
-  {% trans "Editing item in collection" %}
-  <a href="{% url 'view_item' item_id=item.id collection_id=collection.id %}">
-    {{ collection.name }}</a>
+  {% blocktrans trimmed %}
+    Editing item in collection {{ collection_link }}
+  {% endblocktrans %}
 </p>
 {% if messages %}
 <ul class="bg-red-100 rounded px-1 mt-1">

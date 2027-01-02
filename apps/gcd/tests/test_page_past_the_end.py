@@ -81,6 +81,26 @@ def test_publisher_issues_per_page_under_one(client, issues, per_page):
         (2, issues[-2:])
 
 
+@pytest.mark.parametrize('page', ['a_1', '99'])
+def test_publisher_page_without_letters(client, issues, page):
+    """100 series a page: the letter page of a publisher whose 100 series
+    all start with a digit shows its only page."""
+    known = issues[0].series
+    publisher = Publisher.objects.create(
+      name='Digits', country=known.country, year_began=1990)
+    Series.objects.bulk_create([
+      Series(name='%03d' % n, sort_name='%03d' % n, year_began=1990,
+             country=known.country, language=known.language,
+             publisher=publisher)
+      for n in range(100)])
+
+    number, records = shown(client.get('/publisher/%d/' % publisher.id,
+                                       {'page': page}))
+    assert number == 1
+    assert [series.name for series in records] == [
+      '%03d' % n for n in range(100)]
+
+
 def test_reading_list_page_past_the_end(client, issues, mycomics_site):
     """25 issues a page: page 99 of a list of 26 issues shows the last."""
     user = User.objects.create_user('some.reader')

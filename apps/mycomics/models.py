@@ -7,13 +7,20 @@ from django.db.models import Exists, OuterRef, Prefetch, \
 from django.db.models.functions import Coalesce
 from django.forms import DateInput
 import django.urls as urlresolvers
-from django.utils.translation import gettext_lazy
+from django.utils.html import conditional_escape as esc
+from django.utils.html import escape, format_html, format_html_join
+from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _, gettext_lazy
 
 import django_filters
+import django_tables2 as tables
 
 from model_utils import Choices
 
 from apps.gcd.models import Issue, Series, Publisher, Story
+from apps.gcd.models.issue import IssueCoverTable, PublisherCodeNumber
+from apps.gcd.models.support_tables import UncertainColumn
+from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 from apps.stddata.models import Currency, Date, Language
 from taggit.managers import TaggableManager
 
@@ -458,10 +465,12 @@ class CollectionItemFilter(django_filters.FilterSet):
         if not collection.digital_used:
             self.filters.pop('is_digital')
         if publishers is not None:
-            qs = Publisher.objects.filter(id__in=publishers)
+            qs = Publisher.objects.filter(
+              id__in=[*publishers, *self.requested_id('publisher')])
             self.filters['publisher'].queryset = qs
         if series is not None:
-            qs = Series.objects.filter(id__in=series)
+            qs = Series.objects.filter(
+              id__in=[*series, *self.requested_id('series')])
             self.filters['series'].queryset = qs
         if locations is not None and 'location' in self.filters:
             qs = Location.objects.filter(id__in=locations)
@@ -470,6 +479,29 @@ class CollectionItemFilter(django_filters.FilterSet):
            'purchase_location' in self.filters:
             qs = PurchaseLocation.objects.filter(id__in=purchase_locations)
             self.filters['purchase_location'].queryset = qs
+
+    def requested_id(self, name):
+        """
+        The id that the request filters by, in a list. It stays a choice of
+        the filter when the last item with it left the collection, so that
+        the page shows no items instead of all of them with an error.
+        """
+        try:
+            return [int(self.data.get(name) or '')]
+        except ValueError:
+            return []
+
+    def used_values(self):
+        """
+        The values of the request that filter the items, by their names in
+        the address; without those that are empty, refused or of no filter.
+        """
+        fields = self.form.fields
+        used = [name for name in fields if self.form.cleaned_data.get(name)]
+        return {key: value for key, value in self.data.items()
+                if value and any(
+                  not fields[name].widget.value_omitted_from_data(
+                    {key: value}, {}, name) for name in used)}
 
     def variants_added_since(self, day):
         """The live variants added to the GCD on or after the day, without
@@ -547,3 +579,254 @@ class ConditionGrade(models.Model):
 
     def __str__(self):
         return "%s - %s" % (self.code, self.name)
+
+
+class ReadingOrderItemCoverTable(IssueCoverTable):
+    issue = tables.Column(orderable=False)
+    cover = tables.Column(accessor='issue__active_covers', orderable=False)
+    story = tables.Column(orderable=False)
+    publication_date = tables.Column(accessor='issue__publication_date',
+                                     verbose_name='Publication Date',
+                                     orderable=False)
+    on_sale_date = UncertainColumn(accessor='issue__on_sale_date',
+                                   verbose_name='On-sale', orderable=False)
+    was_read = tables.Column(verbose_name='Read', orderable=False)
+    edit_item = tables.Column(accessor='id',
+                              attrs={"div": {"class": "mt-auto"}},
+                              orderable=False)
+
+    def __init__(self, *args, **kwargs):
+        self.csrf_token = kwargs.pop('csrf_token')
+        self.reading_order = kwargs.pop('reading_order')
+        super().__init__(*args, **kwargs)
+        if not self.reading_order.was_read_used or not self.csrf_token:
+            self.columns.hide('was_read')
+        if self.reading_order.items.filter(story__isnull=False).count() == 0:
+            self.columns.hide('story')
+
+    class Meta:
+        fields = ('cover', 'issue', 'story', 'publication_date',
+                  'on_sale_date')
+        row_attrs = {'class': 'w-[154px] md:w-[204px] shadow-md p-[2px] '
+                              'flex flex-col'}
+
+    def render_cover(self, record):
+        record = record.issue
+        return super().render_cover(record)
+
+    def render_edit_item(self, record):
+        if self.csrf_token:
+            delete_link = urlresolvers.reverse(
+              "delete_reading_order_item",
+              kwargs={'item_id': record.id,
+                      'reading_order_id': self.reading_order.id})
+            edit_link = urlresolvers.reverse(
+              "edit_reading_order_item",
+              kwargs={'item_id': record.id,
+                      'reading_order_id': self.reading_order.id})
+            confirm_text = "Remove <b>%s</b> from Reading List <b>%s</b> ??" %\
+                           (esc(record.issue.full_name()),
+                            esc(self.reading_order.name))
+            return mark_safe('<btn class="btn-blue-editing inline-block w-24">'
+                             '<a href="%s">%s Edit</a></btn>'
+                             % (mark_safe(edit_link), edit_icon_in_button)) + \
+                mark_safe('<btn class="btn-blue-editing inline-block w-24" '
+                          'hx-headers=\'{"X-CSRFToken": "%s"}\' '
+                          'hx-post="%s" '
+                          'hx-confirm="%s">%s Remove</btn>'
+                          % (self.csrf_token, mark_safe(delete_link),
+                             mark_safe(confirm_text), delete_icon_in_button))
+        else:
+            return ''
+
+    def render_story(self, record):
+        from apps.gcd.templatetags.display import esc
+        story = record.story
+        if story:
+            return mark_safe('<a href="%s">%s, %sp</a>' % (
+              story.get_absolute_url(),
+              esc(story.show_title()),
+              esc(story.show_page_count())))
+        else:
+            return None
+
+    def render_was_read(self, record):
+        # __init__ hides the column from all but the owner who tracks reads
+        if record.was_read:
+            return 'was read'
+        return 'was not read'
+
+
+class CollectionItemCoverTable(IssueCoverTable):
+    """
+    The items of a collection as a grid of covers. The cover and the name
+    of an issue lead to the page of the item in the collection. The owner
+    of the collection also gets a box that selects the item and a button
+    that removes the item from it. The items can be sorted by issue and by
+    when they were added to the collection.
+    """
+    cover = tables.Column(accessor='issue__active_covers', orderable=False)
+    issue = tables.Column(verbose_name=gettext_lazy('Issue'))
+    added = tables.Column(accessor='id', verbose_name=gettext_lazy('Added'),
+                          initial_sort_descending=True)
+    remove_item = tables.Column(accessor='id',
+                                attrs={"div": {"class": "mt-auto"}},
+                                orderable=False)
+
+    def __init__(self, *args, **kwargs):
+        """
+        Takes the collection, the CSRF token of its owner and the query of
+        the links to the items; without the token the column of the boxes
+        and remove buttons is hidden.
+        """
+        self.item_query = kwargs.pop('item_query')
+        self.csrf_token = kwargs.pop('csrf_token')
+        self.collection = kwargs.pop('collection')
+        super().__init__(*args, **kwargs)
+        if not self.csrf_token:
+            self.columns.hide('remove_item')
+
+    @staticmethod
+    def name_lookups():
+        """
+        Returns the lookups that load for collection items what the full
+        names of their issues read: publisher and base issue, and the
+        active type 1 publisher codes as _publisher_code_suffix reads
+        them. Used for the rows of this table and for the deleted issues
+        that view_collection lists above it.
+        """
+        codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        return ['issue__series__publisher', 'issue__variant_of',
+                models.Prefetch('issue__code_number', queryset=codes,
+                                to_attr='_story_search_publisher_codes')]
+
+    def paginate(self, *args, **kwargs):
+        """
+        Chooses the page as every table does, then loads what its rows
+        show in a few queries, not per row: the names of the issues, and
+        the covers of the issues and of their base issues. This is done
+        on the rows, not with prefetch_related on the data: that makes a
+        new queryset, which sorts and reads the items again when the view
+        has already read them.
+        """
+        from apps.gcd.models.cover import Cover
+        super().paginate(*args, **kwargs)
+        covers = Cover.objects.filter(deleted=False).order_by(
+          'position', 'id')
+        # a variant can show the cover of its base issue
+        models.prefetch_related_objects(
+          [row.record for row in self.page.object_list],
+          *self.name_lookups(), 'issue__variant_of__series',
+          *[models.Prefetch(issue + 'cover_set', queryset=covers,
+                            to_attr='active_covers_list')
+            for issue in ['issue__', 'issue__variant_of__']])
+        return self
+
+    class Meta:
+        fields = ('cover', 'issue')
+        exclude = ('publication_date', 'on_sale_date')
+        row_attrs = {'class': 'w-[154px] md:w-[204px] shadow-md p-[2px] '
+                              'flex flex-col'}
+
+    def order_issue(self, query_set, is_descending):
+        """
+        Sorts by the order that the items have without a sort: series and
+        number of their issue.
+        """
+        if is_descending:
+            query_set = query_set.reverse()
+        return (query_set, True)
+
+    def order_added(self, query_set, is_descending):
+        """
+        Sorts by the row that links the item to the shown collection. Each
+        add, move, copy and import makes a new row, so its id grows with
+        the time; the id of the item stays the same in a move or a copy.
+        """
+        links = query_set.model.collections.through.objects.filter(
+          collection_id=self.collection.id,
+          collectionitem_id=models.OuterRef('pk'))
+        link_id = models.Subquery(links.values('id')[:1])
+        return (query_set.order_by(link_id.desc() if is_descending
+                                   else link_id.asc()), True)
+
+    def item_url(self, record):
+        """
+        Returns the address of the page of the item in the collection, with
+        the sort and the filters of the shown list, which that page follows,
+        and the key of a reader with the secret link.
+        """
+        return urlresolvers.reverse(
+          'view_item', kwargs={'item_id': record.id,
+                               'collection_id': self.collection.id}) + \
+            self.item_query
+
+    def render_cover(self, record):
+        """
+        Shows the first cover of the issue, linked to the item page. A cover
+        with a limited display may only be shown small, so it is.
+        """
+        from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
+        from apps.gcd.views.covers import get_image_tag
+        issue = record.issue
+        covers = issue.active_covers()
+        cover = covers[0] if covers else None
+        zoom_level = ZOOM_MEDIUM
+        if cover and cover.limit_display:
+            zoom_level = ZOOM_SMALL
+        image = get_image_tag(cover, zoom_level=zoom_level,
+                              alt_text='Cover for %s' % issue.full_name(),
+                              can_have_cover=issue.can_have_cover())
+        return format_html('<a href="{}">{}</a>', self.item_url(record),
+                           image)
+
+    def render_issue(self, record):
+        """
+        Shows the name of the issue, linked to the item page. Below it come
+        the variants that the "Variants Added Since" filter of the page
+        found, each linked to its own page.
+        """
+        name = format_html('<a href="{}">{}</a>', self.item_url(record),
+                           record.issue.full_name())
+        variants = record.added_variants()
+        if not variants:
+            return name
+        links = format_html_join(
+          '', '<br><a href="{}">{}</a>',
+          ((variant.get_absolute_url(), label)
+           for variant, label in variants))
+        return format_html('<div>{}<br>{}{}</div>', name,
+                           _('New variants:'), links)
+
+    def render_added(self):
+        """
+        Shows nothing: the column only offers the sort, since no date is
+        stored for the row that it sorts by.
+        """
+        return ''
+
+    def render_remove_item(self, record):
+        """
+        Shows the box that selects the item for Move Selected and Remove
+        Selected of the page, and the button that removes the item from
+        the collection once the owner confirms it. The question goes in an
+        attribute and is shown as HTML, so its markup is escaped once more
+        for the attribute.
+        """
+        delete_link = urlresolvers.reverse(
+          'delete_item', kwargs={'item_id': record.id,
+                                 'collection_id': self.collection.id})
+        question = format_html(
+          _('Do you want to remove the issue <b>{issue}</b> from the '
+            'collection <b>{collection}</b>?'),
+          issue=record.issue.full_name(), collection=self.collection.name)
+        return format_html(
+          '<input type="checkbox" name="items" value="{}" aria-label="{}" '
+          'class="h-4 w-4 border-gray-300 rounded"> '
+          '<button type="button" class="btn-blue-editing inline-block w-24" '
+          'hx-headers=\'{{"X-CSRFToken": "{}"}}\' hx-post="{}" '
+          'hx-confirm="{}">{} {}</button>',
+          record.id, record.issue.full_name(),
+          self.csrf_token, delete_link, escape(question),
+          mark_safe(delete_icon_in_button), _('Remove'))

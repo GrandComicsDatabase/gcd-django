@@ -19,13 +19,15 @@
   </h1>
   <div>
   {% if item_before %}
+    {% url "view_item" item_before collection.id as before %}
     <a class="navigation-bar-box-link hover:bg-red-300 py-1 rounded-s-lg"
-       href="{% url "view_item" item_before.id collection.id %}{{ key_query }}"
+       href="{{ before }}{% querystring %}"
        aria-label="{% trans "Previous item" %}">&#5176;</a>
   {% endif %}
   {% if item_after %}
+    {% url "view_item" item_after collection.id as after %}
     <a class="navigation-bar-box-link hover:bg-red-300 py-1 rounded-e-lg"
-       href="{% url "view_item" item_after.id collection.id %}{{ key_query }}"
+       href="{{ after }}{% querystring %}"
        aria-label="{% trans "Next item" %}">&#5171;</a>
   {% endif %}
   </div>
@@ -46,35 +48,37 @@
 {% endif %}
 <div class="flex flex-wrap items-center justify-between">
   <div class="mt-1">
-    In: <a href="{% url "view_collection" collection.id %}{{ page_query }}"
-      >{{ collection.name }}</a>
-  {% if request.user.collector == collection.collector %}
-    {% if other_collections %}
-      {% trans "Also in:" %}
-      {% for other_collection in other_collections %}
-        {% if not forloop.first %}/{% endif %}
-        <a href="{% url "view_item" item.id other_collection.id %}"
-          >{{ other_collection.name }}</a>
-      {% endfor %}
-    {% endif %}
+  {% if request.user.collector != collection.collector %}
+    {% blocktrans trimmed with indexer=collection.collector.user.indexer %}
+      In: {{ collection_link }} / {{ indexer }}
+    {% endblocktrans %}
+  {% elif other_links %}
+    {% blocktrans trimmed %}
+      In: {{ collection_link }} Also in: {{ other_links }}
+    {% endblocktrans %}
   {% else %}
-    / {{ collection.collector.user.indexer }}
+    {% blocktrans trimmed %}
+      In: {{ collection_link }}
+    {% endblocktrans %}
   {% endif %}
   </div>
   {% if request.user.collector == collection.collector %}
   <div class="flex flex-wrap items-center">
     {% url "edit_item" item.id collection.id as edit %}
-    <a class="btn-blue-editing w-48" href="{{ edit }}" hx-get="{{ edit }}"
+    <a class="btn-blue-editing w-48"
+       href="{{ edit }}{% querystring %}" hx-get="{{ edit }}{% querystring %}"
        hx-target="body" hx-swap="beforeend"
        hx-trigger="click, load[location.hash == '#edit-item']"
       >{% trans "Edit" %}</a>
+    {% url "delete_item" item.id collection.id as delete %}
     <button class="btn-blue-editing w-48" type="button"
-            hx-get="{% url "delete_item" item.id collection.id %}"
+            hx-get="{{ delete }}{% querystring %}"
             hx-target="body" hx-swap="beforeend"
       >{% trans "Delete from collection" %}</button>
     {% if collection_form.fields.collection.choices %}
+    {% url "move_item" item.id collection.id as move %}
     <button class="btn-blue-editing w-48" type="button"
-            hx-get="{% url "move_item" item.id collection.id %}"
+            hx-get="{{ move }}{% querystring %}"
             hx-target="body" hx-swap="beforeend"
       >{% trans "To other collection" %}</button>
     {% endif %}

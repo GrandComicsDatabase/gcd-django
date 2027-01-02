@@ -170,6 +170,15 @@ def test_header_sorts_the_grid(client, covers):
             page.index(_issue_link(covers['alpha'])))
 
 
+def test_heading_of_the_grid_is_blue(client, covers):
+    """The heading of the grid has the blue of the pages of the GCD, and
+    its margin at the left on a phone."""
+    page = _get(client, PAGE)[1]
+    assert re.findall(r'<thead class="([^"]*)">\s*<tr class="([^"]*)"',
+                      page) == [('bg-blue-100',
+                                 'flex flex-row max-sm:ms-6')]
+
+
 def test_pages_of_fifty_covers(client, publisher):
     """The grid shows fifty covers a page, with a link to the next one."""
     _covers(publisher, 'Long Series', *([True] * 51))

@@ -126,7 +126,11 @@ def test_collection_page_offers_the_selection_to_its_owner(client, data):
         assert '''hx-vals='{"action": "%s"}' ''' % action in attributes
         assert '''hx-include="[name='items']"''' in attributes
         assert 'hx-target="body" hx-swap="beforeend"' in attributes
-    assert _widths(group) == ['w-48'] * 2
+    parts = group.split('<div class="grid grid-cols-2">')
+    assert len(parts) == 2
+    assert re.findall(r'>([^<>]*)</button>', parts[1]) == [
+      'Move Selected', 'Remove Selected']
+    assert _widths(group) == [''] * 2
 
     have.public = True
     have.save()

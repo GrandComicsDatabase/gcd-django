@@ -1,0 +1,54 @@
+{% extends "gcd/bits/tw_sortable_grid.html" %}
+{% load django_tables2 %}
+{% load i18n %}
+
+{% comment %}
+The covers of the page of a collection. The links that sort them stand in
+one row with the box and the buttons for the selected items, which only
+the owner of the collection gets, as the boxes on the covers. A new order
+starts at its first page.
+{% endcomment %}
+
+{% block table.sort_link %}
+  {% with next=column.order_by_alias.next %}
+  <a class="visited:text-link-gcd"
+   href="{% querystring table.prefixed_order_by_field=next without "page" %}">
+    {{ column.header }}
+  {% endwith %}
+{% endblock table.sort_link %}
+
+{% block table %}
+  {% if table.csrf_token %}
+    <div class="flex flex-wrap items-center border rounded px-1 mb-1">
+  {% else %}
+    <div>
+  {% endif %}
+      <table class="border me-1">
+  {% block table.thead %}
+    {% with mycomics_red=True %}{{ block.super }}{% endwith %}
+  {% endblock table.thead %}
+      </table>
+  {% if table.csrf_token %}
+    {% url "move_or_delete_items" table.collection.id as selected_url %}
+      <label class="me-1">
+        <input type="checkbox" class="h-4 w-4 border-gray-300 rounded"
+               onchange="for (const box of
+                            document.getElementsByName('items'))
+                          box.checked = this.checked;">
+        {% trans "Select all on this page" %}</label>
+      <div class="grid grid-cols-2">
+        <button class="btn-blue-editing" type="button"
+                hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
+                hx-vals='{"action": "move"}' hx-include="[name='items']"
+                hx-target="body" hx-swap="beforeend"
+          >{% trans "Move Selected" %}</button>
+        <button class="btn-blue-editing" type="button"
+                hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
+                hx-vals='{"action": "delete"}' hx-include="[name='items']"
+                hx-target="body" hx-swap="beforeend"
+          >{% trans "Remove Selected" %}</button>
+      </div>
+  {% endif %}
+    </div>
+  {% block table.tbody %}{{ block.super }}{% endblock table.tbody %}
+{% endblock table %}

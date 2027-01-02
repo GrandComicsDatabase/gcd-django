@@ -277,7 +277,7 @@ def test_only_the_owner_sees_locations(client, data, reader, way):
           url, '&' if key else '?', field, location.id)).content.decode()
         assert 'Shelf Of The' not in filtered
         for item in data.items:
-            assert 'href="%s"' % _item_url(item, want, key) in filtered
+            assert 'href="%s' % _item_url(item, want, key) in filtered
     response = client.get(_item_url(data.items[0], want, key))
     assert response.status_code == 200
     page = response.content.decode()
@@ -299,8 +299,8 @@ def test_the_owner_sees_the_own_locations(client, data):
           field + ' Shelf Of The Item']
         filtered = client.get('%s?%s=%d' % (
           _collection_url(want), field, location.id)).content.decode()
-        assert 'href="%s"' % _item_url(first, want) in filtered
-        assert 'href="%s"' % _item_url(second, want) not in filtered
+        assert 'href="%s?' % _item_url(first, want) in filtered
+        assert 'href="%s' % _item_url(second, want) not in filtered
     page = ' '.join(client.get(
       _item_url(first, want)).content.decode().split())
     assert 'Location: location Shelf Of The Item' in page
@@ -335,7 +335,7 @@ def test_the_link_does_not_tell_the_own_want_status(client, data, reader):
         assert 'name="publisher"' in page
         assert 'name="own"' not in page
         for item in data.items:
-            assert 'href="%s"' % _item_url(item, want, key) in page
+            assert 'href="%s' % _item_url(item, want, key) in page
 
 
 def test_the_owner_filters_a_shared_collection_by_own_want(client, data):
@@ -351,10 +351,11 @@ def test_the_owner_filters_a_shared_collection_by_own_want(client, data):
                               ('False', wanted, owned)):
         for start in ('?', '?key=%s&' % key):
             query = '%sown=%s' % (start, own)
-            page = client.get(_collection_url(want) + query).content.decode()
+            page = client.get(_collection_url(want) + query,
+                              follow=True).content.decode()
             assert 'name="own"' in page
-            assert 'href="%s"' % _item_url(shown, want) in page
-            assert 'href="%s"' % _item_url(other, want) not in page
+            assert 'href="%s?own=%s"' % (_item_url(shown, want), own) in page
+            assert 'href="%s' % _item_url(other, want) not in page
         response = client.get(reverse(
           'edit_collection_items', kwargs={'collection_id': want.id}) + query)
         assert 'edit the selected 1 items' in response.content.decode()
@@ -416,15 +417,164 @@ def test_without_the_link_the_collection_reads_as_before(client, data):
         client.logout()
         if user:
             client.force_login(user)
-        assert client.get(_collection_url(want, key)).status_code == 200
-        for url in (_collection_url(want), _collection_url(want, 'wrong'),
-                    _item_url(data.items[0], want)):
-            response = client.get(url)
+        for url in (_collection_url(want), _collection_url(want, key),
+                    _collection_url(want, 'wrong'),
+                    _item_url(data.items[0], want),
+                    _item_url(data.items[0], want, key)):
+            response = client.get(url, follow=True)
             assert response.status_code == 200
             assert key not in response.content.decode()
     client.force_login(data.owner)
     page = client.get(_collection_url(want)).content.decode()
     assert 'value="http://testserver%s"' % _collection_url(want, key) in page
+
+
+def _addresses(page):
+    """Every address of the page that a click, a form or htmx opens."""
+    return [unescape(url) for url in re.findall(
+      r'(?:href|action|hx-get|hx-post)="([^"]*)"', page)]
+
+
+@pytest.mark.parametrize('reader', [None, 'reader'])
+def test_only_the_links_in_the_collection_carry_the_key(client, data, reader):
+    """With the link, the sort and a filter, every link of the collection
+    page and of the item page that stays in the collection has the key
+    once, and no other link has it. The arrow and the name of the
+    collection keep the sort and the filter too.
+    Source: the secret link opens its own collection only."""
+    want = data.want
+    key = _share(want)
+    if reader:
+        client.force_login(getattr(data, reader))
+    first, second = data.items
+    Issue.objects.filter(id=second.issue_id).update(deleted=True)
+    query = '&sort=-added&series=%d' % first.issue.series_id
+    own = {_collection_url(want), _item_url(first, want),
+           _item_url(second, want)}
+    for url in (_collection_url(want, key) + query,
+                _item_url(second, want, key) + query):
+        response = client.get(url)
+        assert response.status_code == 200
+        kept = set()
+        for address in _addresses(response.content.decode()):
+            parts = urlsplit(address)
+            values = parse_qs(parts.query)
+            if parts.path in own or address.startswith('?'):
+                assert values['key'] == [key], address
+                kept.add(parts.path)
+                if parts.path:
+                    assert values['sort'] == ['-added']
+                    assert values['series'] == [str(first.issue.series_id)]
+            else:
+                assert key not in address
+        assert kept == ({'', *own} - {_collection_url(want)}
+                        if url.startswith(_collection_url(want))
+                        else own - {_item_url(second, want)})
+
+
+@pytest.mark.parametrize('way', ['owner', 'reader', None])
+def test_who_needs_no_key_is_sent_to_the_address_without_it(client, data,
+                                                            way):
+    """The owner, and every reader of a public collection, who open the
+    secret link go to the same address without the key, with its sort and
+    its filter; the key is then only in the field that shows the link to
+    the owner."""
+    want = data.want
+    key = _share(want)
+    if way != 'owner':
+        want.public = True
+        want.save()
+    if way:
+        client.force_login(getattr(data, way))
+    for url in (_collection_url(want), _item_url(data.items[0], want)):
+        for query in ('', 'sort=-added&publisher='):
+            response = client.get('%s?key=%s&%s' % (url, key, query))
+            assert response.status_code == 302
+            assert response.url == url + ('?' + query if query else '')
+            page = client.get(response.url).content.decode()
+            shown = way == 'owner' and url == _collection_url(want)
+            assert page.count(key) == int(shown)
+            assert not [a for a in _addresses(page) if key in a]
+
+
+@pytest.mark.parametrize('reader', [None, 'reader'])
+def test_item_pages_have_no_own_want_filter_with_the_link(client, data,
+                                                          reader):
+    """With the link, the page of an item has no own/want filter, like the
+    page of the collection: the arrows and the name of the collection
+    follow the whole list."""
+    want = data.want
+    _record_own_want_status(data)
+    key = _share(want)
+    if reader:
+        client.force_login(getattr(data, reader))
+    first, second = data.items
+    for own in ('True', 'False'):
+        for item, other in ((first, second), (second, first)):
+            page = client.get(_item_url(item, want, key) +
+                              '&own=' + own).content.decode()
+            assert 'href="%s' % _item_url(other, want, key) in page
+            assert 'href="%s?page=1&amp;key=%s"' % (_collection_url(want),
+                                                    key) in page
+
+
+@pytest.mark.parametrize('reader', [None, 'reader'])
+def test_readers_of_a_public_collection_filter_by_own_want(client, data,
+                                                           reader):
+    """A public collection offers the own/want filter to every reader, and
+    the page of an item follows it too: the item that the filter leaves
+    out is no neighbor, and the name of the collection keeps the filter.
+    Source: #1004, "A public collection reads as before"."""
+    want = data.want
+    want.public = True
+    want.save()
+    _record_own_want_status(data)
+    owned, wanted = data.items
+    if reader:
+        client.force_login(getattr(data, reader))
+    for own, shown, other in (('True', owned, wanted),
+                              ('False', wanted, owned)):
+        page = client.get('%s?own=%s' % (_collection_url(want),
+                                         own)).content.decode()
+        assert 'name="own"' in page
+        assert 'href="%s?own=%s"' % (_item_url(shown, want), own) in page
+        assert 'href="%s' % _item_url(other, want) not in page
+        page = client.get('%s?own=%s' % (_item_url(shown, want),
+                                         own)).content.decode()
+        assert 'href="%s' % _item_url(other, want) not in page
+        assert 'href="%s?own=%s&amp;page=1"' % (_collection_url(want),
+                                                own) in page
+
+
+@pytest.mark.parametrize('way', ['link', 'public'])
+@pytest.mark.parametrize('reader', [None, 'reader'])
+def test_only_the_owner_has_a_location_filter_on_item_pages(client, data,
+                                                            reader, way):
+    """For a reader who is not the owner, with the link or on a public
+    collection, the page of an item has no location filter, like the page
+    of the collection: the arrows follow the whole list.
+    Source: the maintainer on #1004, "the intention was to show no
+    locations at all to non-owners"."""
+    want = data.want
+    of_item = _record_locations(data)
+    key = None
+    if way == 'link':
+        key = _share(want)
+    else:
+        want.public = True
+        want.save()
+    if reader:
+        client.force_login(getattr(data, reader))
+    first, second = data.items
+    for field, location in of_item.items():
+        page = client.get('%s%s%s=%d' % (
+          _item_url(first, want, key), '&' if key else '?', field,
+          location.id)).content.decode()
+        assert 'href="%s' % _item_url(second, want, key) in page
+        back = [urlsplit(address) for address in _addresses(page)
+                if urlsplit(address).path == _collection_url(want)]
+        assert len(back) == 1
+        assert field not in parse_qs(back[0].query)
 
 
 def _reported_addresses(page):
