@@ -1,6 +1,6 @@
 import django.urls as urlresolvers
 from django.db import models
-from django.db.models import Case, Count, F, OuterRef, Subquery, \
+from django.db.models import Case, Count, F, OuterRef, Q, Subquery, \
                              Value, When
 from django.db.models.functions import Coalesce
 from django.utils.safestring import mark_safe
@@ -13,6 +13,7 @@ import django_tables2 as tables
 from .gcddata import GcdData, GcdLink
 from apps.stddata.models import Language
 from .datasource import ExternalLink
+from . import support_tables
 from .support_tables import TW_COLUMN_ALIGN_RIGHT, CostlySorts, \
                             DailyChangesTable, SortedRows, \
                             UncertainColumn, _display_year
@@ -863,18 +864,32 @@ class _CharactersWithIssues(SortedRows):
 
     def issue_count(self, rows):
         """Return the number of issues that sorts and fills a slice."""
-        if self.count_all:
+        if self.count_all or rows == slice(None):
             return _issues_of_row()
         names = list(self.query_set.values_list('sort_name',
                                                 flat=True)[rows])
         return Case(When(sort_name__in=names, then=_issues_of_row()),
                     default=0)
 
+    def count_in_whole_tables(self):
+        """Return the sorted ids of a long file, with their issues."""
+        counted = self.query_set.annotate(issue_count=Count(
+          'character_names__storycharacter__story__issue',
+          filter=Q(character_names__storycharacter__deleted=False),
+          distinct=True))
+        with support_tables.read_whole_tables(
+              'gcd_story_character', 'gcd_story PRIMARY'):
+            return dict(counted.values_list('pk', 'issue_count'))
+
     def __getitem__(self, rows):
         """Return a slice of the characters."""
-        counted = self.query_set.annotate(
-          issue_count=self.issue_count(rows))
-        issues = dict(counted.values_list('pk', 'issue_count')[rows])
+        if (rows == slice(None) and
+                self.query_set.count() > support_tables.MAX_ROWS_BY_ID):
+            issues = self.count_in_whole_tables()
+        else:
+            counted = self.query_set.annotate(
+              issue_count=self.issue_count(rows))
+            issues = dict(counted.values_list('pk', 'issue_count')[rows])
         characters = self.read_rows(list(issues))
         for character in characters:
             character.issue_count = issues[character.pk]

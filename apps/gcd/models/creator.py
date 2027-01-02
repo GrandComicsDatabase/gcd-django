@@ -1,4 +1,5 @@
 import calendar
+from contextlib import nullcontext
 import django.urls as urlresolvers
 from django.db import models
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -15,6 +16,7 @@ from .award import ReceivedAward
 from .datasource import DataSource, ExternalLink
 from .image import Image
 from apps.stddata.models import Country, Date, Script
+from . import support_tables
 from .support_tables import TW_COLUMN_ALIGN_RIGHT, CostlySorts, \
                             SortedRows, _display_year
 from apps.oi import states
@@ -1250,13 +1252,22 @@ def _credits_by_creator(creator_ids, names):
     the credits under these names count.
     """
     from .story import StoryCredit
+    reading = nullcontext()
+    if len(creator_ids) > support_tables.MAX_ROWS_BY_ID:
+        reading = support_tables.read_whole_tables(
+          'gcd_story_credit', 'gcd_creator_name_detail PRIMARY',
+          'gcd_story PRIMARY', 'gcd_issue PRIMARY')
+        if names is not None:
+            # a subquery would look up each name by its id
+            names = list(names.values_list('pk', flat=True))
     credits = StoryCredit.objects.order_by().filter(
       creator__creator__in=creator_ids)
     if names is not None:
         credits = credits.filter(creator__in=names)
     credits = credits.values_list('creator__creator').annotate(
       first=_FIRST_CREDIT, issues=_ISSUE_COUNT)
-    return {pk: values for pk, *values in credits}
+    with reading:
+        return {pk: values for pk, *values in credits}
 
 
 class _CreatorsWithCredits(SortedRows):
@@ -1285,6 +1296,12 @@ class _CreatorsWithCredits(SortedRows):
 
 
 class CreatorSearchTable(CostlySorts, CreatorBaseTable):
+    """
+    The creators found by name.
+
+    A long list does not offer the sorts by first credit and by issues.
+    """
+
     costly_sorts = ('first_credit', 'issue_count')
     date_of_birth = tables.Column(accessor='birth_date',
                                   verbose_name='Date of Birth')

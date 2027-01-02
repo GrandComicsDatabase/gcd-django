@@ -1,3 +1,4 @@
+from django.db import connection
 from django.db.models import Case, CharField, DecimalField, F, Func, \
                              Value, When
 from django.db.models.functions import Cast, Coalesce, Length, LPad, \
@@ -157,8 +158,8 @@ class SortedRows:
 
     A page reads the ids of its rows first and then only these rows, so
     the database does not sort every row in its whole width. A subclass
-    adds the counts of the rows it reads, so a list is found, counted and
-    sorted without them.
+    adds the counts of the rows it reads, so a list is found, counted, and
+    sorted by the other columns, without them.
     """
 
     def __init__(self, query_set, ids=None):
@@ -192,6 +193,28 @@ class SortedRows:
     def __iter__(self):
         """Go through all the rows."""
         return iter(self[:])
+
+
+# A file with more rows than this reads the tables of their credits or
+# appearances whole: to look up each of these by its id takes longer.
+MAX_ROWS_BY_ID = 10000
+
+
+def read_whole_tables(*names):
+    """
+    Return the context for one query that reads its tables whole.
+
+    Each name is a table that is read without its indexes, or a table and
+    the index that is not used. MySQL then reads each table or index once
+    and joins them by hash. The rows are the same.
+    """
+    hints = ' '.join('NO_INDEX(%s)' % name for name in names)
+
+    def add_hints(execute, sql, params, many, context):
+        return execute(sql.replace('SELECT', 'SELECT /*+ %s */' % hints, 1),
+                       params, many, context)
+
+    return connection.execute_wrapper(add_hints)
 
 
 # A list offers a sort by its credits or appearances only if it has at

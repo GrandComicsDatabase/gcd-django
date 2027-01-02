@@ -291,8 +291,9 @@ def generic_by_name(request, name, q_obj, sort,
                 order_by=(order_by))
             if table.sorts_left_out:
                 context['result_disclaimer'] = _(
-                  'This list is too long to sort by issues. Search for a '
-                  'name to get a shorter list.')
+                  'This list has too many appearances to sort by issues. A '
+                  'more exact name or a chosen language gives a shorter '
+                  'list.')
         elif class_ == Group:
             things = things.select_related('language')
             order_by = 'name'
@@ -323,8 +324,8 @@ def generic_by_name(request, name, q_obj, sort,
                 order_by=(order_by))
             if table.sorts_left_out:
                 context['result_disclaimer'] = _(
-                  'This list is too long to sort by issues or first credit. '
-                  'Search for a name to get a shorter list.')
+                  'This list has too many credits to sort by issues or first '
+                  'credit. A more exact name gives a shorter list.')
         template = 'gcd/search/tw_list_sortable.html'
         if table_inline:
             template = 'gcd/bits/tw_render_table.html'
