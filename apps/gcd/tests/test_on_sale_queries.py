@@ -6,6 +6,7 @@ still show the cover, the publisher, the code number, the cover credits
 and the longest comic story of each row.
 """
 import re
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -19,7 +20,8 @@ from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
                              StoryCredit, StoryType)
 from apps.gcd.models.cover import Cover
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
-                                     CreatorSignature, NameType, NAME_TYPES)
+                                     CreatorRelation, CreatorSignature,
+                                     NameType, NAME_TYPES, RelationType)
 from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
 from apps.gcd.models.image import Image
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
@@ -251,6 +253,96 @@ def test_house_name_noted_once_in_each_row(client, catalog, name, kwargs):
         assert row.count('(house name)') == row.count('Some Writer')
 
 
+def _name_of_kind(catalog, kind, related):
+    """
+    Make the alias of the artist a name of the kind, linked by a relation
+    to the creator of Some Writer if related, and return the relation.
+    """
+    alias = catalog['alias']
+    CreatorNameDetail.objects.filter(id=alias.id).update(
+        type_id=NAME_TYPES[kind])
+    if related:
+        relation = CreatorRelation.objects.create(
+            to_creator=catalog['name'].creator, from_creator=alias.creator,
+            notes='', relation_type=RelationType.objects.create(
+              type='Test Relation', reverse_type='Test Relation'))
+        relation.creator_name.add(alias)
+        return relation
+    return None
+
+
+def _alias_credit(catalog, kind, related):
+    """Return how a credit under the alias of that kind shows."""
+    artist = catalog['alias'].get_absolute_url()
+    writer = catalog['name'].get_absolute_url()
+    return {
+      ('ghost', False): '(ghosted for <a href="%s">Other Alias</a>)'
+                        % artist,
+      ('ghost', True): '(ghosted for <a href="%s">Some Writer</a> as '
+                       'Other Alias)' % writer,
+      ('house', False): '<a href="%s">Other Alias</a> (house name)'
+                        % artist,
+      ('house', True): '(under house name <a href="%s">Some Writer</a>)'
+                       % writer,
+      ('joint', False): '(under joint name <a href="%s">Other Alias</a>)'
+                        % artist,
+      ('joint', True): '(under joint name <a href="%s">Some Writer</a>)'
+                       % writer,
+      ('studio', False): '<a href="%s">Other Artist</a> (<a href="%s">'
+                         'Other Alias</a>)' % (artist, artist),
+      ('studio', True): '<a href="%s">Other Artist</a> of <a href="%s">'
+                        'Some Writer</a> (<a href="%s">Other Alias</a>)'
+                        % (artist, writer, artist)}[kind, related]
+
+
+@pytest.mark.parametrize('related', [False, True])
+@pytest.mark.parametrize('kind', ['ghost', 'house', 'joint', 'studio'])
+@pytest.mark.parametrize('name, kwargs', PAGES)
+def test_names_of_other_creators_add_no_queries(client, catalog, name,
+                                                kwargs, kind, related):
+    """
+    Credits under a ghost, house, joint or studio name, linked by a
+    relation to the creator it stands for or not, add no queries per row:
+    a page of 12 rows runs as many queries as a page of 6 rows. Each
+    shown sequence shows the credit as it does elsewhere.
+    """
+    _name_of_kind(catalog, kind, related)
+    _add_issues(catalog, 2)
+    _get(client, name, kwargs)
+    response, few = _get(client, name, kwargs)
+    _add_issues(catalog, 2)
+    response, many = _get(client, name, kwargs)
+
+    assert many == few
+    signed = '(signed as <a href="%s">Other Signature</a>)' \
+             % catalog['signature'].get_absolute_url()
+    expected = _alias_credit(catalog, kind, related)
+    rows = _rows(response)
+    assert len(rows) == 12
+    for row in rows:
+        assert row.count(signed) > 0
+        assert row.count(expected) == row.count(signed)
+    # elsewhere the credit reads its name and relation from the database
+    credit = StoryCredit.objects.filter(creator=catalog['alias']).first()
+    assert expected in credit.creator.display_credit(credit)
+
+
+def test_ghost_name_with_deleted_relation(client, catalog):
+    """
+    A ghost name whose relation to another creator was deleted shows as a
+    ghost name without a relation.
+    """
+    relation = _name_of_kind(catalog, 'ghost', True)
+    CreatorRelation.objects.filter(id=relation.id).update(deleted=True)
+    _add_issues(catalog, 1)
+    response, _ = _get(client, *PAGES[0])
+
+    expected = _alias_credit(catalog, 'ghost', False)
+    rows = _rows(response)
+    assert len(rows) == 3
+    assert all(expected in row for row in rows)
+
+
 @pytest.mark.parametrize('name, kwargs', PAGES)
 def test_longest_story_tie_goes_to_sequence_order(client, catalog, name,
                                                   kwargs):
@@ -385,3 +477,290 @@ def test_export_has_the_longest_story_of_each_row(client, catalog, name,
     for issue in Issue.objects.filter(variant_of=None):
         assert export.count('Story %s 1' % issue.number) == 3
         assert 'Story %s 2' % issue.number not in export
+
+
+CALENDARS = ['publisher_monthly_issues_on_sale',
+             'publisher_monthly_issues_pub_date',
+             'publisher_monthly_covers_on_sale',
+             'publisher_monthly_covers_pub_date']
+
+
+def _dated(catalog, count, on_sale, key_date=None):
+    """
+    Add count issues, each with a cover, to the one series of the
+    publisher, on sale on on_sale and with key_date, or on_sale, as their
+    key date, and return their numbers.
+    """
+    series = Series.objects.filter(name='Dated Series').first() or \
+        Series.objects.create(
+          name='Dated Series', sort_name='Dated Series', year_began=2000,
+          country=catalog['country'], language=catalog['language'],
+          publisher=catalog['publisher'], is_comics_publication=True,
+          has_gallery=True, publication_dates='2000')
+    first = Issue.objects.count()
+    for n in range(first, first + count):
+        issue = Issue.objects.create(
+            number=str(n), series=series, sort_code=n,
+            on_sale_date=on_sale, key_date=key_date or on_sale)
+        Cover.objects.create(issue=issue)
+    return [str(n) for n in range(first, first + count)]
+
+
+def _calendar(client, catalog, name, year=None, month=None):
+    """
+    Return the month calendar of the publisher, of the current month
+    without a year, and the statements it ran on the table of its rows:
+    the issues, or the covers for a calendar of covers.
+    """
+    kwargs = {'publisher_id': catalog['publisher'].id}
+    if year:
+        kwargs.update(year=year, month=month)
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse(name, kwargs=kwargs))
+    table = 'gcd_cover' if 'covers' in name else 'gcd_issue'
+    return response, [query['sql'] for query in queries.captured_queries
+                      if ' FROM `%s` ' % table in query['sql']]
+
+
+def _shown(response, name, when=''):
+    """
+    Check that the calendar has the heading of its date type for the
+    time when, or one without a date, and return the numbers of the
+    issues of its rows.
+    """
+    assert response.status_code == 200
+    heading = 'for comics ' if 'covers' in name else ''
+    if when:
+        heading += 'on-sale in ' if name.endswith('on_sale') else \
+                   'with a publication date of '
+        heading += when + ' '
+    assert response.context['heading'] == heading + 'from Test Publisher'
+    return sorted(getattr(row.record, 'issue', row.record).number
+                  for row in response.context['table'].page.object_list)
+
+
+@pytest.mark.parametrize('name', CALENDARS)
+def test_calendar_of_50_shows_them_all(client, catalog, name):
+    """
+    The calendar of a publisher with 50 issues or covers shows them all,
+    of any date, and names no date in its heading.
+    """
+    numbers = _dated(catalog, 30, '2019-05-10')
+    numbers += _dated(catalog, 20, '2020-03-04')
+
+    response, _ = _calendar(client, catalog, name, 2020, 3)
+
+    assert _shown(response, name) == sorted(numbers)
+
+
+@pytest.mark.parametrize('name', CALENDARS)
+def test_calendar_of_51_shows_the_year(client, catalog, name):
+    """
+    The calendar of a publisher with 51 issues or covers, 21 of them in
+    the year asked for, shows those 21 and names the year.
+    """
+    _dated(catalog, 30, '2019-05-10')
+    numbers = _dated(catalog, 21, '2020-03-04')
+
+    response, _ = _calendar(client, catalog, name, 2020, 3)
+
+    assert _shown(response, name, '2020') == sorted(numbers)
+
+
+@pytest.mark.parametrize('name', CALENDARS)
+def test_calendar_of_50_in_the_year_shows_the_year(client, catalog, name):
+    """
+    With 50 issues or covers in the year asked for, of a publisher with
+    more, the calendar shows the 50 of the year and names the year.
+    """
+    _dated(catalog, 10, '2019-05-10')
+    numbers = _dated(catalog, 5, '2020-03-04')
+    numbers += _dated(catalog, 45, '2020-06-10')
+
+    response, _ = _calendar(client, catalog, name, 2020, 3)
+
+    assert _shown(response, name, '2020') == sorted(numbers)
+
+
+@pytest.mark.parametrize('name', CALENDARS)
+def test_calendar_of_51_in_the_year_shows_the_month(client, catalog, name):
+    """
+    With 51 issues or covers in the year asked for, the calendar shows
+    those of the month asked for and names the month.
+    """
+    _dated(catalog, 10, '2019-05-10')
+    numbers = _dated(catalog, 5, '2020-03-04')
+    _dated(catalog, 46, '2020-06-10')
+
+    response, _ = _calendar(client, catalog, name, 2020, 3)
+
+    assert _shown(response, name, 'March 2020') == sorted(numbers)
+
+
+def _this_month(client, catalog, name, dated):
+    """
+    Return the calendar of the current month, asked for with its year
+    and month if dated, or without.
+    """
+    today = date.today()
+    if dated:
+        return _calendar(client, catalog, name, today.year, today.month)
+    return _calendar(client, catalog, name)
+
+
+@pytest.mark.parametrize('dated', [False, True])
+@pytest.mark.parametrize('name', CALENDARS)
+def test_calendar_with_nothing_this_month_goes_to_the_latest(
+        client, catalog, name, dated):
+    """
+    The calendar of the current month of a publisher with nothing in it
+    sends to the month of its latest issue or cover: by on-sale date
+    without the dates that hold a question mark, by key date with them.
+    """
+    _dated(catalog, 60, '2019-05-10', key_date='2019-07-00')
+    _dated(catalog, 1, '2019-1?-10', key_date='2019-06-00')
+
+    response, _ = _this_month(client, catalog, name, dated)
+
+    assert response.status_code == 302
+    month = '05' if name.endswith('on_sale') else '07'
+    assert response['Location'] == reverse(name, kwargs={
+      'publisher_id': catalog['publisher'].id, 'year': '2019',
+      'month': month})
+
+
+@pytest.mark.parametrize('latest, month', [
+  ('2019-00-00', '01'), ('2019', '01'), ('2019-13-00', '12')])
+@pytest.mark.parametrize('name', CALENDARS)
+def test_calendar_goes_to_a_month_of_the_year(client, catalog, name,
+                                              latest, month):
+    """
+    The latest date can lack its month or, as a key date, hold the month
+    13: the calendar of the current month then sends to January or to
+    December of that year.
+    """
+    _dated(catalog, 60, latest)
+
+    response, _ = _this_month(client, catalog, name, True)
+
+    assert response.status_code == 302
+    assert response['Location'] == reverse(name, kwargs={
+      'publisher_id': catalog['publisher'].id, 'year': '2019',
+      'month': month})
+
+
+@pytest.mark.parametrize('name', CALENDARS)
+def test_calendar_with_nothing_at_all_stays(client, catalog, name):
+    """
+    The calendar of the current month of a publisher without issues or
+    covers shows an empty page, with no date in its heading.
+    """
+    response, _ = _this_month(client, catalog, name, True)
+
+    assert _shown(response, name) == []
+
+
+@pytest.mark.parametrize('name', ['publisher_monthly_issues_on_sale',
+                                  'publisher_monthly_covers_on_sale'])
+def test_calendar_with_only_unsure_on_sale_dates_stays(client, catalog,
+                                                       name):
+    """
+    When every on-sale date of the publisher holds a question mark, the
+    calendar of the current month by on-sale date has no month to send
+    to: it shows an empty page for the current year.
+    """
+    _dated(catalog, 60, '2019-0?-10')
+
+    response, _ = _this_month(client, catalog, name, True)
+
+    assert _shown(response, name, str(date.today().year)) == []
+
+
+def _checks(statements):
+    """
+    Return how the statements of a calendar on its rows ask before the
+    rows are read: 'count' for a count of rows, 'over 50' for a look at
+    the 51st row, 'any' for a look at the first row, 'latest date' for
+    the highest date alone, 'row' for a whole row.
+    """
+    kinds = []
+    for sql in statements:
+        if 'COUNT(' in sql:
+            kinds.append('count')
+        elif sql.endswith('LIMIT 1 OFFSET 50'):
+            kinds.append('over 50')
+        elif sql.startswith('SELECT 1 AS `a`'):
+            kinds.append('any')
+        elif sql.startswith('SELECT MAX('):
+            kinds.append('latest date')
+        elif sql.endswith('LIMIT 1'):
+            kinds.append('row')
+    return kinds
+
+
+@pytest.mark.parametrize('issues, current, checks', [
+  (5, False, ['over 50', 'count']),
+  (60, False, ['over 50', 'over 50', 'count']),
+  (60, True, ['over 50', 'over 50', 'any', 'count'])])
+@pytest.mark.parametrize('name', CALENDARS)
+def test_calendar_counts_only_its_page(client, catalog, name, issues,
+                                       current, checks):
+    """
+    A calendar counts rows once, for its page numbers. Whether the
+    publisher has more than 50 issues or covers it asks by looking for a
+    51st one, and for the year only when the publisher has more than 50;
+    whether the month has any it asks only for the current month.
+    """
+    today = date.today()
+    year, month = (today.year, today.month) if current else (2020, 3)
+    numbers = _dated(catalog, issues, '%d-%02d-04' % (year, month))
+
+    response, statements = _calendar(client, catalog, name, year, month)
+
+    when = date(year, month, 1).strftime('%B %Y') if issues > 50 else ''
+    # The page holds the first 50 by issue order; _shown sorts them as
+    # text.
+    assert _shown(response, name, when) == \
+        sorted(sorted(numbers, key=int)[:50])
+    assert _checks(statements)[:len(checks)] == checks
+
+
+@pytest.mark.parametrize('name', CALENDARS)
+def test_calendar_reads_the_latest_date_alone(client, catalog, name):
+    """
+    To send to the month of the latest issue or cover, the calendar reads
+    the highest date in one statement, not a whole row after a check.
+    """
+    _dated(catalog, 60, '2019-05-10')
+
+    response, statements = _this_month(client, catalog, name, True)
+
+    assert response.status_code == 302
+    assert _checks(statements) == ['over 50', 'over 50', 'any',
+                                   'latest date']
+
+
+def test_month_list_reads_each_cover_once(client, catalog):
+    """
+    The list of the issues of a month reads one row of the covers for
+    each cover it shows.
+    """
+    _dated(catalog, 6, '2020-03-04')
+    rows = []
+
+    def count_rows(execute, sql, params, many, context):
+        """Count the rows of the queries on covers."""
+        result = execute(sql, params, many, context)
+        if ' FROM `gcd_cover` ' in sql:
+            rows.append(context['cursor'].rowcount)
+        return result
+
+    with connection.execute_wrapper(count_rows):
+        response = client.get(reverse(
+          'publisher_monthly_issues_on_sale',
+          kwargs={'publisher_id': catalog['publisher'].id, 'year': 2020,
+                  'month': 3}))
+
+    assert response.status_code == 200
+    assert len(response.context['table'].rows) == 6
+    assert sum(rows) == 6

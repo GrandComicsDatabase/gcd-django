@@ -308,8 +308,17 @@ class Issue(GcdData):
         else:
             return None
 
-    def shown_stories(self):
-        """ returns cover sequence and story sequences """
+    def shown_stories(self, with_credits=True):
+        """
+        Return the cover sequence and the other sequences, for the issue
+        page. Their credits come with what the page shows of them, as on
+        the on-sale lists: names, signatures with their scans and the
+        official names of the creators. The issue popup (show_issue_modal)
+        shows no credits and passes with_credits=False, so that it does
+        not read them.
+        """
+        from .cover import CoverIssueStoryTable
+        credits = [CoverIssueStoryTable._credits()] if with_credits else []
         if self.variant_of:
             stories_from = self.variant_of
         else:
@@ -320,8 +329,7 @@ class Issue(GcdData):
                                    .prefetch_related(
                                      'feature_name',
                                      'feature_logo__feature',
-                                     'credits__creator__creator',
-                                     'credits__creator__type'))
+                                     *credits))
         cover_story = None
         if self.series.is_comics_publication or (
           self.series.has_about_comics is True and
@@ -331,7 +339,8 @@ class Issue(GcdData):
             if self.variant_of:
                 if self.variant_cover_status == 3:
                     if self.active_stories().count():
-                        cover_story = self.active_stories()[0]
+                        cover_story = self.active_stories()\
+                                          .prefetch_related(*credits)[0]
                     else:
                         cover_story = None
         return cover_story, stories
