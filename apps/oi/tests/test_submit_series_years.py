@@ -95,10 +95,14 @@ def _open_change(series, indexer, **values):
 
 
 def _submit(client, indexer, changeset, **extra):
-    """Posts the submit of the changeset with a comment."""
+    """Posts the submit of the changeset with a comment. Opens the page
+    of the question when the answer leads to it."""
     client.force_login(indexer)
-    return client.post(reverse('submit', kwargs={'id': changeset.id}),
-                       {'comments': COMMENT, **extra})
+    url = reverse('submit', kwargs={'id': changeset.id})
+    response = client.post(url, {'comments': COMMENT, **extra})
+    if response.headers.get('Location') == url:
+        return client.get(url)
+    return response
 
 
 def _assert_asks(response, changeset):
@@ -210,11 +214,10 @@ def test_question_is_in_the_language_of_the_page(client, indexer, series,
     translation, each as one phrase.'''
     changeset = _open_change(series, indexer, year_began=1965,
                              year_ended=2005)
-    client.force_login(indexer)
+    url = _submit(client, indexer,
+                  changeset).wsgi_request.get_full_path()
 
-    page = client.post(
-      reverse('submit', kwargs={'id': changeset.id}) + '?lang=it',
-      {'comments': COMMENT}).content.decode()
+    page = client.get(url + '?lang=it').content.decode()
 
     texts = [' '.join(text.split()) for text in re.findall(
       '<title>(.*?)</title>.*?<h2>(.*?)</h2>.*?'
@@ -244,11 +247,10 @@ def test_each_reason_is_one_phrase_to_translate(client, indexer, series,
     translate, before the first year and after the last year.'''
     changeset = _open_change(series, indexer, year_began=years[0],
                              year_ended=years[1], is_current=False)
-    client.force_login(indexer)
+    url = _submit(client, indexer,
+                  changeset).wsgi_request.get_full_path()
 
-    page = client.post(
-      reverse('submit', kwargs={'id': changeset.id}) + '?lang=it',
-      {'comments': COMMENT}).content.decode()
+    page = client.get(url + '?lang=it').content.decode()
 
     reason = '[it] %s %d is ' + '%s %d of the publisher' % (side, limit)
     assert '%s; %s.' % (reason % ('Year Began', years[0]),
@@ -556,3 +558,22 @@ def test_reload_of_the_question_adds_one_link(client, indexer, series):
     _assert_asks(again, changeset)
     form = _confirm_form(again.content.decode())
     assert form['hidden']['comments'] == COMMENT
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('button', ['confirm', 'cancel'])
+def test_question_is_gone_after_its_answer(client, indexer, series, button):
+    '''The address of the question shows no question once Confirm or
+    Cancel has answered it, and the typed comment is kept no longer.'''
+    changeset = _open_change(series, indexer, year_began=1965)
+    page = _submit(client, indexer, changeset).content.decode()
+    form = _confirm_form(page)
+    client.post(form['action'],
+                {**form['hidden'], button: form['submit'][button]})
+
+    response = client.get(form['action'])
+
+    content = response.content.decode()
+    assert QUESTION not in content
+    assert COMMENT not in content
+    assert 'only be accessed through the proper form' in content

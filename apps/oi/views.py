@@ -835,8 +835,13 @@ def submit(request, id):
     When the revision of an inline change gives submit_warnings, a page
     asks the indexer to confirm the submission first. Confirm of that page,
     and of the move page of a series, sends 'confirm'.
+
+    The page has its own GET request, with the typed comment kept in the
+    session: loaded again, it does not repeat the POST, which may have
+    added data, e.g. the series of add_series.
     """
-    if request.method != 'POST':
+    comments_key = 'submit_comments_%d' % id
+    if request.method != 'POST' and comments_key not in request.session:
         return _cant_get(request)
 
     changeset = get_object_or_404(Changeset.objects.select_for_update(),
@@ -846,6 +851,22 @@ def submit(request, id):
           request, 'indexer/error.html',
           {'error_text': 'A change may only be submitted by its author.'})
 
+    if request.method != 'POST':
+        return oi_render(
+          request, 'oi/edit/confirm.html',
+          {'title_text': _('Confirm Submission'),
+           'header_text': _('Are you sure you want to submit the change '
+                            'for %s?') % changeset,
+           'warning': ' '.join(
+             changeset.inline_revision().submit_warnings()),
+           'url': request.path,
+           'comments': request.session[comments_key],
+           'confirm_label': _('Confirm Submission'),
+           'cancel_button': _('Cancel')})
+
+    if changeset.inline():
+        # only an inline change gets the question, and this answers it
+        request.session.pop(comments_key, None)
     comment_text = request.POST['comments'].strip()
     if 'cancel' in request.POST:
         # from the confirmation page below: the change stays open and
@@ -883,20 +904,11 @@ def submit(request, id):
                              'one change to the data or have a comment.',
                'back_url': edit_url})
 
-    if changeset.inline() and 'confirm' not in request.POST:
-        warnings = changeset.inline_revision().submit_warnings()
-        if warnings:
-            return oi_render(
-              request, 'oi/edit/confirm.html',
-              {'title_text': _('Confirm Submission'),
-               'header_text': _('Are you sure you want to submit the change '
-                                'for %s?') % changeset,
-               'warning': ' '.join(warnings),
-               'url': urlresolvers.reverse('submit',
-                                           kwargs={'id': changeset.id}),
-               'comments': request.POST['comments'],
-               'confirm_label': _('Confirm Submission'),
-               'cancel_button': _('Cancel')})
+    if changeset.inline() and 'confirm' not in request.POST and \
+       changeset.inline_revision().submit_warnings():
+        request.session[comments_key] = request.POST['comments']
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'submit', kwargs={'id': changeset.id}))
 
     changeset.submit(notes=comment_text, imps_calculated=check_empty)
     if changeset.approver is not None:
