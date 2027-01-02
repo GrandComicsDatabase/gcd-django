@@ -93,6 +93,7 @@ class Series(GcdData):
     tracking_notes = models.TextField()
 
     awards = GenericRelation(ReceivedAward)
+    award_revisions = GenericRelation('oi.ReceivedAwardRevision')
 
     # Fields for handling the presence of certain issue fields
     has_barcode = models.BooleanField(default=False)
@@ -158,6 +159,8 @@ class Series(GcdData):
         # return ((not self.is_singleton and self.active_issues().exists()) or
         return (self.active_issues().exists() or
                 self.issue_revisions.active_set().exists() or
+                self.active_awards().exists() or
+                self.award_revisions.active_set().exists() or
                 self.has_series_bonds())
 
     def active_issues(self):
