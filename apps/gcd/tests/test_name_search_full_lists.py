@@ -7,6 +7,7 @@ and their numbers are the ones of the whole list.
 """
 
 import csv
+import html
 import io
 import re
 
@@ -27,6 +28,13 @@ from apps.stddata.models import Country, Date, Language, Script
 
 CREATORS = '/creator/name/'
 CHARACTERS = '/character/name/'
+
+TOO_LONG = 'This list is too long to sort by '
+CREATORS_TOO_LONG = (
+    TOO_LONG + 'issues or first credit. Search for a name to get a shorter '
+    'list.')
+CHARACTERS_TOO_LONG = (
+    TOO_LONG + 'issues. Search for a name to get a shorter list.')
 
 
 def _country():
@@ -139,9 +147,9 @@ def _ids(client, address, **query):
     return [row[-1] for row in _cells(client, address, **query)]
 
 
-def _file(client, address, kind):
+def _file(client, address, kind, **query):
     """Return the lines of a downloaded list, by the names of its columns."""
-    response = client.get(address, {'_export': kind})
+    response = client.get(address, {'_export': kind, **query})
     assert response.status_code == 200
     text = response.getvalue().decode('utf-8-sig')
     return list(csv.DictReader(io.StringIO(text, newline='')))
@@ -152,6 +160,43 @@ def _queries(client, address, **query):
     with CaptureQueriesContext(connection) as context:
         assert client.get(address, query).status_code == 200
     return [entry['sql'] for entry in context.captured_queries]
+
+
+def _read_stories(queries):
+    """
+    Return the statements that read sequences, to know their issues.
+
+    The one that looks for the limit of the sorts reads no sequence.
+    """
+    return [sql for sql in queries if '`gcd_story`' in sql]
+
+
+def _headings(client, address, **query):
+    """Return the headings of the list, and the address of each link."""
+    response = client.get(address, query)
+    assert response.status_code == 200
+    heading = re.search(r'<thead.*?</thead>', response.content.decode(),
+                        re.S)[0]
+    found = {}
+    for cell in re.findall(r'<th[ >].*?</th>', heading, re.S):
+        link = re.search(r'href="(.*?)"', cell)
+        name = html.unescape(strip_tags(cell)).strip()
+        found[name] = link and html.unescape(link[1])
+    return found
+
+
+def _arrow(client, address, **query):
+    """Return the heading with the arrow of the sort."""
+    heading, = (name for name in _headings(client, address, **query)
+                if name.endswith(('\u25b2', '\u25bc')))
+    return heading
+
+
+def _links(client, address, **query):
+    """Return the headings of the list that sort it, without the arrow."""
+    return [name.split('\n')[0]
+            for name, link in _headings(client, address, **query).items()
+            if link]
 
 
 class _SearchEngine:
@@ -234,9 +279,8 @@ def test_a_page_reads_the_credits_of_its_creators_only(client, sort):
                                ('D Creator', '1904', {'id': last})):
         _credit(_creator(name, year, **values), _story())
 
-    queries = [sql for sql in _queries(client, CREATORS, sort=sort,
-                                       per_page=2)
-               if 'gcd_story' in sql]
+    queries = _read_stories(_queries(client, CREATORS, sort=sort,
+                                     per_page=2))
 
     assert len(queries) == 1
     # the ids of the creators are in the query, not only a subquery
@@ -253,9 +297,8 @@ def test_one_query_reads_the_appearances(client, sort):
     for name in ('A Character', 'B Character', 'C Character'):
         _character(name, issues=1)
 
-    queries = [sql for sql in _queries(client, CHARACTERS, sort=sort,
-                                       per_page=2)
-               if 'gcd_story' in sql]
+    queries = _read_stories(_queries(client, CHARACTERS, sort=sort,
+                                     per_page=2))
 
     assert len(queries) == 1
 
@@ -576,3 +619,218 @@ def test_character_queries_do_not_grow(client, db, engine, sort):
 
     assert len(_ids(client, address)) == 5
     assert len(_queries(client, address, sort=sort)) == one
+
+
+@pytest.fixture
+def limit_of_three(monkeypatch):
+    """Offer a sort that reads at most three credits or appearances."""
+    monkeypatch.setattr('apps.gcd.models.support_tables.MAX_READ_TO_SORT', 3,
+                        raising=False)
+
+
+@pytest.fixture
+def four_creators(db):
+    """Add creators whose order by name differs from the other sorts."""
+    for name, year, dates in (
+          ('A Creator', '1904', ('1960-01-00',)),
+          ('B Creator', '1903', ('1950-01-00', '1951-01-00')),
+          ('C Creator', '1902', ()),
+          ('D Creator', '1901', ('1940-01-00',))):
+        _credit(_creator(name, year), *(_story(date) for date in dates))
+
+
+@pytest.fixture
+def four_characters(db):
+    """Add characters whose order by name differs from the other sorts."""
+    for name, issues, year in (('A Character', 1, 1904),
+                               ('B Character', 2, 1903),
+                               ('C Character', 0, 1902),
+                               ('D Character', 1, 1901)):
+        _character(name, issues, year)
+
+
+def test_a_long_list_of_creators(client, four_creators, limit_of_three):
+    """Four credits: no sort by them, and a sentence that tells it."""
+    assert _links(client, CREATORS) == ['Creator Name', 'Date of Birth']
+    assert list(_headings(client, CREATORS))[1:] == [
+        'Date of Birth', 'Place of Birth', 'First Credit', 'Issues']
+    assert CREATORS_TOO_LONG in client.get(CREATORS).content.decode()
+
+
+def test_a_long_list_of_characters(client, four_characters, limit_of_three):
+    """Four appearances: no sort by them, and a sentence that tells it."""
+    links = _links(client, CHARACTERS)
+
+    assert 'Character' in links and 'First Published' in links
+    assert 'Issues' not in links
+    assert 'Issues' in _headings(client, CHARACTERS)
+    assert CHARACTERS_TOO_LONG in client.get(CHARACTERS).content.decode()
+
+
+def test_creators_at_the_limit(client, db, limit_of_three):
+    """Three credits still sort; names without a credit do not count."""
+    names = [_creator('A Creator'), _creator('B Creator')]
+    _name(names[0].creator, 'An Alias')
+    _credit(names[0], _story(), _story())
+    _credit(names[1], _story())
+
+    assert _links(client, CREATORS) == [
+        'Creator Name', 'Date of Birth', 'First Credit', 'Issues']
+    assert TOO_LONG not in client.get(CREATORS).content.decode()
+
+    _credit(names[1], _story())
+    assert _links(client, CREATORS) == ['Creator Name', 'Date of Birth']
+
+
+def test_characters_at_the_limit(client, db, limit_of_three):
+    """Three appearances still sort; other characters do not count."""
+    _character('A Character', issues=3)
+    last = _character('B Character')
+
+    assert 'Issues' in _links(client, CHARACTERS)
+    assert TOO_LONG not in client.get(CHARACTERS).content.decode()
+
+    StoryCharacter.objects.create(
+        character=CharacterNameDetail.objects.get(character=last),
+        story=_story())
+    assert 'Issues' not in _links(client, CHARACTERS)
+
+
+@pytest.mark.parametrize('sort', ('first_credit', '-first_credit',
+                                  'issue_count', '-issue_count'))
+def test_an_old_link_to_a_long_list_of_creators(client, member, sort,
+                                                four_creators,
+                                                limit_of_three):
+    """The rows, their heading and the file are the ones by name."""
+    names = ['A Creator', 'B Creator', 'C Creator', 'D Creator']
+    rows = _cells(client, CREATORS, sort=sort)
+    lines = _file(client, CREATORS, 'csv', sort=sort)
+
+    assert rows == _cells(client, CREATORS)
+    assert [row[0].split(' (')[0] for row in rows] == names
+    assert [strip_tags(row['Creator Name']).split(' (')[0]
+            for row in lines] == names
+    # the arrow and the link of a list by name
+    assert _headings(client, CREATORS, sort=sort)[
+        _arrow(client, CREATORS)] == '?sort=-creator'
+
+
+@pytest.mark.parametrize('sort', ('issue_count', '-issue_count'))
+def test_an_old_link_to_a_long_list_of_characters(client, member, sort,
+                                                  four_characters,
+                                                  limit_of_three):
+    """The rows, their heading and the file are the ones by name."""
+    names = ['A Character', 'B Character', 'C Character', 'D Character']
+    rows = _cells(client, CHARACTERS, sort=sort)
+    lines = _file(client, CHARACTERS, 'csv', sort=sort)
+
+    assert rows == _cells(client, CHARACTERS)
+    assert [row[0].split(' (')[0] for row in rows] == names
+    assert [row['Character'] for row in lines] == names
+    assert _headings(client, CHARACTERS, sort=sort)[
+        _arrow(client, CHARACTERS)] == '?sort=-name'
+
+
+def test_page_2_of_an_old_link(client, four_characters, limit_of_three):
+    """It holds the rows that follow the ones of page 1 by name."""
+    by_name = list(Character.objects.order_by('sort_name')
+                                    .values_list('id', flat=True))
+    others = _characters('0 Character', 100)
+
+    assert [_ids(client, CHARACTERS, sort='-issue_count', page=page)
+            for page in (1, 2)] == [others, by_name]
+
+
+@pytest.mark.parametrize('sort', ('first_credit', 'issue_count'))
+def test_an_old_link_reads_the_credits_of_its_page(client, sort,
+                                                   four_creators,
+                                                   limit_of_three):
+    """One query reads credits, and none of the last creator."""
+    first, last = (str(Creator.objects.get(sort_name=name).id)
+                   for name in ('A Creator', 'D Creator'))
+
+    queries = _read_stories(_queries(client, CREATORS, sort=sort,
+                                     per_page=2))
+
+    assert len(queries) == 1
+    read = re.search(r'`creator_id` IN \((.*?)\)', queries[0])[1].split(', ')
+    assert first in read
+    assert last not in read
+
+
+def test_an_old_link_reads_the_appearances_of_its_page(client,
+                                                       four_characters,
+                                                       limit_of_three):
+    """One query reads appearances, for the names of the page only."""
+    queries = _read_stories(_queries(client, CHARACTERS, sort='issue_count',
+                                     per_page=2))
+
+    assert len(queries) == 1
+    assert "'A Character'" in queries[0]
+    assert "'D Character'" not in queries[0]
+
+
+@pytest.mark.parametrize('sort', (['first_credit', 'date_of_birth'],
+                                  ['date_of_birth', 'issue_count']))
+def test_the_other_sort_of_a_link_stays(client, sort, four_creators,
+                                        limit_of_three):
+    """Of two asked sorts, the one that is not left out sorts the rows."""
+    assert [row[0].split(' (')[0]
+            for row in _creators(client, sort=sort)] == [
+        'D Creator', 'C Creator', 'B Creator', 'A Creator']
+
+
+def test_the_credits_that_count_for_the_limit(client, two_names, engine,
+                                              limit_of_three):
+    """
+    Only the credits that the sort reads count.
+
+    These are the three under the names that match, but all five with the
+    search engine, which gives no names.
+    """
+    address = CREATORS + 'editor some/'
+
+    assert ('Issues' in _links(client, address)) is not engine
+    assert (CREATORS_TOO_LONG in
+            client.get(address).content.decode()) is engine
+
+
+def test_the_limit_of_a_chosen_language(client, db, limit_of_three):
+    """Only the appearances of the characters of the language count."""
+    _character('A Character', issues=3)
+    other = _character('B Character', issues=1, language='zo')
+
+    assert 'Issues' not in _links(client, CHARACTERS)
+    assert 'Issues' in _links(client, CHARACTERS,
+                              language=other.language_id)
+
+
+@pytest.mark.parametrize('sort', ('first_credit', '-first_credit',
+                                  'issue_count', '-issue_count'))
+def test_a_sort_by_credits_reads_them_once(client, credits_of_all_kinds,
+                                           sort):
+    """The query that sorts the creators also fills the rows."""
+    assert len(_read_stories(_queries(client, CREATORS, sort=sort))) == 1
+
+
+@pytest.mark.parametrize('address', (CREATORS, CHARACTERS))
+def test_a_short_list_after_a_long_one(client, four_creators,
+                                       four_characters, limit_of_three,
+                                       address):
+    """A long list does not take the sorts from the next list."""
+    assert 'Issues' not in _links(client, address)
+    assert 'Issues' in _links(client, address + 'b c/')
+
+
+@pytest.mark.parametrize(('address', 'sort'), (
+    (CREATORS, 'creator'), (CREATORS, 'date_of_birth'),
+    (CHARACTERS, 'name'), (CHARACTERS, 'year_first_published')))
+def test_a_page_reads_few_ids(client, four_creators, four_characters,
+                              address, sort):
+    """A query that sorts has a limit, or the ids of the page."""
+    sorts = [sql for sql in _queries(client, address, sort=sort, per_page=2)
+             if re.search(r'ORDER BY .*`sort_name`', sql)]
+
+    assert [sql for sql in sorts if ' LIMIT ' in sql]
+    assert not [sql for sql in sorts
+                if ' LIMIT ' not in sql and '`.`id` IN (' not in sql]
