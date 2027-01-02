@@ -188,7 +188,7 @@ def test_a_comicbookdb_file_skips_its_header(client, collector):
   (_lines('Title,Issue Number,Format', 'Some Series (1990),1,Comic'),
    "We cannot find 'Publisher' in the list of columns"),
   (_lines(COMICBOOKDB_HEADER, 'Some Series,1,Test Publisher'),
-   "Cannot find '(year)')")])
+   "Cannot find '(year)'")])
 def test_a_wrong_comicbookdb_file_gives_its_error(client, collector,
                                                   content, message):
     """A comicbookdb header without Publisher, or a title without its
@@ -196,6 +196,7 @@ def test_a_wrong_comicbookdb_file_gives_its_error(client, collector,
     response = _import(client, content)
 
     assert escape(message) in response.content.decode()
+    assert response.context['error_text'] == message
 
 
 def test_a_comicbookdb_header_and_500_rows_are_imported(client,

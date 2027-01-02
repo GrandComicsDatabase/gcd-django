@@ -21,6 +21,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey, \
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext, gettext_noop
 from django.utils.html import conditional_escape as esc
 from django.core.validators import RegexValidator, URLValidator
 from django.core.exceptions import ValidationError, FieldDoesNotExist
@@ -770,8 +771,8 @@ class Changeset(models.Model):
 
         if (self.state != states.OPEN) and \
            not (delete and self.state == states.UNRESERVED):
-            raise ErrorWithMessage(
-                  "Only OPEN changes can be submitted for approval.")
+            raise ErrorWithMessage(gettext_noop(
+                'Only OPEN changes can be submitted for approval.'))
 
         new_state = self._check_approver()
 
@@ -797,10 +798,11 @@ class Changeset(models.Model):
         """
 
         if self.state != states.PENDING:
-            raise ErrorWithMessage("Only PENDING changes my be retracted.")
+            raise ErrorWithMessage(gettext_noop(
+                'Only PENDING changes may be retracted.'))
         if self.approver is not None:
-            raise ErrorWithMessage(
-                  "Only changes with no approver may be retracted.")
+            raise ErrorWithMessage(gettext_noop(
+                'Only changes with no approver may be retracted.'))
 
         self.comments.create(commenter=self.indexer,
                              text=notes,
@@ -817,8 +819,9 @@ class Changeset(models.Model):
         reservation, or by an approver, effectively canceling it.
         """
         if self.state not in states.ACTIVE:
-            raise ErrorWithMessage("Only OPEN, PENDING, DISCUSSED, or "
-                                   "REVIEWING changes may be discarded.")
+            raise ErrorWithMessage(gettext_noop(
+                'Only OPEN, PENDING, DISCUSSED, or REVIEWING changes may '
+                'be discarded.'))
 
         self.comments.create(commenter=discarder,
                              text=notes,
@@ -853,7 +856,8 @@ class Changeset(models.Model):
             if self.state != states.REVIEWING or \
               (self.state == states.REVIEWING
                and not self.review_is_overdue()):
-                raise ErrorWithMessage("Only PENDING changes can be reviewed.")
+                raise ErrorWithMessage(gettext_noop(
+                    'Only PENDING changes can be reviewed.'))
 
         # TODO: check that the approver has approval priviliges.
         if not isinstance(approver, User):
@@ -871,8 +875,8 @@ class Changeset(models.Model):
         """Take this change from its approver, who comments with notes."""
         if self.state not in states.ACTIVE or \
            self.approver is None:
-            raise ErrorWithMessage(
-                  "Only changes with an approver may be unassigned.")
+            raise ErrorWithMessage(gettext_noop(
+                'Only changes with an approver may be unassigned.'))
         self.release_all([self], notes)
 
     @classmethod
@@ -899,8 +903,8 @@ class Changeset(models.Model):
     def discuss(self, commenter, notes=''):
         if self.state not in [states.OPEN, states.REVIEWING] or \
            self.approver is None:
-            raise ErrorWithMessage(
-                  "Only changes with an approver may be discussed.")
+            raise ErrorWithMessage(gettext_noop(
+                'Only changes with an approver may be discussed.'))
 
         self.comments.create(commenter=commenter,
                              text=notes,
@@ -928,8 +932,8 @@ class Changeset(models.Model):
         # for add ?
         if self.state not in [states.DISCUSSED, states.REVIEWING] or \
            self.approver is None:
-            raise ErrorWithMessage(
-                  "Only REVIEWING changes with an approver can be approved.")
+            raise ErrorWithMessage(gettext_noop(
+                'Only REVIEWING changes with an approver can be approved.'))
 
         for revision in self.revisions:
             # TODO rethink the depency handling during committing
@@ -984,8 +988,9 @@ class Changeset(models.Model):
 
         if self.state not in [states.DISCUSSED, states.REVIEWING] or \
            self.approver is None:
-            raise ErrorWithMessage(
-              "Only REVIEWING changes with an approver can be disapproved.")
+            raise ErrorWithMessage(gettext_noop(
+                'Only REVIEWING changes with an approver can be '
+                'disapproved.'))
         self.comments.create(commenter=self.approver,
                              text=notes,
                              old_state=self.state,
@@ -2980,10 +2985,10 @@ class IndiciaPublisherRevision(PublisherRevisionBase):
             indicia_publisher = IndiciaPublisher.objects \
               .select_for_update().get(id=self.indicia_publisher_id)
             if indicia_publisher.has_dependents():
-                raise ErrorWithMessage(
-                  'This indicia publisher cannot be deleted while issues, '
-                  'or changes of issues, use it; please discard this '
-                  'change.')
+                raise ErrorWithMessage(gettext_noop(
+                    'This indicia publisher cannot be deleted while '
+                    'issues, or changes of issues, use it; please discard '
+                    'this change.'))
 
     def get_absolute_url(self):
         if self.indicia_publisher is None:
@@ -9820,10 +9825,11 @@ class ImageRevision(Revision):
                         object_id=self.object.id,
                         type=self.type,
                         deleted=False).count():
-                    raise ErrorWithMessage(
-                          '%s has an %s. Additional images cannot be uploaded,'
-                          ' only replacements are possible.' %
-                          (self.object, self.type.description))
+                    message = gettext(
+                      '%(object)s has an %(type)s. Additional images cannot '
+                      'be uploaded, only replacements are possible.')
+                    raise ErrorWithMessage(message % {
+                      'object': self.object, 'type': self.type.description})
 
             # first generate instance
             image = Image(content_type=self.content_type,

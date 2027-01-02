@@ -1,0 +1,56 @@
+# Django's own texts that its Greek catalogue lacks.
+# This file is distributed under the same license as the project.
+#
+# Entries with the comment "Automatic translation (AI)" were translated by AI.
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2027-01-01 00:00+0000\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d day"
+msgid_plural "%(num)d days"
+msgstr[0] "%(num)d ημέρα"
+msgstr[1] "%(num)d ημέρες"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d hour"
+msgid_plural "%(num)d hours"
+msgstr[0] "%(num)d ώρα"
+msgstr[1] "%(num)d ώρες"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d minute"
+msgid_plural "%(num)d minutes"
+msgstr[0] "%(num)d λεπτό"
+msgstr[1] "%(num)d λεπτά"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d month"
+msgid_plural "%(num)d months"
+msgstr[0] "%(num)d μήνας"
+msgstr[1] "%(num)d μήνες"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d week"
+msgid_plural "%(num)d weeks"
+msgstr[0] "%(num)d εβδομάδα"
+msgstr[1] "%(num)d εβδομάδες"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d year"
+msgid_plural "%(num)d years"
+msgstr[0] "%(num)d έτος"
+msgstr[1] "%(num)d έτη"

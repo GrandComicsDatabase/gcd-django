@@ -1,0 +1,249 @@
+# Django's own texts that its Chinese catalogue lacks.
+# This file is distributed under the same license as the project.
+#
+# Entries with the comment "Automatic translation (AI)" were translated by AI.
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2027-01-01 00:00+0000\n"
+"Language: zh\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "%(delta)s ago"
+msgstr "%(delta)s前"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "%(delta)s from now"
+msgstr "%(delta)s後"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "%(num)d day"
+msgid_plural "%(num)d days"
+msgstr[0] "%(num)d 日"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "%(num)d hour"
+msgid_plural "%(num)d hours"
+msgstr[0] "%(num)d 小時"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "%(num)d minute"
+msgid_plural "%(num)d minutes"
+msgstr[0] "%(num)d 分"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d month"
+msgid_plural "%(num)d months"
+msgstr[0] "%(num)d 個月"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "%(num)d week"
+msgid_plural "%(num)d weeks"
+msgstr[0] "%(num)d 週"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "%(num)d year"
+msgid_plural "%(num)d years"
+msgstr[0] "%(num)d 年"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "A comma-separated list of tags."
+msgstr "以逗號分隔的標籤清單。"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "Ensure that there are no more than %(max)s decimal place."
+msgid_plural "Ensure that there are no more than %(max)s decimal places."
+msgstr[0] "確認小數不超過 %(max)s 位。"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "Ensure that there are no more than %(max)s digit in total."
+msgid_plural "Ensure that there are no more than %(max)s digits in total."
+msgstr[0] "請確認數字全長不超過 %(max)s 位。"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid ""
+"Ensure this value has at least %(limit_value)d character (it has "
+"%(show_value)d)."
+msgid_plural ""
+"Ensure this value has at least %(limit_value)d characters (it has "
+"%(show_value)d)."
+msgstr[0] ""
+"請確認這個值至少包含 %(limit_value)d 個字 (目前為 %(show_value)d 個字)。"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid ""
+"Ensure this value has at most %(limit_value)d character (it has "
+"%(show_value)d)."
+msgid_plural ""
+"Ensure this value has at most %(limit_value)d characters (it has "
+"%(show_value)d)."
+msgstr[0] ""
+"請確認這個值至多包含 %(limit_value)d 個字 (目前為 %(show_value)d 個字)。"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "Ensure this value is greater than or equal to %(limit_value)s."
+msgstr "請確認此數值是否大於或等於 %(limit_value)s。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Enter a list of values."
+msgstr "請輸入一個列表的值。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Enter a number."
+msgstr "輸入一個數字"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Enter a valid URL."
+msgstr "請輸入有效的 URL。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Enter a valid date."
+msgstr "輸入有效的日期"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Enter a valid email address."
+msgstr "請輸入有效的電子郵件地址。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Enter a whole number."
+msgstr "輸入整數"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Friday"
+msgstr "星期五"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Monday"
+msgstr "星期一"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "New password confirmation"
+msgstr "新密碼確認"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "No file was submitted."
+msgstr "沒有檔案送出"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "No file was submitted. Check the encoding type on the form."
+msgstr "沒有檔案被送出。請檢查表單的編碼類型。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Null characters are not allowed."
+msgstr "不允許空（null）字元。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Please either submit a file or check the clear checkbox, not both."
+msgstr "請提交一個檔案或勾選清除選項，但不能同時進行。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Saturday"
+msgstr "星期六"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "Select a valid choice. %(value)s is not one of the available choices."
+msgstr "請選擇有效的選項, %(value)s 不是一個可用的選項。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Select a valid choice. That choice is not one of the available choices."
+msgstr "選擇有效的選項： 此選擇不在可用的選項中。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Sunday"
+msgstr "星期日"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Tags"
+msgstr "標籤"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "The submitted file is empty."
+msgstr "送出的檔案是空的。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "The two password fields didn’t match."
+msgstr "輸入的兩個密碼不一致。"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "This account is inactive."
+msgstr "這個帳戶未啟用"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Thursday"
+msgstr "星期四"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Tuesday"
+msgstr "星期二"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "Wednesday"
+msgstr "星期三"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "a minute ago"
+msgid_plural "%(count)s minutes ago"
+msgstr[0] "%(count)s 分鐘前"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "a minute from now"
+msgid_plural "%(count)s minutes from now"
+msgstr[0] "%(count)s 分鐘後"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "a second ago"
+msgid_plural "%(count)s seconds ago"
+msgstr[0] "%(count)s 秒前"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "a second from now"
+msgid_plural "%(count)s seconds from now"
+msgstr[0] "%(count)s 秒後"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "an hour ago"
+msgid_plural "%(count)s hours ago"
+msgstr[0] "%(count)s 小時前"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "an hour from now"
+msgid_plural "%(count)s hours from now"
+msgstr[0] "%(count)s 小時後"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "now"
+msgstr "現在"
+
+# Copied from Django's zh_Hant catalogue.
+msgid "yes,no,maybe"
+msgstr "是,否,也許"
+
+# Copied from Django's zh_Hant catalogue.
+#, python-format
+msgid "“%(pk)s” is not a valid value."
+msgstr "“%(pk)s” 不是一個有效的值。"
