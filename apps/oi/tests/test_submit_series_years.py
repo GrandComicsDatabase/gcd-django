@@ -577,3 +577,26 @@ def test_question_is_gone_after_its_answer(client, indexer, series, button):
     assert QUESTION not in content
     assert COMMENT not in content
     assert 'only be accessed through the proper form' in content
+
+
+@pytest.mark.django_db
+def test_two_open_questions_keep_their_own_comments(
+        client, indexer, series_add_values, series):
+    '''Two changes wait for an answer, each in its own browser tab: a
+    reload of the first shows the comment typed for the first.'''
+    first = _open_change(series, indexer, year_began=1965)
+    second = Changeset.objects.create(
+      indexer=indexer, state=states.OPEN, change_type=CTYPES['series'])
+    values = dict(series_add_values, year_began=1966)
+    publisher = values.pop('publisher')
+    values.pop('keywords')
+    SeriesRevision(**values).save_added_revision(changeset=second,
+                                                 publisher=publisher)
+    page = _submit(client, indexer, first)
+    _assert_asks(_submit(client, indexer, second,
+                         comments='Checked in the indicia'), second)
+
+    again = client.get(page.wsgi_request.get_full_path())
+
+    form = _confirm_form(again.content.decode())
+    assert form['hidden']['comments'] == COMMENT
