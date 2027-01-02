@@ -358,8 +358,11 @@ class Changeset(models.Model):
         self._inline_revision = None
 
     def _revision_sets(self):
-        if self.change_type in [CTYPES['issue'], CTYPES['variant_add'],
-                                CTYPES['two_issues']]:
+        if (self.change_type in [CTYPES['issue'], CTYPES['variant_add'],
+                                 CTYPES['two_issues']] or
+            (self.change_type == CTYPES['issue_add'] and
+             self.issuerevisions.count() == 1 and
+             self.issuerevisions.get().variant_of)):
             return (self.issuerevisions.all(),
                     self.issuecreditrevisions.all(),
                     self.storyrevisions.all(),
@@ -372,34 +375,24 @@ class Changeset(models.Model):
                     self.externallinkrevisions.all(),
                     self.characterorderrevisions.all(),)
 
+        # only single issue_add's can have
+        # publishercodenumberrevisions and externallinkrevisions
+        if self.change_type == CTYPES['issue_add'] and \
+           self.issuerevisions.count() == 1:
+            return (self.issuerevisions.all().select_related('issue',
+                                                             'series'),
+                    self.issuecreditrevisions.all(),
+                    self.publishercodenumberrevisions.all(),
+                    self.externallinkrevisions.all())
+
+        # issue_add's with multiple revisions have no
+        # publishercodenumberrevisions or externallinkrevisions,
+        # so we don't include them and treat them as issue bulk changes.
         if self.change_type in [CTYPES['issue_add'], CTYPES['issue_bulk']]:
-            if self.issuerevisions.all().count() == 1 and \
-               self.issuerevisions.get().variant_of:
-                return (self.issuerevisions.all(),
-                        self.issuecreditrevisions.all(),
-                        self.storyrevisions.all(),
-                        self.storycreditrevisions.all(),
-                        self.storycharacterrevisions.all(),
-                        self.storygrouprevisions.all(),
-                        self.coverrevisions.all(),
-                        self.reprintrevisions.all(),
-                        self.publishercodenumberrevisions.all(),
-                        self.externallinkrevisions.all(),
-                        self.characterorderrevisions.all(),)
-            elif self.change_type == CTYPES['issue_add']:
-                return (self.issuerevisions.all().select_related('issue',
-                                                                 'series'),
-                        self.issuecreditrevisions.all(),
-                        self.publishercodenumberrevisions.all(),
-                        self.externallinkrevisions.all())
-            elif self.issuerevisions.all().count() == 1:
-                return (self.issuerevisions.all(),
-                        self.issuecreditrevisions.all(),
-                        self.publishercodenumberrevisions.all())
-            else:
-                return (self.issuerevisions.all().select_related('issue',
-                                                                 'series'),
-                        self.issuecreditrevisions.all(),)
+            return (self.issuerevisions.all().select_related('issue',
+                                                             'series'),
+                    self.issuecreditrevisions.all(),)
+
         if self.change_type == CTYPES['cover']:
             return (self.coverrevisions.all(),
                     self.issuerevisions.all(),
@@ -7717,7 +7710,8 @@ class PreviewStory(Story):
         # Bound each query's IN lists on large issues.
         source_ids = list(candidates)
         for offset in range(0, len(source_ids), 250):
-            batch = {pk: candidates[pk] for pk in source_ids[offset:offset + 250]}
+            batch = {pk: candidates[pk] for
+                     pk in source_ids[offset:offset + 250]}
             PreviewStory._prepare_reprint_batch(batch)
 
     @staticmethod
@@ -7735,7 +7729,8 @@ class PreviewStory(Story):
             | models.Q(origin_revision_id__in=by_revision)
             | models.Q(target_revision_id__in=by_revision)
         ).order_by().values_list(
-            'origin_id', 'target_id', 'origin_revision_id', 'target_revision_id')
+            'origin_id', 'target_id',
+            'origin_revision_id', 'target_revision_id')
         for origin, target, origin_revision, target_revision in active:
             for pk in (origin, target, by_revision.get(origin_revision),
                        by_revision.get(target_revision)):
@@ -7776,7 +7771,8 @@ class PreviewStory(Story):
                 continue
             story._preview_reprint_rows = (from_rows, to_rows)
             ignore = () if story.type_id in (
-                STORY_TYPES['preview'], STORY_TYPES['comics-form ad']) else AD_TYPES
+                STORY_TYPES['preview'],
+                STORY_TYPES['comics-form ad']) else AD_TYPES
             story._preview_reprint_count = len(from_rows) + len({
                 edge.target_issue_id for edge in to_rows
                 if edge.target is None or edge.target.type_id not in ignore
