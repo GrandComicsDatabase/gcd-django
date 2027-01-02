@@ -37,13 +37,14 @@ def site_languages(context):
     """
     The languages of settings.LANGUAGES in the order of the menu, each with
     its code, its name in itself and the link that chooses it. The link
-    keeps the address and its parameters. The page of a POST has no address
-    to come back to: its links go to the start page.
+    keeps the address and its parameters. A page of a POST, or one made
+    without a request, has no address to come back to: its links go to the
+    start page.
     """
-    request = context['request']
+    request = context.get('request')
     languages = []
     for code, name in settings.LANGUAGES:
-        if request.method == 'POST':
+        if request is None or request.method == 'POST':
             link = '%s?lang=%s' % (reverse('home'), code)
         else:
             parameters = request.GET.copy()

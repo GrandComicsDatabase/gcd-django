@@ -305,6 +305,13 @@ def test_page_of_a_post_goes_to_the_start_page(client):
     assert _menu(response.content).links['it'] == '/?lang=it'
 
 
+def test_menu_without_a_request_goes_to_the_start_page():
+    """A menu that no address asked for has no page to come back to."""
+    content = render_to_string('gcd/bits/language_menu.html')
+
+    assert content.count('href="/?lang=it"') == 1
+
+
 @pytest.mark.django_db
 def test_back_to_english(client):
     """English is in the list of every other language and ends the choice."""
