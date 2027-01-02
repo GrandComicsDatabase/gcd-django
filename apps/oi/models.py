@@ -358,8 +358,11 @@ class Changeset(models.Model):
         self._inline_revision = None
 
     def _revision_sets(self):
-        if self.change_type in [CTYPES['issue'], CTYPES['variant_add'],
-                                CTYPES['two_issues']]:
+        if (self.change_type in [CTYPES['issue'], CTYPES['variant_add'],
+                                 CTYPES['two_issues']] or
+            (self.change_type == CTYPES['issue_add'] and
+             self.issuerevisions.count() == 1 and
+             self.issuerevisions.get().variant_of)):
             return (self.issuerevisions.all(),
                     self.issuecreditrevisions.all(),
                     self.storyrevisions.all(),
@@ -372,34 +375,24 @@ class Changeset(models.Model):
                     self.externallinkrevisions.all(),
                     self.characterorderrevisions.all(),)
 
+        # only single issue_add's can have
+        # publishercodenumberrevisions and externallinkrevisions
+        if self.change_type == CTYPES['issue_add'] and \
+           self.issuerevisions.count() == 1:
+            return (self.issuerevisions.all().select_related('issue',
+                                                             'series'),
+                    self.issuecreditrevisions.all(),
+                    self.publishercodenumberrevisions.all(),
+                    self.externallinkrevisions.all())
+
+        # issue_add's with multiple revisions have no
+        # publishercodenumberrevisions or externallinkrevisions,
+        # so we don't include them and treat them as issue bulk changes.
         if self.change_type in [CTYPES['issue_add'], CTYPES['issue_bulk']]:
-            if self.issuerevisions.all().count() == 1 and \
-               self.issuerevisions.get().variant_of:
-                return (self.issuerevisions.all(),
-                        self.issuecreditrevisions.all(),
-                        self.storyrevisions.all(),
-                        self.storycreditrevisions.all(),
-                        self.storycharacterrevisions.all(),
-                        self.storygrouprevisions.all(),
-                        self.coverrevisions.all(),
-                        self.reprintrevisions.all(),
-                        self.publishercodenumberrevisions.all(),
-                        self.externallinkrevisions.all(),
-                        self.characterorderrevisions.all(),)
-            elif self.change_type == CTYPES['issue_add']:
-                return (self.issuerevisions.all().select_related('issue',
-                                                                 'series'),
-                        self.issuecreditrevisions.all(),
-                        self.publishercodenumberrevisions.all(),
-                        self.externallinkrevisions.all())
-            elif self.issuerevisions.all().count() == 1:
-                return (self.issuerevisions.all(),
-                        self.issuecreditrevisions.all(),
-                        self.publishercodenumberrevisions.all())
-            else:
-                return (self.issuerevisions.all().select_related('issue',
-                                                                 'series'),
-                        self.issuecreditrevisions.all(),)
+            return (self.issuerevisions.all().select_related('issue',
+                                                             'series'),
+                    self.issuecreditrevisions.all(),)
+
         if self.change_type == CTYPES['cover']:
             return (self.coverrevisions.all(),
                     self.issuerevisions.all(),
@@ -4465,6 +4458,40 @@ class IssueRevision(Revision):
             ('indicia_printer',),
         })
 
+    @property
+    def active_credits(self):
+        """
+        The credits of the issue with this revision. The Preview shows them
+        (PreviewIssue), Compare Changes shows them as the Editing value
+        (field_value), compare_changes compares the Editing of a later
+        revision with them, and Copy Selected Values copies them
+        (compare_issues_copy). A bulk change without credit revisions
+        keeps the credits of the issue: while it is open the credits of the
+        issue now, after its approval or discard the credits of the latest
+        approved revision of the issue up to it that is not of such a bulk
+        change. One query finds that revision and reads its credits with
+        their creators, so that bulk changes in a row and more credits do
+        not add queries.
+        """
+        if self.changeset.change_type == CTYPES['issue_bulk'] and \
+           not self.changeset.issuecreditrevisions.exists():
+            if self.committed is None:
+                credits = self.issue.active_credits
+            else:
+                with_credits = ~models.Q(
+                  changeset__change_type=CTYPES['issue_bulk']) | \
+                  models.Exists(IssueCreditRevision.objects.filter(
+                    changeset=models.OuterRef('changeset')))
+                kept_by = IssueRevision.objects.filter(
+                  with_credits, issue=self.issue_id,
+                  changeset__state=states.APPROVED,
+                  created__lte=self.created).order_by('-created', '-id')
+                credits = IssueCreditRevision.objects.filter(
+                  issue_revision=models.Subquery(
+                    kept_by.values('id')[:1])).exclude(deleted=True)
+            return credits.select_related('creator__creator')
+        return self.issue_credit_revisions.exclude(deleted=True)
+
     def compare_changes(self, compare_revision=None):
         super(IssueRevision, self).compare_changes(
           compare_revision=compare_revision)
@@ -4477,7 +4504,7 @@ class IssueRevision(Revision):
             if not compare_revision:
                 compare_revision = self.previous()
             if not credits and compare_revision and \
-               compare_revision.issue_credit_revisions.filter(
+               compare_revision.active_credits.filter(
                   credit_type__id=6).exists():
                 # compare against other issue, either we get it or we fetch it
                 self.changed['editing'] = True
@@ -5521,11 +5548,21 @@ class PreviewIssue(Issue):
 
     @property
     def credits(self):
-        return self.revision.issue_credit_revisions.exclude(deleted=True)
+        """
+        The credits of the issue with the previewed revision, for the
+        editing credits that show_credit (apps/gcd/templatetags/credits.py)
+        shows on the Preview page.
+        """
+        return self.revision.active_credits
 
     @property
     def active_credits(self):
-        return self.revision.issue_credit_revisions.exclude(deleted=True)
+        """
+        The credits of the issue with the previewed revision. They take the
+        place of Issue.active_credits, so that code which reads the active
+        credits of the issue of a Preview page gets those of the revision.
+        """
+        return self.revision.active_credits
 
     def active_printers(self):
         return self.revision.indicia_printer.all()
@@ -7717,7 +7754,8 @@ class PreviewStory(Story):
         # Bound each query's IN lists on large issues.
         source_ids = list(candidates)
         for offset in range(0, len(source_ids), 250):
-            batch = {pk: candidates[pk] for pk in source_ids[offset:offset + 250]}
+            batch = {pk: candidates[pk] for
+                     pk in source_ids[offset:offset + 250]}
             PreviewStory._prepare_reprint_batch(batch)
 
     @staticmethod
@@ -7735,7 +7773,8 @@ class PreviewStory(Story):
             | models.Q(origin_revision_id__in=by_revision)
             | models.Q(target_revision_id__in=by_revision)
         ).order_by().values_list(
-            'origin_id', 'target_id', 'origin_revision_id', 'target_revision_id')
+            'origin_id', 'target_id',
+            'origin_revision_id', 'target_revision_id')
         for origin, target, origin_revision, target_revision in active:
             for pk in (origin, target, by_revision.get(origin_revision),
                        by_revision.get(target_revision)):
@@ -7776,7 +7815,8 @@ class PreviewStory(Story):
                 continue
             story._preview_reprint_rows = (from_rows, to_rows)
             ignore = () if story.type_id in (
-                STORY_TYPES['preview'], STORY_TYPES['comics-form ad']) else AD_TYPES
+                STORY_TYPES['preview'],
+                STORY_TYPES['comics-form ad']) else AD_TYPES
             story._preview_reprint_count = len(from_rows) + len({
                 edge.target_issue_id for edge in to_rows
                 if edge.target is None or edge.target.type_id not in ignore
