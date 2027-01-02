@@ -58,30 +58,46 @@
   {% else %}
   <form action="https://my.comics.org{{ select_url }}" method="get">
   {% endif %}
+    {% capture button %}
     <button class="mx-0 my-1 w-full btn btn-blue-editing"
       type="submit" name="submit"
       value="{% trans 'Select Issues From This Series' %}"
       >{% trans 'Select Issues From This Series' %}</button>
+    {% endcapture %}
+    {% capture which_issues %}
     <select class="ms-1" name="which_issues">
       <option value="base_issues">{% trans "without variants" %}</option>
       <option value="all_issues">{% trans "with variants" %}</option>
       <option value="variant_issues">{% trans "only variants" %}</option>
     </select>
-  {% trans "to add." %}
+    {% endcapture %}
+    {# Translators: button is "Select Issues From This Series". #}
+    {% blocktrans trimmed %}
+      {{ button }} {{ which_issues }} to add.
+    {% endblocktrans %}
   </form>
   <form method="POST" action="{% url 'my_series_issues' series_id=series.id %}">
     {% csrf_token %}
     <div>
+      {% capture button %}
       <button class="mt-1 m-0 w-full btn btn-blue-editing"
         type="submit" name="confirm_selection"
         value="{% trans 'Add All Issues' %}"
         >{% trans 'Add All Issues' %}</button>
-      <span class="ms-1">{% trans "(without variants) to" %}</span>
+      {% endcapture %}
+      {% capture collections %}
       <select class="ms-1" name="collection_id">
     {% for col_item in request.user.collector.ordered_collections %}
         <option value="{{ col_item.id }}" {% if request.session.collection_id == col_item.id %}selected{% endif %}>{{ col_item.name }}</option>
     {% endfor %}
       </select>
+      {% endcapture %}
+      {# Translators: button is "Add All Issues". #}
+      {% blocktrans trimmed %}
+        {{ button }}
+        <span class="ms-1">(without variants) to</span>
+        {{ collections }}
+      {% endblocktrans %}
     </div>
   </form>
   <form method="POST" enctype="multipart/form-data"

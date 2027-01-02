@@ -1,6 +1,8 @@
 <nav class="flex items-center justify-between flex-wrap bg-blue-100 px-1 lg:px-3">
     <div class="flex-1 font-bold text-lg">
+  {% if not heading_has_count %}
   {{ page.start_index }} to {{ page.end_index }} of {{ page.paginator.count }} {{ item_name }}{{ page.paginator.count|pluralize:plural_suffix }}
+  {% endif %}
   {{ heading }}
     </div>
   {% include "gcd/bits/tw_pagination_bar.html" %}

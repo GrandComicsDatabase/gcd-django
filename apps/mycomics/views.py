@@ -45,7 +45,7 @@ from apps.mycomics.models import Collection, CollectionItem, Subscription, \
                                  Location, PurchaseLocation, \
                                  ReadingOrder, ReadingOrderItem, \
                                  CollectionItemFilter
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, ngettext
 
 INDEX_TEMPLATE = 'mycomics/index.html'
 COLLECTION_TEMPLATE = 'mycomics/tw_collection.html'
@@ -974,19 +974,23 @@ def select_issues_from_preselection(request, issues, cancel,
     if collection_id_list:
         data['collection_id_list'] = collection_id_list
     select_key = store_select_data(request, None, data)
+    # all issues are on one page
+    count = issues.count()
+    heading = ngettext('1 to %(count)d of %(count)d issue found that can be '
+                       'selected for import.',
+                       '1 to %(count)d of %(count)d issues found that can be '
+                       'selected for import.', count) % {'count': count}
     context = {'select_key': select_key,
                'multiple_selects': True,
-               'item_name': 'issue',
-               'plural_suffix': 's',
                'no_bulk_edit': True,
                'all_pre_selected': True,
-               # Translators: it follows "N issues" in the list header.
-               'heading': _('found that can be selected for import.'),
+               'heading': heading,
+               'heading_has_count': True,
                'not_found': not_found
                }
     return paginate_response(request, issues,
                              'gcd/search/issue_list.html', context,
-                             per_page=issues.count())
+                             per_page=count)
 
 
 def file_len(fname):

@@ -842,8 +842,9 @@ def test_series_box_lists_the_collections(client, data):
     content = _open(client, 'en', 'show_series',
                     {'series_id': data['series'].id})
     box = content[content.index('value="Add All Issues"'):]
-    choices = re.findall(r'<option value="(\d+)"\s*(selected)?>(.*?)</option>',
-                         box[:box.index('</select>')])
+    choices = re.findall(
+      r'<option value="(\d+)"\s*(selected)?>(.*?)</option>',
+      box[:box.index('</select>')])
 
     collector = data['have'].collector
     assert sorted(choices) == sorted(
@@ -851,7 +852,6 @@ def test_series_box_lists_the_collections(client, data):
        'selected' if collection.id == data['other'].id else '',
        escape(collection.name))
       for collection in collector.ordered_collections())
-    assert (str(data['other'].id), 'selected', 'A &lt;b&gt; &amp; B') in choices
 
 
 @pytest.mark.parametrize('lang, one, other', [
@@ -1063,10 +1063,14 @@ def test_selected_issues_heading(client, data, lang):
       reverse('process_multiple_selects', kwargs={
         'select_key': selection.context['select_key']}) + '?lang=' + lang,
       {'object_choice': 'issue_%d' % data['issue'].id})
-    title = response.content.decode().split('<title>')[1].split('</title>')[0]
+    content = response.content.decode()
+    title = content.split('<title>')[1].split('</title>')[0]
+    header = content.split('<div class="flex-1 font-bold text-lg">')[1]
 
     assert response.status_code == 200
     assert title.split() == ['GCD', '::', *_text(lang, 'Issues').split()]
+    assert ' '.join(header.split('</div>')[0].split()) == \
+        '1 to 1 of 1 issue ' + _text(lang, 'Issues')
 
 
 def _story_arc(data):

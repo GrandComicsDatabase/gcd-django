@@ -10,6 +10,31 @@ from apps.mycomics.models import Collection
 register = template.Library()
 
 
+class CaptureNode(template.Node):
+    """Keeps the output of its block in a variable of the template."""
+    def __init__(self, nodelist, name):
+        self.nodelist = nodelist
+        self.name = name
+
+    def render(self, context):
+        context[self.name] = self.nodelist.render(context)
+        return ''
+
+
+@register.tag
+def capture(parser, token):
+    """
+    {% capture name %} ... {% endcapture %} shows nothing and keeps the
+    block as the variable name. A blocktrans can hold no other tag, so a
+    button or a list of choices inside a sentence is kept this way first
+    and is then a placeholder of the sentence.
+    """
+    tag, name = token.split_contents()
+    nodelist = parser.parse(('endcapture',))
+    parser.delete_first_token()
+    return CaptureNode(nodelist, name)
+
+
 @register.filter
 def subscribed(series, user):
     return series.subscription_set.filter(collection__collector__user=user)
