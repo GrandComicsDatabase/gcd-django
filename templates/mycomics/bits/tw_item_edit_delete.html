@@ -1,0 +1,12 @@
+{% load i18n %}
+{% comment %}
+The Edit and Delete buttons of an item page of My Comics: edit and delete
+are the addresses of the two dialogs, delete_text names the second button.
+{% endcomment %}
+<a class="btn-blue-editing w-48" href="{{ edit }}" hx-get="{{ edit }}"
+   hx-target="body" hx-swap="beforeend"
+   hx-trigger="click, load[location.hash == '#edit-item']"
+  >{% trans "Edit" %}</a>
+<button class="btn-blue-editing w-48" type="button"
+        hx-get="{{ delete }}" hx-target="body" hx-swap="beforeend"
+  >{{ delete_text }}</button>

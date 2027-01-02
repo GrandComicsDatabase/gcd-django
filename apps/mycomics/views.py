@@ -67,6 +67,8 @@ COLLECTION_SUBSCRIPTIONS_TEMPLATE = 'mycomics/collection_subscriptions.html'
 READING_ORDER_TEMPLATE = 'mycomics/tw_reading_order.html'
 READING_ORDER_LIST_TEMPLATE = 'mycomics/reading_orders.html'
 READING_ORDER_ITEM_TEMPLATE = 'mycomics/reading_order_item.html'
+READING_ORDER_ITEM_DELETE_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_reading_order_item_delete_modal.html'
 MESSAGE_TEMPLATE = 'mycomics/message.html'
 SETTINGS_TEMPLATE = 'mycomics/settings.html'
 DEFAULT_PER_PAGE = 25
@@ -1503,6 +1505,9 @@ def add_single_issue_to_reading_order(request, issue_id):
 
 
 def view_reading_order_item(request, item_id, reading_order_id):
+    """The page of an item of a reading list, for the owner of the list
+    and, when the list is public, for every visitor. It is the page of a
+    collection item, with the reading list as its collection."""
     reading_order = get_object_or_404(ReadingOrder, id=reading_order_id)
     collector = reading_order.collector
     if request.user.is_authenticated and \
@@ -1524,8 +1529,6 @@ def view_reading_order_item(request, item_id, reading_order_id):
 
     item_after = reading_order.items.filter(
       sequence_number__gt=item.sequence_number).first()
-
-    item_form = ReadingOrderItemForm(instance=item)
 
     if request.user.is_authenticated and \
        collector == request.user.collector:
@@ -1552,16 +1555,19 @@ def view_reading_order_item(request, item_id, reading_order_id):
 
     return render(request, READING_ORDER_ITEM_TEMPLATE,
                   {'item': item,
-                   'item_form': item_form,
                    'item_before': item_before,
                    'item_after': item_after,
                    'collection_link': collection_link,
-                   'reading_order': reading_order,
+                   'collection': reading_order,
                    'other_links': other_links, })
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def save_reading_order_item(request, item_id, reading_order_id):
+    """The edit page of an item of a reading list; a valid POST saves it.
+    The Edit button of the item page asks it with htmx for the same form
+    in a dialog."""
     reading_order = get_object_or_404(ReadingOrder, id=reading_order_id)
     collector = reading_order.collector
     if request.user.is_authenticated and \
@@ -1586,28 +1592,30 @@ def save_reading_order_item(request, item_id, reading_order_id):
 
         if not item_form_valid:
             messages.error(request, _('Some data was entered incorrectly.'))
-            return render(request, READING_ORDER_ITEM_TEMPLATE,
-                          {'item': item, 'item_form': item_form,
-                           'reading_order': reading_order})
-        item = item_form.save(commit=False)
-        item.save()
-        messages.success(request, _('Item %s saved.') %
-                         esc(item.issue.full_name()))
+        else:
+            item = item_form.save(commit=False)
+            item.save()
+            messages.success(request, _('Item %s saved.') %
+                             esc(item.issue.full_name()))
 
-        return HttpResponseRedirect(
-            urlresolvers.reverse('view_reading_order',
-                                 kwargs={'reading_order_id':
-                                         reading_order_id}))
-    else:
-        return render(request, TW_GENERIC_FORM_TEMPLATE,
-                      {'form': item_form,
-                       'heading': _('Editing Reading List Item: %(issue)s') % {
-                         'issue': item.issue.full_name()}})
+            return HttpResponseRedirect(
+                urlresolvers.reverse('view_reading_order',
+                                     kwargs={'reading_order_id':
+                                             reading_order_id}))
+
+    return render(request, generic_form_template(request),
+                  {'form': item_form,
+                   'heading': _('Editing Reading List Item: %(issue)s') % {
+                     'issue': item.issue.full_name()}})
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def delete_reading_order_item(request, item_id, reading_order_id):
-    if request.method != 'POST':
+    """Removes an item from a reading list of its owner. The Delete button
+    of the item page asks it with htmx for the dialog that posts here;
+    Remove of the reading list page posts with htmx."""
+    if request.method != 'POST' and not request.headers.get('HX-Request'):
         raise ErrorWithMessage("This page may only be accessed through the "
                                "proper form.")
 
@@ -1616,6 +1624,9 @@ def delete_reading_order_item(request, item_id, reading_order_id):
                                                 request.user.collector)
 
     check_item_is_in_reading_order(request, item, reading_order)
+    if request.method != 'POST':
+        return render(request, READING_ORDER_ITEM_DELETE_DIALOG_TEMPLATE,
+                      {'item': item, 'reading_order': reading_order})
 
     item.delete()
     messages.success(
@@ -1623,8 +1634,12 @@ def delete_reading_order_item(request, item_id, reading_order_id):
       mark_safe(_("Item <b>%s</b> removed from Reading List %s") % (
                   esc(item.issue.full_name()),
                   esc(reading_order))))
-    response = HttpResponse(urlresolvers.reverse('view_reading_order',
-                            kwargs={'reading_order_id': reading_order.id}))
+    if not request.headers.get('HX-Request'):
+        return HttpResponseRedirect(
+          urlresolvers.reverse('view_reading_order',
+                               kwargs={'reading_order_id':
+                                       reading_order.id}))
+    response = HttpResponse()
     response['HX-Refresh'] = 'true'
     return response
 

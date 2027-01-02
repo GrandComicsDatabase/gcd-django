@@ -1,0 +1,17 @@
+{% load i18n %}
+{% comment %}
+The links from an item page of My Comics to the items before and after
+it: before and after are their addresses, empty when there is none.
+{% endcomment %}
+<div>
+{% if before %}
+  <a class="navigation-bar-box-link hover:bg-red-300 py-1 rounded-s-lg"
+     href="{{ before }}"
+     aria-label="{% trans "Previous item" %}">&#5176;</a>
+{% endif %}
+{% if after %}
+  <a class="navigation-bar-box-link hover:bg-red-300 py-1 rounded-e-lg"
+     href="{{ after }}"
+     aria-label="{% trans "Next item" %}">&#5171;</a>
+{% endif %}
+</div>
