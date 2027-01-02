@@ -31,8 +31,12 @@ VISITOR = SEARCH + MENUS + ('Sign Up', 'Log In')
 STAFF = SEARCH + MENUS + ('Editing', 'Profile', 'Admin', 'Log Out')
 COLLECTOR = SEARCH + MENUS + ('Collections', 'Profile', 'Log Out')
 LICENSE = 'Creative Commons License'
-# The same in every language: the logo of the site and a code.
-CODES = {'GCD', 'ISBN'}
+# The same in every language: the logo of the site, a code and the language
+# menu, which names each language in itself.
+CODES = {'GCD', 'ISBN', '▼', 'Deutsch', 'English', 'Italiano', 'Nederlands',
+         'Português', 'Svenska'}
+# What a screen reader says for the button of the language menu.
+LANGUAGE = 'Language'
 
 
 def _italian(text):
@@ -126,7 +130,7 @@ def italian(settings, tmp_path):
     """
     catalog = polib.POFile()
     catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
-    for text in sorted(set(VISITOR + STAFF + COLLECTOR + (LICENSE,))):
+    for text in sorted(set(VISITOR + STAFF + COLLECTOR + (LICENSE, LANGUAGE))):
         catalog.append(polib.POEntry(msgid=text, msgstr=_italian(text)))
     folder = tmp_path / 'it' / 'LC_MESSAGES'
     folder.mkdir(parents=True)
@@ -153,7 +157,9 @@ def test_top_bar_of_a_visitor_in_italian(client, italian):
     """
     page = _read(client, PAGE + '?lang=it')
 
-    assert set(page.texts) == _shown(map(_italian, VISITOR)) | CODES
+    assert set(page.texts) == (
+        _shown(map(_italian, VISITOR)) | CODES
+        | {_italian(LANGUAGE) + ': Italiano'})
 
 
 @pytest.mark.django_db
@@ -164,7 +170,9 @@ def test_top_bar_of_a_staff_member_in_italian(client, italian):
 
     page = _read(client, PAGE + '?lang=it')
 
-    assert set(page.texts) == _shown(map(_italian, STAFF)) | CODES
+    assert set(page.texts) == (
+        _shown(map(_italian, STAFF)) | CODES
+        | {_italian(LANGUAGE) + ': Italiano'})
 
 
 @pytest.mark.django_db
@@ -172,7 +180,9 @@ def test_top_bar_of_my_comics_in_italian(client, italian, my_comics):
     """The collections button of My Comics is in Italian."""
     page = _read(client, PAGE + '?lang=it')
 
-    assert set(page.texts) == _shown(map(_italian, COLLECTOR)) | CODES
+    assert set(page.texts) == (
+        _shown(map(_italian, COLLECTOR)) | CODES
+        | {_italian(LANGUAGE) + ': Italiano'})
 
 
 @pytest.mark.django_db
@@ -183,8 +193,9 @@ def test_license_image_in_italian(client, italian):
 
 @pytest.mark.django_db
 def test_english_page_keeps_its_texts(client, italian):
-    """In English the bar and the footer show the same texts as before."""
+    """In English the bar and the footer show the texts as written."""
     page = _read(client, PAGE)
 
-    assert set(page.texts) == _shown(VISITOR) | CODES
+    assert set(page.texts) == _shown(VISITOR) | CODES | {
+        LANGUAGE + ': English'}
     assert page.license == LICENSE

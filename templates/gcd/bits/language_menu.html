@@ -1,0 +1,36 @@
+{% load i18n %}
+{% load languages %}
+{% comment %}
+The language menu of the top bar: the heading names the language in use, the
+list the other languages of the site, each in its own language. It opens
+without a script; the script of tw_search_bar.html closes it. With in_menu the
+list pushes down the next entries of the menu that holds it. Without a request
+no language is in use and no page can open again: there is no menu.
+{% endcomment %}
+{% if request %}
+{% site_languages as languages %}
+{% language_in_use as in_use %}
+<details class="language-menu relative z-50">
+  <summary aria-label="{% trans 'Language' %}: {{ in_use.name }}"
+    class="flex items-center gap-1 px-3 lg:px-2 py-1 rounded list-none
+      cursor-pointer {% if MYCOMICS %} hover:bg-red-900 {% else %}
+      hover:bg-blue-700 {% endif %}">
+    <span lang="{{ in_use.code }}">{{ in_use.name }}</span>
+    <span aria-hidden="true">▼</span>
+  </summary>
+  <div {% if not in_menu %} class="absolute right-0 rounded-b-lg pb-2 w-48
+    {% if MYCOMICS %} bg-my-comics {% else %} bg-gcd {% endif %}"
+    {% endif %}>
+  {% for language in languages %}
+    {% if language.code != in_use.code %}
+    <a href="{{ language.link }}" lang="{{ language.code }}"
+      hreflang="{{ language.code }}"
+      class="block {% if in_menu %} px-6 {% else %} px-3 {% endif %} py-1
+        {% if MYCOMICS %} hover:bg-red-900 {% else %}
+        hover:bg-blue-700 {% endif %} hover:no-underline text-white
+        visited:text-white">{{ language.name }}</a>
+    {% endif %}
+  {% endfor %}
+  </div>
+</details>
+{% endif %}

@@ -32,6 +32,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 
 from django_contact_form.views import ContactFormView
 
+from apps.gcd.locale_query import LANGUAGE_SESSION_KEY
 from apps.indexer.models import Indexer, Error
 from apps.indexer.forms import ProfileForm, RegistrationForm, \
                                LongUsernameAuthenticationForm
@@ -175,13 +176,17 @@ def logout(request):
     """
     Handle logout.  Prevent GET requests from having side effects (such as
     logging the user out).  Don't leave the site on a user's error message
-    after the user logs out.
+    after the user logs out.  The language the reader chose stays.
     """
     if request.method == 'POST':
         next_page = request.POST['next']
         if re.match(urlresolvers.reverse('error'), next_page):
             next_page = '/'
-        return LogoutView.as_view(next_page=next_page)(request)
+        language = request.session.get(LANGUAGE_SESSION_KEY)
+        response = LogoutView.as_view(next_page=next_page)(request)
+        if language:
+            request.session[LANGUAGE_SESSION_KEY] = language
+        return response
 
     elif request.user.is_authenticated:
         return render_error(request,
