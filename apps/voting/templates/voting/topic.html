@@ -46,6 +46,10 @@ This is a secret ballot, and the voting system does not keep direct links betwee
 voters and votes in order to preserve secrecy.  You will receive an email
 confirming your vote, with data that the voting administrator can use to identify
 your vote if there is any problem with it.
+
+If you wish to change your vote, please
+<a href="mailto:{{ settings.EMAIL_VOTING_ADMIN }}">contact an administrator</a>.
+
       {% else %}
 Your current vote{{ votes.count|pluralize }}:
         {% if topic.vote_type.max_votes == 1 %}
@@ -76,15 +80,9 @@ Your current vote{{ votes.count|pluralize }}:
           {% endif %}
         {% endif %}
       {% endif %}
-
-      {% if topic.agenda.secret_ballot %}
-If you wish to change your vote, please
-<a href="mailto:{{ settings.EMAIL_VOTING_ADMIN }}">contact an administrator</a>.
-Vote changing will be implemented in the future.
-      {% endif %}
     {% endif %}
 
-    {% if topic.pending %}
+    {% if topic.pending and not closed %}
 This topic is awaiting verification by a vote administrator.  Email will
 be sent to the appropriate list when it is available for voting.
     {% endif %}
