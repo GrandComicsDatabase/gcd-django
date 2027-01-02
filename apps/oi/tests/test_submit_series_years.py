@@ -600,3 +600,43 @@ def test_two_open_questions_keep_their_own_comments(
 
     form = _confirm_form(again.content.decode())
     assert form['hidden']['comments'] == COMMENT
+
+
+@pytest.mark.django_db
+def test_discarded_change_shows_no_question(client, indexer, series):
+    '''The change is discarded while its question is open: a reload of the
+    page asks nothing, since only an open change can be submitted.'''
+    changeset = _open_change(series, indexer, year_began=1965)
+    page = _submit(client, indexer, changeset)
+    _assert_asks(page, changeset)
+    changeset.discard(discarder=indexer)
+
+    response = client.get(page.wsgi_request.get_full_path())
+
+    content = response.content.decode()
+    assert QUESTION not in content
+    assert 'only be accessed through the proper form' in content
+
+
+@pytest.mark.django_db
+def test_corrected_year_goes_back_to_the_change(client, indexer, series):
+    '''The year is corrected while the question is open: a reload of the
+    page has nothing to ask. It opens the change again, which shows the
+    typed comment once, as after Cancel.'''
+    changeset = _open_change(series, indexer, year_began=1965)
+    page = _submit(client, indexer, changeset)
+    _assert_asks(page, changeset)
+    revision = changeset.seriesrevisions.get()
+    revision.year_began = 1975
+    revision.save()
+    url = page.wsgi_request.get_full_path()
+
+    response = client.get(url, follow=True)
+    client.get(url)
+
+    assert response.redirect_chain == [
+      (reverse('edit', kwargs={'id': changeset.id}), 302)]
+    assert response.content.decode().count(COMMENT) == 1
+    assert changeset.comments.get().text == COMMENT
+    changeset.refresh_from_db()
+    assert changeset.state == states.OPEN
