@@ -4,16 +4,20 @@ issue while one issue is added.
 
 The approval of the change writes each row to the issue, a discard marks the
 row as discarded, and Compare Changes shows it under the name of the issue.
-Issues that are added or changed together take no such rows, and their edit
-pages do not offer them.
+Issues that are added or changed together, and a variant that is added with
+the upload of its cover, take no such rows, and their edit pages do not offer
+them.
 """
+import io
 import re
 from urllib.parse import urlencode
 
 import pytest
+from PIL import Image
 
 from django.contrib.auth.models import Permission, User
 from django.contrib.contenttypes.models import ContentType
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.http import QueryDict
 from django.test import Client
@@ -135,6 +139,18 @@ def _offered_rows(client, changeset, issue_number):
     html = page.content.decode()
     assert 'name="page_count"' in html
     return [rows for rows in (CODE_ROWS, LINK_ROWS) if rows in html]
+
+
+def _typed_rows():
+    """Return the data of a request that adds a code number and a link."""
+    return {'%s-TOTAL_FORMS' % CODE_ROWS: '1',
+            '%s-INITIAL_FORMS' % CODE_ROWS: '0',
+            '%s-0-number' % CODE_ROWS: CODE,
+            '%s-0-number_type' % CODE_ROWS: CodeNumberType.objects.get().id,
+            '%s-TOTAL_FORMS' % LINK_ROWS: '1',
+            '%s-INITIAL_FORMS' % LINK_ROWS: '0',
+            '%s-0-link' % LINK_ROWS: LINK,
+            '%s-0-site' % LINK_ROWS: ExternalSite.objects.get().id}
 
 
 def _press(client, changeset, button):
@@ -313,19 +329,9 @@ def test_issues_changed_together_take_no_rows(indexer, approver, issue,
     other fields are saved and approved.
     """
     changeset = open_change(indexer, issue)
-    posted = {'%s-TOTAL_FORMS' % CODE_ROWS: '1',
-              '%s-INITIAL_FORMS' % CODE_ROWS: '0',
-              '%s-0-number' % CODE_ROWS: CODE,
-              '%s-0-number_type' % CODE_ROWS:
-              CodeNumberType.objects.get().id,
-              '%s-TOTAL_FORMS' % LINK_ROWS: '1',
-              '%s-INITIAL_FORMS' % LINK_ROWS: '0',
-              '%s-0-link' % LINK_ROWS: LINK,
-              '%s-0-site' % LINK_ROWS: ExternalSite.objects.get().id}
-
     for number in numbers:
         assert _offered_rows(indexer, changeset, number) == []
-        _edit(indexer, changeset, number, page_count=36, **posted)
+        _edit(indexer, changeset, number, page_count=36, **_typed_rows())
     _press(indexer, changeset, 'submit')
     _approve(approver, changeset)
 
@@ -333,6 +339,33 @@ def test_issues_changed_together_take_no_rows(indexer, approver, issue,
     for number in numbers:
         assert Issue.objects.get(number=number).page_count == 36
         assert _stored(number) == ([], [])
+
+
+def test_upload_of_a_variant_cover_takes_no_rows(indexer, issue, tmp_path,
+                                                 settings):
+    """
+    "Edit Issue Fields" of the variant that the upload of a cover adds
+    offers no code numbers and no links, and stores none that are posted
+    nevertheless. The other fields are saved.
+    """
+    settings.MEDIA_ROOT = '%s/' % tmp_path
+    (tmp_path / 'img' / 'gcd' / 'new_covers').mkdir(parents=True)
+    scan = io.BytesIO()
+    Image.new('RGB', (600, 900), 'white').save(scan, 'JPEG')
+    indexer.post(
+      reverse('upload_variant', kwargs={'issue_id': issue.id}),
+      {'scan': SimpleUploadedFile('variant.jpg', scan.getvalue()),
+       'source': 'scanned myself', 'variant_name': 'Newsstand',
+       'comments': ''})
+    changeset = Changeset.objects.get(state=states.PENDING)
+    _press(indexer, changeset, 'retract')
+    assert changeset.state == states.OPEN
+
+    assert _offered_rows(indexer, changeset, issue.number) == []
+    _edit(indexer, changeset, issue.number, page_count=36, **_typed_rows())
+
+    assert changeset.issuerevisions.get().page_count == 36
+    assert _rows(changeset) == []
 
 
 @pytest.mark.parametrize('has_codes, offered', [
