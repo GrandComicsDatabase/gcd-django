@@ -1387,6 +1387,25 @@ def _aligned_page_count(page_count, uncertain=None):
                        hidden, shown)
 
 
+class IndexStatusPageData(tables.data.TableQuerysetData):
+    """
+    Rows of SeriesIndexStatusTable, where a page of a long series works out
+    the values of its own issues only: first the ids of the page are read,
+    for which the database needs just the sorted value of the other issues,
+    then the values of these ids. A download reads all rows at once.
+    """
+    def __getitem__(self, key):
+        if not isinstance(key, slice):
+            return super().__getitem__(key)
+        issue_ids = list(self.data.values_list('pk', flat=True)[key])
+        issues = self.data.order_by().in_bulk(issue_ids)
+        if len(issues) < len(issue_ids):
+            # an issue was deleted between the two queries: one query for
+            # the whole page leaves no gap
+            return super().__getitem__(key)
+        return [issues[issue_id] for issue_id in issue_ids]
+
+
 class SeriesIndexStatusTable(tables.Table):
     issue = tables.Column(accessor='number', order_by='sort_code',
                           verbose_name='Issue')
@@ -1413,6 +1432,18 @@ class SeriesIndexStatusTable(tables.Table):
     render_issue = SeriesDetailsIssueTable.render_issue
     value_issue = SeriesDetailsIssueTable.value_issue
     value_page_count = SeriesDetailsIssueTable.render_page_count
+
+    def __init__(self, *args, **kwargs):
+        """
+        End the order of each column with the order of the series, else the
+        pages repeat some issues and never show others.
+        """
+        super().__init__(*args, **kwargs)
+        for column in self.columns.iterall():
+            # the issue column has its own order, the sort code
+            if column.column.order_by is None:
+                column.column.order_by = tables.utils.OrderByTuple(
+                  (column.accessor, 'sort_code'))
 
     def render_page_count(self, record):
         return _aligned_page_count(record.page_count,
