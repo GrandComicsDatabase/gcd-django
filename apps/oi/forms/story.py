@@ -655,9 +655,10 @@ class StoryGroupRevisionForm(forms.ModelForm):
 
     group_name = forms.ModelChoiceField(
       queryset=GroupNameDetail.objects.all(),
-      widget=autocomplete.ModelSelect2(url='group_name_autocomplete',
-                                       forward=['language_code'],
-                                       attrs={'class': 'w-full'}),
+      widget=autocomplete.ModelSelect2(
+        url='group_name_autocomplete',
+        forward=['language_code'],
+        attrs={'class': 'w-full', 'data-minimum-input-length': 1}),
       required=True,
       help_text='By entering (any part of) a name select a group from the'
                 ' database.'
@@ -1147,7 +1148,7 @@ class StoryRevisionForm(KeywordBaseForm):
       queryset=GroupNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2(
         url='group_name_autocomplete',
-        attrs={'class': 'w-full'},
+        attrs={'class': 'w-full', 'data-minimum-input-length': 1},
         forward=['language_code']),
       help_text='Select a group and enter its characters.',
       label='b) Group',

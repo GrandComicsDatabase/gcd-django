@@ -9,7 +9,8 @@ from django.contrib.auth.decorators import login_required, \
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import BooleanField, Exists, ExpressionWrapper, \
-                             OuterRef, Q, Value, IntegerField, F
+                             OuterRef, Q, Value, IntegerField, F, Prefetch, \
+                             prefetch_related_objects
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, \
@@ -1297,6 +1298,13 @@ class GroupNameAutocomplete(LoginRequiredMixin,
         qs = _filter_and_sort(qs, self.q)
 
         return qs
+
+    def get_results(self, context):
+        """Load the groups and languages for just the visible names."""
+        groups = Group.objects.select_related('language')
+        prefetch_related_objects(context['object_list'],
+                                 Prefetch('group', queryset=groups))
+        return super().get_results(context)
 
 
 class UniverseAutocomplete(LoginRequiredMixin,
