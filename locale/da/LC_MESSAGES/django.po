@@ -342,7 +342,7 @@ msgstr "Indstillingerne er gemt."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1501
 msgid "Location saved."
-msgstr "Placeringen er gemt."
+msgstr "Stedet er gemt."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1504
@@ -352,7 +352,7 @@ msgstr "De indtastede data var forkerte."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1523
 msgid "Location deleted."
-msgstr "Placeringen er slettet."
+msgstr "Stedet er slettet."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/oi/views.py:230
@@ -1427,7 +1427,7 @@ msgstr "Læselister"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "Fjern placering"
+msgstr "Fjern sted"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
@@ -1437,7 +1437,7 @@ msgstr "Vil du fjerne denne placering?"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:19 templates/mycomics/settings.html:37
 msgid "This location is selected for some of your items."
-msgstr "Denne placering er valgt for nogle af dine eksemplarer."
+msgstr "Dette sted er valgt for nogle af dine eksemplarer."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:36
@@ -2033,7 +2033,7 @@ msgstr "Redaktion af nummeret"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Editing"
-msgstr "Redaktion af historier"
+msgstr "Redaktion af historien"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "credit"
@@ -3014,7 +3014,7 @@ msgstr "Til historiebue"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Sporingsnoter"
+msgstr "Noter om nummereringens fortsættelse"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -4078,8 +4078,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
-msgstr ""
-"Højeste antal reservationer af igangværende serier, du kan have ad gangen:"
+msgstr "Højeste antal løbende reservationer af serier, du kan have ad gangen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -4105,7 +4104,7 @@ msgstr "National placering:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "<span class=\"font-bold\">%(rank)s</span>. plads"
+msgstr "<span class=\"font-bold\">%(rank)s</span> plads"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -10090,7 +10089,7 @@ msgstr "Priser:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Sporing:"
+msgstr "Nummereringens fortsættelse:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -12352,7 +12351,7 @@ msgstr "Ikke reserveret"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
-msgstr "Nuværende"
+msgstr "Igangværende"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Count"
@@ -12468,7 +12467,7 @@ msgstr "kun tekstbaserede krediteringer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First line"
-msgstr "Første replik"
+msgstr "Første linje"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reprint Link Notes"
@@ -13495,7 +13494,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story editing"
-msgstr "Redaktion af historier"
+msgstr "Redaktion af historien"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Additional credits"
@@ -13806,7 +13805,7 @@ msgstr "Samling"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "Sekvensnummer"
+msgstr "Løbenummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -16674,7 +16673,7 @@ msgstr "Top"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Sporingsnoter"
+msgstr "Noter om nummereringens fortsættelse"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -16980,7 +16979,7 @@ msgstr "Enkeltudgivelser kan ikke have en nummertitel."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "Enkeltudgivelser kan ikke have sporingsnoter."
+msgstr "Enkeltudgivelser kan ikke have noter om nummereringens fortsættelse."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17023,10 +17022,10 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Vælger du samlede poster som <i>tegning og tusch</i> eller <i>tegning, tusch "
-"og farvelægning</i>, oprettes der ved lagring krediteringer for de enkelte "
-"krediteringstyper. Vælger du <i>maleri</i>, tilføjes også en beskrivelse af "
-"krediteringen."
+"Vælger du samlede poster som <i>pencil and inks</i> eller <i>pencils, inks, "
+"and colors</i>, oprettes der ved lagring krediteringer for de enkelte "
+"krediteringstyper. Vælger du <i>painting</i>, tilføjes også en beskrivelse "
+"af krediteringen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17034,7 +17033,7 @@ msgid ""
 "<i>finishes</i>, <i>flats</i>, or <i>pages 1-3</i>."
 msgstr ""
 "Angiv her yderligere oplysninger om krediteringen, f.eks. <i>finishes</i>, "
-"<i>flats</i> eller <i>side 1-3</i>."
+"<i>flats</i> eller <i>pages 1-3</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17635,7 +17634,7 @@ msgstr "Resuméfeltet må ikke være længere end %(limit)d tegn."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Page count uncertain must be checked if the page count is not filled in."
-msgstr "Usikkert sidetal skal markeres, hvis sidetallet ikke er udfyldt."
+msgstr "\"Sidetal usikkert\" skal markeres, hvis sidetallet ikke er udfyldt."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "DOI"
@@ -21153,12 +21152,12 @@ msgstr[1] "Ja (bemærk: serien har %(count)d numre)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select origin of the bond %(series_bond_revision)s"
-msgstr "Vælg udgangsserien for koblingen %(series_bond_revision)s"
+msgstr "Vælg oprindelsen for koblingen %(series_bond_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select target of the bond %(series_bond_revision)s"
-msgstr "Vælg målserien for koblingen %(series_bond_revision)s"
+msgstr "Vælg målet for koblingen %(series_bond_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

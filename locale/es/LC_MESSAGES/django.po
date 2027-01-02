@@ -346,7 +346,7 @@ msgstr "Configuración guardada."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1501
 msgid "Location saved."
-msgstr "Ubicación guardada."
+msgstr "Lugar guardado."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1504
@@ -356,7 +356,7 @@ msgstr "Los datos no son correctos."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1523
 msgid "Location deleted."
-msgstr "Ubicación eliminada."
+msgstr "Lugar eliminado."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/oi/views.py:230
@@ -1321,28 +1321,28 @@ msgstr ""
 "              En ella, marca los números que quieres importar a una "
 "colección; por ejemplo, de las\n"
 "              variantes probablemente solo quieras añadir una. Tras hacer "
-"clic en 'Select issues'\n"
+"clic en 'Seleccionar números'\n"
 "              puedes elegir una colección y confirmar la importación.</p>\n"
 "\n"
-"              <p>Por motivos de cálculo, no importes más de 500 líneas "
-"por archivo.\n"
+"              <p>Por motivos de cálculo, no importes más de 500 líneas por "
+"archivo.\n"
 "              Los archivos más grandes deben dividirse antes.</p>\n"
 "\n"
-"              <p>Puedes importar un archivo csv en el que cada línea "
-"tenga los datos de un número separados por tabuladores.\n"
+"              <p>Puedes importar un archivo csv en el que cada línea tenga "
+"los datos de un número separados por tabuladores.\n"
 "              El primer dato es el nombre de la serie y el segundo, el "
 "número.\n"
-"              Opcionalmente, un tercer dato con el nombre de la editorial "
-"y un cuarto con el código de idioma.</p>\n"
+"              Opcionalmente, un tercer dato con el nombre de la editorial y "
+"un cuarto con el código de idioma.</p>\n"
 "\n"
 "              <p>También puedes intentar importar un archivo exportado de "
 "comicbookdb.com, que se reconoce porque su primera línea empieza por "
 "\"Title,Issue Number,Issue Name\".\n"
-"              El nombre de la serie, el número, el nombre de la editorial "
-"y el año de inicio de la serie se obtienen de las listas exportadas.\n"
-"              Ten en cuenta que puede ser necesario buscar y reemplazar "
-"los nombres de las editoriales antes de importar; el código ya trata "
-"algunas (p. ej. DC, Image).\n"
+"              El nombre de la serie, el número, el nombre de la editorial y "
+"el año de inicio de la serie se obtienen de las listas exportadas.\n"
+"              Ten en cuenta que puede ser necesario buscar y reemplazar los "
+"nombres de las editoriales antes de importar; el código ya trata algunas (p. "
+"ej. DC, Image).\n"
 "              Algunos nombres de series también necesitan buscar y "
 "reemplazar en el archivo que se va a importar, igual que los Annuals.</p>\n"
 "            "
@@ -1425,7 +1425,7 @@ msgstr "Listas de lectura"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "Eliminar la ubicación"
+msgstr "Eliminar el lugar"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
@@ -1528,7 +1528,7 @@ msgstr "editoriales según pie de imprenta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "series"
-msgstr "serie"
+msgstr "series"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues"
@@ -3012,7 +3012,7 @@ msgstr "Al arco argumental"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Notas de seguimiento"
+msgstr "Notas sobre la continuidad de la numeración"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -4086,7 +4086,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
-msgstr "Máximo de reservas de series en curso que puedes tener a la vez:"
+msgstr "Máximo de reservas permanentes de series que puedes tener a la vez:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -6351,9 +6351,9 @@ msgid ""
 "four color, painted, two color, duotone, and black and white. This may "
 "change over the life of the series."
 msgstr ""
-"Qué tipo de color se usa en la impresión. Valores habituales: color, "
-"cuatricromía, pintado, dos colores, bitono y blanco y negro. Puede cambiar a "
-"lo largo de la vida de la serie."
+"Qué tipo de color se usa en la impresión. Valores habituales: color, four "
+"color, painted, two color, duotone y black and white. Puede cambiar a lo "
+"largo de la vida de la serie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6361,9 +6361,9 @@ msgid ""
 "A4, A5, tabloid, digest, width x height: 8.5 in. x 11 in., 21 cm x 28 cm. "
 "This may change over the life of the series."
 msgstr ""
-"El tamaño del cómic, como el estándar estadounidense de la Edad de Oro (o de "
-"Plata o Moderna), A4, A5, tabloide, digest, ancho x alto: 8.5 in. x 11 in., "
-"21 cm x 28 cm. Puede cambiar a lo largo de la vida de la serie."
+"El tamaño del cómic, como standard Golden Age US (o Silver o Modern), A4, "
+"A5, tabloid, digest, ancho x alto: 8.5 in. x 11 in., 21 cm x 28 cm. Puede "
+"cambiar a lo largo de la vida de la serie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6371,7 +6371,7 @@ msgid ""
 "Mando, Baxter, etc.  Information about cover paper stock may also be noted. "
 "This may change over the life of the series."
 msgstr ""
-"Tipo de papel de las páginas interiores, como papel prensa, satinado, bond, "
+"Tipo de papel de las páginas interiores, como newsprint, glossy, bond, "
 "Mando, Baxter, etc. También se puede anotar información sobre el papel de la "
 "portada. Puede cambiar a lo largo de la vida de la serie."
 
@@ -6382,11 +6382,11 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"Tipo de encuadernación, como grapada en el lomo (como la mayoría de los "
-"cómics mensuales de EE. UU.), grapada (de la portada a la contraportada, "
-"cerca del lomo), encuadernada, de lomo cuadrado, rústica fresada, cartoné, "
-"trade paperback, libro de bolsillo. Puede cambiar a lo largo de la vida de "
-"la serie."
+"Tipo de encuadernación, como saddle-stitched (grapada en el lomo, como la "
+"mayoría de los cómics mensuales de EE. UU.), stapled (grapada de la portada "
+"a la contraportada, cerca del lomo), bound, squarebound, perfect bound, "
+"hardcover, trade paperback, mass market paperback. Puede cambiar a lo largo "
+"de la vida de la serie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6394,9 +6394,9 @@ msgid ""
 "as ongoing series, limited series, miniseries, maxiseries, one-shot, graphic "
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
-"Indica la naturaleza de esta publicación como serie (o no serie), como serie "
-"en curso, serie limitada, miniserie, maxiserie, número único, novela "
-"gráfica. Se puede usar \"was ongoing series\" si ha dejado de publicarse."
+"Indica la naturaleza de esta publicación como serie (o no serie), como "
+"ongoing series, limited series, miniseries, maxiseries, one-shot, graphic "
+"novel. Se puede usar \"was ongoing series\" si ha dejado de publicarse."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -10150,7 +10150,7 @@ msgstr "Premios:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Seguimiento:"
+msgstr "Continuidad de la numeración:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -12440,7 +12440,7 @@ msgstr "No reservada"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
-msgstr "Actual"
+msgstr "En curso"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Count"
@@ -13318,7 +13318,7 @@ msgstr "como arco argumental en otro idioma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "related sub arc of"
-msgstr "arco secundario relacionado de"
+msgstr "subarco relacionado de"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "as story arc in original language"
@@ -13905,7 +13905,7 @@ msgstr "Colección"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "Número de secuencia"
+msgstr "Número de orden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -16213,8 +16213,8 @@ msgid ""
 "Enter here additional specifications for the credit, for example "
 "<i>associate editor</i>, or <i>design</i>."
 msgstr ""
-"Escribe aquí especificaciones adicionales del crédito, por ejemplo <i>editor "
-"asociado</i> o <i>diseño</i>."
+"Escribe aquí especificaciones adicionales del crédito, por ejemplo "
+"<i>associate editor</i> o <i>design</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16789,7 +16789,7 @@ msgstr "Arriba"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Notas de seguimiento"
+msgstr "Notas sobre la continuidad de la numeración"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -17095,7 +17095,9 @@ msgstr "Las series de número único no pueden tener título de número."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "Las series de número único no pueden tener notas de seguimiento."
+msgstr ""
+"Las series de número único no pueden tener notas sobre la continuidad de la "
+"numeración."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17138,9 +17140,9 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Si seleccionas entradas de varios créditos, como <i>lápices y tintas</i> o "
-"<i>lápices, tintas y color</i>, al guardar se crearán entradas de crédito "
-"para cada tipo. Si seleccionas <i>pintura</i> se añadirá además una "
+"Si seleccionas entradas de varios créditos, como <i>pencil and inks</i> o "
+"<i>pencils, inks, and colors</i>, al guardar se crearán entradas de crédito "
+"para cada tipo. Si seleccionas <i>painting</i> se añadirá además una "
 "descripción del crédito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17149,7 +17151,7 @@ msgid ""
 "<i>finishes</i>, <i>flats</i>, or <i>pages 1-3</i>."
 msgstr ""
 "Escribe aquí especificaciones adicionales del crédito, por ejemplo "
-"<i>acabados</i>, <i>colores planos</i> o <i>páginas 1-3</i>."
+"<i>finishes</i>, <i>flats</i> o <i>pages 1-3</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""

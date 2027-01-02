@@ -340,7 +340,7 @@ msgstr "Asetukset tallennettu."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1501
 msgid "Location saved."
-msgstr "Säilytyspaikka tallennettu."
+msgstr "Paikka tallennettu."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1504
@@ -350,7 +350,7 @@ msgstr "Syötetyt tiedot olivat virheellisiä."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1523
 msgid "Location deleted."
-msgstr "Säilytyspaikka poistettu."
+msgstr "Paikka poistettu."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/oi/views.py:230
@@ -1424,7 +1424,7 @@ msgstr "Lukulistat"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "Poista säilytyspaikka"
+msgstr "Poista paikka"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
@@ -3012,7 +3012,7 @@ msgstr "Tarinakaareen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Seurannan huomautukset"
+msgstr "Huomautukset numeroinnin jatkumisesta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -6308,8 +6308,8 @@ msgid ""
 "four color, painted, two color, duotone, and black and white. This may "
 "change over the life of the series."
 msgstr ""
-"Millaista väriä painatuksessa käytetään.  Tavallisia arvoja ovat väri, "
-"neliväri, maalattu, kaksiväri, duotone ja mustavalko. Tämä voi muuttua "
+"Millaista väriä painatuksessa käytetään.  Tavallisia arvoja ovat color, four "
+"color, painted, two color, duotone ja black and white. Tämä voi muuttua "
 "sarjan aikana."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6318,9 +6318,9 @@ msgid ""
 "A4, A5, tabloid, digest, width x height: 8.5 in. x 11 in., 21 cm x 28 cm. "
 "This may change over the life of the series."
 msgstr ""
-"Sarjakuvan koko, kuten yhdysvaltalainen kulta-ajan (tai hopea-ajan tai "
-"nykyajan) vakiokoko, A4, A5, tabloidi, digest, leveys x korkeus: 8.5 in. x "
-"11 in., 21 cm x 28 cm. Tämä voi muuttua sarjan aikana."
+"Sarjakuvan koko, kuten standard Golden Age US (tai Silver tai Modern), A4, "
+"A5, tabloid, digest, leveys x korkeus: 8.5 in. x 11 in., 21 cm x 28 cm. Tämä "
+"voi muuttua sarjan aikana."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6328,9 +6328,8 @@ msgid ""
 "Mando, Baxter, etc.  Information about cover paper stock may also be noted. "
 "This may change over the life of the series."
 msgstr ""
-"Sisäsivujen paperityyppi, kuten sanomalehtipaperi, kiiltävä, bond, Mando, "
-"Baxter jne.  Myös kannen paperista voi merkitä tietoja. Tämä voi muuttua "
-"sarjan aikana."
+"Sisäsivujen paperityyppi, kuten newsprint, glossy, bond, Mando, Baxter jne.  "
+"Myös kannen paperista voi merkitä tietoja. Tämä voi muuttua sarjan aikana."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6339,11 +6338,10 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"Sidontatyyppi, kuten selkästiftaus (niitattu selkätaitteesta, kuten useimmat "
-"yhdysvaltalaiset kuukausilehdet), sivustiftaus (niitattu etukannesta "
-"takakanteen selän läheltä), sidottu, tasaselkäinen, liimasidottu, "
-"kovakantinen, trade paperback, massamarkkinapokkari. Tämä voi muuttua sarjan "
-"aikana."
+"Sidontatyyppi, kuten saddle-stitched (niitattu selkätaitteesta, kuten "
+"useimmat yhdysvaltalaiset kuukausilehdet), stapled (niitattu etukannesta "
+"takakanteen selän läheltä), bound, squarebound, perfect bound, hardcover, "
+"trade paperback, mass market paperback. Tämä voi muuttua sarjan aikana."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6351,8 +6349,8 @@ msgid ""
 "as ongoing series, limited series, miniseries, maxiseries, one-shot, graphic "
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
-"Ilmaisee julkaisun luonteen sarjana (tai ei-sarjana), kuten jatkuva sarja, "
-"rajattu sarja, minisarja, maxisarja, kertajulkaisu, sarjakuvaromaani.  \"was "
+"Ilmaisee julkaisun luonteen sarjana (tai ei-sarjana), kuten ongoing series, "
+"limited series, miniseries, maxiseries, one-shot, graphic novel.  \"was "
 "ongoing series\" -merkintää voi käyttää, jos julkaiseminen on lakannut."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -10097,7 +10095,7 @@ msgstr "Palkinnot:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Seuranta:"
+msgstr "Numeroinnin jatkuminen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -16692,7 +16690,7 @@ msgstr "Yläreuna"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Seurannan huomautukset"
+msgstr "Huomautukset numeroinnin jatkumisesta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -16996,7 +16994,8 @@ msgstr "Kertajulkaisusarjoilla ei voi olla numeron nimeä."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "Kertajulkaisusarjoilla ei voi olla seurannan huomautuksia."
+msgstr ""
+"Kertajulkaisusarjoilla ei voi olla huomautuksia numeroinnin jatkumisesta."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17039,9 +17038,9 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Yhdistelmämerkinnät, kuten <i>piirrokset ja tussaus</i> tai <i>piirrokset, "
-"tussaus ja väritys</i>, luovat tallennettaessa tekijätiedot eri tekijätiedon "
-"tyypeille. Valinta <i>maalaus</i> lisää myös tekijätiedon kuvauksen."
+"Yhdistelmämerkinnät, kuten <i>pencil and inks</i> tai <i>pencils, inks, and "
+"colors</i>, luovat tallennettaessa tekijätiedot eri tekijätiedon tyypeille. "
+"Valinta <i>painting</i> lisää myös tekijätiedon kuvauksen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17049,7 +17048,7 @@ msgid ""
 "<i>finishes</i>, <i>flats</i>, or <i>pages 1-3</i>."
 msgstr ""
 "Anna tähän tekijätiedon tarkennuksia, esimerkiksi <i>finishes</i>, "
-"<i>flats</i> tai <i>sivut 1-3</i>."
+"<i>flats</i> tai <i>pages 1-3</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19711,7 +19710,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The above sequence was moved from the following issue."
-msgstr "Yllä oleva osio on siirretty seuraavasta numerosta."
+msgstr "Yllä oleva osio on siirretty alla olevasta numerosta."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21164,12 +21163,12 @@ msgstr[1] "Kyllä (huomaa: sarjassa on %(count)d numeroa)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select origin of the bond %(series_bond_revision)s"
-msgstr "Valitse sidoksen %(series_bond_revision)s lähtösarja"
+msgstr "Valitse sidoksen %(series_bond_revision)s lähtökohta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select target of the bond %(series_bond_revision)s"
-msgstr "Valitse sidoksen %(series_bond_revision)s kohdesarja"
+msgstr "Valitse sidoksen %(series_bond_revision)s kohde"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

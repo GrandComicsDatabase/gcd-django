@@ -1016,7 +1016,7 @@ msgstr "Etichette: "
 
 #: templates/mycomics/collection_item.html:138
 msgid "Location: "
-msgstr "Posizione: "
+msgstr "Luogo di conservazione: "
 
 #: templates/mycomics/collection_item.html:141
 msgid "Purchase location: "
@@ -1236,15 +1236,15 @@ msgstr "Liste di lettura"
 
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "Rimuovi posizione"
+msgstr "Rimuovi luogo"
 
 #: templates/mycomics/settings.html:18
 msgid "Do you want to remove this location?"
-msgstr "Vuoi rimuovere questa posizione?"
+msgstr "Vuoi rimuovere questo luogo di conservazione?"
 
 #: templates/mycomics/settings.html:19 templates/mycomics/settings.html:37
 msgid "This location is selected for some of your items."
-msgstr "Questa posizione è selezionata per alcuni dei tuoi elementi."
+msgstr "Questo luogo è selezionato per alcuni dei tuoi elementi."
 
 #: templates/mycomics/settings.html:36
 msgid "Do you want to remove this purchase location?"
@@ -1252,7 +1252,7 @@ msgstr "Vuoi rimuovere questo luogo di acquisto?"
 
 #: templates/mycomics/settings.html:51
 msgid "Edit Location"
-msgstr "Modifica posizione"
+msgstr "Modifica luogo di conservazione"
 
 #: templates/mycomics/settings.html:71
 msgid "Edit Purchase Location"
@@ -1264,7 +1264,7 @@ msgstr "Impostazioni"
 
 #: templates/mycomics/settings.html:132
 msgid "Locations"
-msgstr "Posizioni"
+msgstr "Luoghi di conservazione"
 
 #: templates/mycomics/settings.html:135 templates/mycomics/settings.html:158
 msgid "Add"
@@ -2838,7 +2838,7 @@ msgstr "All'arco narrativo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Note di tracciamento"
+msgstr "Note sulla continuità della numerazione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -3913,7 +3913,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
 msgstr ""
-"Numero massimo di prenotazioni di serie in corso che puoi avere insieme:"
+"Numero massimo di prenotazioni permanenti di serie che puoi avere insieme:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -4797,7 +4797,8 @@ msgstr ""
 msgid ""
 "To use \"Default location\" the \"Show location\" needs to be activated."
 msgstr ""
-"Per usare \"Posizione predefinita\" bisogna attivare \"Mostra la posizione\"."
+"Per usare \"Luogo di conservazione predefinito\" bisogna attivare \"Mostra "
+"il luogo di conservazione\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4825,11 +4826,13 @@ msgstr "mostra la data di vendita"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
-msgstr "mostra la posizione"
+msgstr "mostra il luogo di conservazione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "default location when adding items to this collection"
-msgstr "posizione predefinita per gli elementi aggiunti a questa collezione"
+msgstr ""
+"luogo di conservazione predefinito per gli elementi aggiunti a questa "
+"collezione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show purchase location"
@@ -5889,7 +5892,7 @@ msgid ""
 msgstr ""
 "Termini di ricerca per oggetti, luoghi o temi significativi raffigurati nel "
 "contenuto, come <i>Phantom Zone</i>, <i>red kryptonite</i>, <i>Vietnam</i> o "
-"<i>viaggio nel tempo</i>. Più voci vanno separate da punti e virgola."
+"<i>time travel</i>. Più voci vanno separate da punti e virgola."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -9963,7 +9966,7 @@ msgstr "Premi:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Tracciamento:"
+msgstr "Continuità della numerazione:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -10035,7 +10038,7 @@ msgstr "Aggiungi una relazione tra archi narrativi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sub Arc:"
-msgstr "Arco secondario:"
+msgstr "Sottoarco:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(story arc relation)"
@@ -10490,7 +10493,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "condition, where several grade systems are available"
-msgstr "stato di conservazione, con diverse scale di valutazione disponibili"
+msgstr "stato di conservazione, con diverse scale disponibili"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
@@ -10828,8 +10831,8 @@ msgid ""
 "how to store information such as condition, location, or was read."
 msgstr ""
 "Fai clic su <i>aiuto</i> qui sopra per maggiori dettagli sulle funzionalità, "
-"compreso come registrare informazioni quali lo stato di conservazione, la "
-"posizione o se è stato letto."
+"compreso come registrare informazioni quali lo stato e il luogo di "
+"conservazione o se è stato letto."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/tw_collection.html:31
@@ -12293,7 +12296,7 @@ msgstr "parti del numero sono ristampe"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of the issue are reprinted"
-msgstr "parti del numero sono ristampate"
+msgstr "parti del numero sono state ristampate"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue level reprints from sequences"
@@ -13632,7 +13635,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Location"
-msgstr "Posizione"
+msgstr "Luogo di conservazione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Purchase location"
@@ -13684,7 +13687,7 @@ msgstr "È in formato digitale"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Grade system"
-msgstr "Scala di valutazione"
+msgstr "Scala dello stato di conservazione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default have collection"
@@ -13708,7 +13711,7 @@ msgstr "Collezione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "Numero di sequenza"
+msgstr "Numero d'ordine"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -15499,8 +15502,8 @@ msgid ""
 "The name of a creator name with existing credits marked as \"is_credited\" "
 "cannot be changed, nor can the creator name be removed."
 msgstr ""
-"Un nome di un autore con crediti esistenti e contrassegnato come "
-"\"is_credited\" non si può cambiare né rimuovere."
+"Un nome di autore con crediti contrassegnati come \"is_credited\" non si può "
+"cambiare né rimuovere."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16602,7 +16605,7 @@ msgstr "Alto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Note di tracciamento"
+msgstr "Note sulla continuità della numerazione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -16914,7 +16917,9 @@ msgstr "Le serie a numero unico non possono avere un titolo del numero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "Le serie a numero unico non possono avere note di tracciamento."
+msgstr ""
+"Le serie a numero unico non possono avere note sulla continuità della "
+"numerazione."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16957,9 +16962,9 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Selezionando voci con più crediti, come <i>matite e chine</i> o <i>matite, "
-"chine e colori</i>, dopo il salvataggio saranno create voci di credito per i "
-"diversi tipi. Selezionando <i>pittura</i> sarà aggiunta anche una "
+"Selezionando voci con più crediti, come <i>pencil and inks</i> o <i>pencils, "
+"inks, and colors</i>, dopo il salvataggio saranno create voci di credito per "
+"i diversi tipi. Selezionando <i>painting</i> sarà aggiunta anche una "
 "descrizione del credito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16968,7 +16973,7 @@ msgid ""
 "<i>finishes</i>, <i>flats</i>, or <i>pages 1-3</i>."
 msgstr ""
 "Inserisci qui le precisazioni aggiuntive sul credito, per esempio "
-"<i>finishes</i>, <i>flats</i> o <i>pagine 1-3</i>."
+"<i>finishes</i>, <i>flats</i> o <i>pages 1-3</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""

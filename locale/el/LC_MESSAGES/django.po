@@ -2765,7 +2765,7 @@ msgstr "Προς κύκλο ιστοριών"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Σημειώσεις παρακολούθησης"
+msgstr "Σημειώσεις για τη συνέχεια της αρίθμησης"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -3844,8 +3844,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
 msgstr ""
-"Μέγιστος αριθμός δεσμεύσεων σε σειρές σε εξέλιξη που μπορείτε να έχετε "
-"ταυτόχρονα:"
+"Μέγιστος αριθμός διαρκών δεσμεύσεων σειρών που μπορείτε να έχετε ταυτόχρονα:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -3870,7 +3869,7 @@ msgstr "Εθνική κατάταξη:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "<span class=\"font-bold\">%(rank)s</span>η θέση"
+msgstr "<span class=\"font-bold\">%(rank)s</span> θέση"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -9949,7 +9948,7 @@ msgstr "Βραβεία:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Παρακολούθηση:"
+msgstr "Συνέχεια της αρίθμησης:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -10021,7 +10020,7 @@ msgstr "Προσθήκη σχέσης κύκλου ιστοριών"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sub Arc:"
-msgstr "Δευτερεύων κύκλος:"
+msgstr "Υποκύκλος:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(story arc relation)"
@@ -10135,7 +10134,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thanks"
-msgstr "Ευχαριστίες"
+msgstr "Ευχαριστούμε"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thank you for your donation!"
@@ -10479,7 +10478,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "condition, where several grade systems are available"
-msgstr "κατάσταση διατήρησης, με διάφορα συστήματα βαθμολόγησης διαθέσιμα"
+msgstr "κατάσταση διατήρησης, με διάφορες κλίμακες διαθέσιμες"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
@@ -12251,7 +12250,7 @@ msgstr "Χωρίς δέσμευση"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
-msgstr "Τρέχουσα"
+msgstr "Σε εξέλιξη"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Count"
@@ -13690,7 +13689,7 @@ msgstr "Είναι ψηφιακό"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Grade system"
-msgstr "Σύστημα αξιολόγησης"
+msgstr "Κλίμακα κατάστασης διατήρησης"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default have collection"
@@ -13714,7 +13713,7 @@ msgstr "Συλλογή"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "Αριθμός ενότητας"
+msgstr "Αύξων αριθμός"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -16633,7 +16632,7 @@ msgstr "Πάνω"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Σημειώσεις παρακολούθησης"
+msgstr "Σημειώσεις για τη συνέχεια της αρίθμησης"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -16942,7 +16941,9 @@ msgstr "Οι αυτοτελείς σειρές δεν μπορούν να έχο
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "Οι αυτοτελείς σειρές δεν μπορούν να έχουν σημειώσεις συνέχειας."
+msgstr ""
+"Οι αυτοτελείς σειρές δεν μπορούν να έχουν σημειώσεις για τη συνέχεια της "
+"αρίθμησης."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16985,9 +16986,9 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Η επιλογή σύνθετων συντελεστών όπως <i>σχέδιο και μελάνωμα</i> ή <i>σχέδιο, "
-"μελάνωμα και χρωματισμός</i> θα δημιουργήσει, μετά την αποθήκευση, εγγραφές "
-"συντελεστών για τους διάφορους τύπους. Η επιλογή <i>ζωγραφική</i> θα "
+"Η επιλογή σύνθετων συντελεστών όπως <i>pencil and inks</i> ή <i>pencils, "
+"inks, and colors</i> θα δημιουργήσει, μετά την αποθήκευση, εγγραφές "
+"συντελεστών για τους διάφορους τύπους. Η επιλογή <i>painting</i> θα "
 "προσθέσει και μια περιγραφή συντελεστή."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17329,7 +17330,7 @@ msgid ""
 "or blank."
 msgstr ""
 "Αν ένα πεδίο συντελεστή δεν απαιτείται για έναν τύπο ενότητας, μπορεί να "
-"μείνει αμετάβλητο ή κενό."
+"μείνει χωρίς τιμή ή κενό."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17583,7 +17584,7 @@ msgstr "Επιλέξτε τον σωστό ήρωα για σελίδα αλλη
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature for an in-house column."
-msgstr "Επιλέξτε τον σωστό ήρωα για στήλη της έκδοσης."
+msgstr "Επιλέξτε τον σωστό ήρωα για στήλη του εκδότη."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Incorrect feature for this sequence."
@@ -18860,7 +18861,7 @@ msgstr "Καθαρισμός απομνημονευμένων τευχών"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select %(target)s"
-msgstr "Επιλογή: %(target)s"
+msgstr "Επιλέξτε %(target)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select an object"
@@ -21215,12 +21216,12 @@ msgstr[1] "Ναι (σημείωση: η σειρά έχει %(count)d τεύχη
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select origin of the bond %(series_bond_revision)s"
-msgstr "Επιλογή της αρχικής σειράς του δεσμού %(series_bond_revision)s"
+msgstr "Επιλογή της προέλευσης του δεσμού %(series_bond_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select target of the bond %(series_bond_revision)s"
-msgstr "Επιλογή της σειράς-στόχου του δεσμού %(series_bond_revision)s"
+msgstr "Επιλογή του στόχου του δεσμού %(series_bond_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

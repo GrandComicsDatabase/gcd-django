@@ -1568,7 +1568,7 @@ msgstr "Туш"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Colors"
-msgstr "Боје"
+msgstr "Колор"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Letters"
@@ -3017,7 +3017,7 @@ msgstr "Ка циклусу прича"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Напомене о праћењу"
+msgstr "Напомене о настављању нумерације"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -4136,7 +4136,7 @@ msgstr "Национални пласман:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "<span class=\"font-bold\">%(rank)s</span>. место"
+msgstr "<span class=\"font-bold\">%(rank)s</span> место"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5427,7 +5427,7 @@ msgid ""
 "A description or common name for the universe, e.g. mainstream, Ultimate, "
 "Absolute, MC2"
 msgstr ""
-"Опис или уобичајени назив универзума, нпр. главни ток, Ultimate, Absolute, "
+"Опис или уобичајени назив универзума, нпр. mainstream, Ultimate, Absolute, "
 "MC2"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6246,7 +6246,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The first year in which the publisher was active with comics."
-msgstr "Прва година у којој је се издавач бавио стриповима."
+msgstr "Прва година у којој се издавач бавио стриповима."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6352,9 +6352,9 @@ msgid ""
 "four color, painted, two color, duotone, and black and white. This may "
 "change over the life of the series."
 msgstr ""
-"Каква је боја коришћена у штампи.  Уобичајене вредности су колор, "
-"четвороколор, бојено, две боје, дуотон и црно-бело. Ово се може мењати током "
-"излажења едиције."
+"Каква је боја коришћена у штампи.  Уобичајене вредности су color, four "
+"color, painted, two color, duotone и black and white. Ово се може мењати "
+"током излажења едиције."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6362,9 +6362,9 @@ msgid ""
 "A4, A5, tabloid, digest, width x height: 8.5 in. x 11 in., 21 cm x 28 cm. "
 "This may change over the life of the series."
 msgstr ""
-"Димензије стрипа, нпр. стандардни амерички златног доба (или сребрног или "
-"модерног), A4, A5, таблоид, дајџест, ширина x висина: 8.5 in. x 11 in., 21 "
-"cm x 28 cm. Ово се може мењати током излажења едиције."
+"Димензије стрипа, нпр. standard Golden Age US (или Silver или Modern), A4, "
+"A5, tabloid, digest, ширина x висина: 8.5 in. x 11 in., 21 cm x 28 cm. Ово "
+"се може мењати током излажења едиције."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6372,9 +6372,9 @@ msgid ""
 "Mando, Baxter, etc.  Information about cover paper stock may also be noted. "
 "This may change over the life of the series."
 msgstr ""
-"Врста папира унутрашњих страна, нпр. новинска хартија, сјајни, бездрвни, "
-"Mando, Baxter итд.  Могу се забележити и подаци о папиру корица. Ово се може "
-"мењати током излажења едиције."
+"Врста папира унутрашњих страна, нпр. newsprint, glossy, bond, Mando, Baxter "
+"итд.  Могу се забележити и подаци о папиру корица. Ово се може мењати током "
+"излажења едиције."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6383,10 +6383,10 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"Врста повеза, нпр. шивен жицом кроз хрбат (хефтан у хрбату, као већина "
-"америчких месечних стрипова), хефтан (од предње до задње корице, близу "
-"хрбата), увезан, са равним хрбатом, лепљени повез, тврди повез, trade "
-"paperback, џепно меко издање. Ово се може мењати током излажења едиције."
+"Врста повеза, нпр. saddle-stitched (хефтан у хрбату, као већина америчких "
+"месечних стрипова), stapled (хефтан од предње до задње корице, близу "
+"хрбата), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
+"market paperback. Ово се може мењати током излажења едиције."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6394,10 +6394,9 @@ msgid ""
 "as ongoing series, limited series, miniseries, maxiseries, one-shot, graphic "
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
-"Означава природу ове публикације као едиције (или не-едиције), нпр. текућа "
-"едиција, ограничена едиција, мини-серија, макси-серија, једнократно издање, "
-"графички роман.  Ако је престала да излази, може се користити \"was ongoing "
-"series\"."
+"Означава природу ове публикације као едиције (или не-едиције), нпр. ongoing "
+"series, limited series, miniseries, maxiseries, one-shot, graphic novel.  "
+"Ако је престала да излази, може се користити \"was ongoing series\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -7053,7 +7052,7 @@ msgstr "Едиције са истим називом код овог издав
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues of this series with the same number"
-msgstr "Бројеви ове едиције са истим ознаком броја"
+msgstr "Бројеви ове едиције са истом ознаком броја"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -10141,7 +10140,7 @@ msgstr "Награде:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Праћење:"
+msgstr "Настављање нумерације:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -10323,7 +10322,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thanks"
-msgstr "Захвалница"
+msgstr "Хвала"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thank you for your donation!"
@@ -10601,7 +10600,7 @@ msgid ""
 "more can be created using the \"Add new\"-button on the main page."
 msgstr ""
 "Стрипови су организовани у колекције. На почетку постоје две колекције, али "
-"их се може направити више помоћу дугмета „Додај нову“ на главној страни."
+"их се може направити више помоћу дугмета „Додај ново“ на главној страни."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -10822,7 +10821,7 @@ msgstr "Да ли желите да уклоните изабране ставк
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/bits/tw_collection_items_modal.html:28
 msgid "Selected items"
-msgstr "Изабране ставке"
+msgstr "Изабрани примерци"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/bits/tw_collections_list.html:21
@@ -10998,8 +10997,9 @@ msgid ""
 "Click on <i>help</i> above for more details on the capabilities, including "
 "how to store information such as condition, location, or was read."
 msgstr ""
-"Кликните на <i>help</i> изнад за више детаља о могућностима, укључујући како "
-"чувати податке као што су очуваност, место чувања или да ли је прочитано."
+"Кликните на <i>Помоћ</i> изнад за више детаља о могућностима, укључујући "
+"како чувати податке као што су очуваност, место чувања или да ли је "
+"прочитано."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/tw_collection.html:31
@@ -11478,7 +11478,7 @@ msgid_plural ""
 "new windows):"
 msgstr[0] ""
 "Ова измена додаје у едицију %(series)s издавача %(publisher)s после броја "
-"<span class=\"changed p-1\">%(after)s</span> следећи број:"
+"<span class=\"changed p-1\">%(after)s</span> следеће:"
 msgstr[1] ""
 "Ова измена додаје у едицију %(series)s издавача %(publisher)s после броја "
 "<span class=\"changed p-1\">%(after)s</span> следеће бројеве (везе се "
@@ -12546,7 +12546,7 @@ msgstr "само текстуални ауторски подаци"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First line"
-msgstr "Прва реченица"
+msgstr "Први ред"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reprint Link Notes"
@@ -16724,7 +16724,7 @@ msgstr "Горе"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Напомене о праћењу"
+msgstr "Напомене о настављању нумерације"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -17015,7 +17015,7 @@ msgstr "Самостална едиција не може имати насло�
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "Самостална едиција не може имати напомене о праћењу."
+msgstr "Самостална едиција не може имати напомене о настављању нумерације."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17057,9 +17057,9 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Ако изаберете уносе с више улога, као што су <i>цртеж и туш</i> или "
-"<i>цртеж, туш и колор</i>, после чувања направиће се подаци за сваку врсту. "
-"Избор <i>сликања</i> додаће и опис податка."
+"Ако изаберете уносе с више улога, као што су <i>pencil and inks</i> или "
+"<i>pencils, inks, and colors</i>, после чувања направиће се подаци за сваку "
+"врсту. Избор <i>painting</i> додаће и опис податка."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19679,7 +19679,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The above sequence was moved from the following issue."
-msgstr "Секвенца изнад премештена је из следећег броја."
+msgstr "Секвенца изнад премештена је из броја приказаног испод."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20622,7 +20622,7 @@ msgstr "За обичну једноструку насловну оставит
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The upload is reviewed by an editor before it appears."
-msgstr "Отпремљену насловну прегледа уредник пре него што се појави."
+msgstr "Отпремљену датотеку прегледа уредник пре него што се појави."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Upload Cover"

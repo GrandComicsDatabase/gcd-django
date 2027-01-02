@@ -343,7 +343,7 @@ msgstr "Inställningarna har sparats."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1497
 msgid "Location saved."
-msgstr "Förvaringsplatsen har sparats."
+msgstr "Platsen har sparats."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1500
@@ -353,7 +353,7 @@ msgstr "De angivna uppgifterna var felaktiga."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1519
 msgid "Location deleted."
-msgstr "Förvaringsplatsen har tagits bort."
+msgstr "Platsen har tagits bort."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/oi/views.py:230
@@ -1099,7 +1099,7 @@ msgstr "Redigera exemplar i samlingen"
 #: templates/mycomics/settings.html:128
 #: templates/mycomics/tw_generic_edit_form.html:42
 msgid "Submit"
-msgstr "Spara"
+msgstr "Skicka"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:75
@@ -1404,7 +1404,7 @@ msgstr "Läslistor"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "Ta bort förvaringsplats"
+msgstr "Ta bort plats"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
@@ -1414,7 +1414,7 @@ msgstr "Vill du ta bort den här förvaringsplatsen?"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:19 templates/mycomics/settings.html:37
 msgid "This location is selected for some of your items."
-msgstr "Den här förvaringsplatsen är vald för några av dina exemplar."
+msgstr "Den här platsen är vald för några av dina exemplar."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:36
@@ -2005,7 +2005,7 @@ msgstr "Redigering av numret"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Editing"
-msgstr "Redigering av berättelser"
+msgstr "Redigering av berättelsen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "credit"
@@ -2986,7 +2986,7 @@ msgstr "Till berättelsebåge"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Anmärkningar om uppföljning"
+msgstr "Anmärkningar om numreringens fortsättning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -4052,7 +4052,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
-msgstr "Högsta antal reserveringar av pågående serier du kan ha på en gång:"
+msgstr "Högsta antal löpande reserveringar av serier du kan ha på en gång:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -10073,7 +10073,7 @@ msgstr "Utmärkelser:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Uppföljning:"
+msgstr "Numreringens fortsättning:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -12335,7 +12335,7 @@ msgstr "Inte reserverad"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
-msgstr "Aktuell"
+msgstr "Pågående"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Count"
@@ -13479,7 +13479,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story editing"
-msgstr "Redigering av berättelser"
+msgstr "Redigering av berättelsen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Additional credits"
@@ -13791,7 +13791,7 @@ msgstr "Samling"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "Sekvensnummer"
+msgstr "Löpnummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -15572,7 +15572,7 @@ msgid ""
 "The name of a creator name with existing credits marked as \"is_credited\" "
 "cannot be changed, nor can the creator name be removed."
 msgstr ""
-"Ett serieskaparnamn med befintliga krediteringar som är markerat som "
+"Ett serieskaparnamn med befintliga krediteringar som är markerade som "
 "”is_credited” kan inte ändras, och serieskaparnamnet kan inte tas bort."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16093,7 +16093,7 @@ msgid ""
 "<i>associate editor</i>, or <i>design</i>."
 msgstr ""
 "Ange här ytterligare preciseringar av krediteringen, till exempel "
-"<i>biträdande redaktör</i> eller <i>formgivning</i>."
+"<i>associate editor</i> eller <i>design</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16667,7 +16667,7 @@ msgstr "Överkant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Anmärkningar om uppföljning"
+msgstr "Anmärkningar om numreringens fortsättning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -16968,7 +16968,9 @@ msgstr "Serier med endast ett nummer kan inte ha en nummertitel."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "Serier med endast ett nummer kan inte ha anmärkningar om uppföljning."
+msgstr ""
+"Serier med endast ett nummer kan inte ha anmärkningar om numreringens "
+"fortsättning."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17011,10 +17013,10 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Om du väljer poster med flera krediteringar, till exempel <i>teckning och "
-"tusch</i> eller <i>teckning, tusch och färgläggning</i>, skapas vid "
-"sparandet krediteringsposter för de olika krediteringstyperna. Om du väljer "
-"<i>måleri</i> läggs även en beskrivning av krediteringen till."
+"Om du väljer poster med flera krediteringar, till exempel <i>pencil and "
+"inks</i> eller <i>pencils, inks, and colors</i>, skapas vid sparandet "
+"krediteringsposter för de olika krediteringstyperna. Om du väljer "
+"<i>painting</i> läggs även en beskrivning av krediteringen till."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17022,7 +17024,7 @@ msgid ""
 "<i>finishes</i>, <i>flats</i>, or <i>pages 1-3</i>."
 msgstr ""
 "Ange här ytterligare preciseringar av krediteringen, till exempel "
-"<i>slutteckning</i>, <i>grundfärger</i> eller <i>sidorna 1-3</i>."
+"<i>finishes</i>, <i>flats</i> eller <i>pages 1-3</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20725,7 +20727,7 @@ msgid ""
 "leave this page without clicking \"Submit\", your upload will be lost."
 msgstr ""
 "Välj omslagets framsidesdel för %(issue)s. Observera att om du lämnar sidan "
-"utan att klicka på ”Spara” går uppladdningen förlorad."
+"utan att klicka på ”Skicka” går uppladdningen förlorad."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21157,12 +21159,12 @@ msgstr[1] "Ja (obs: serien har %(count)d nummer)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select origin of the bond %(series_bond_revision)s"
-msgstr "Välj ursprungsserie för kopplingen %(series_bond_revision)s"
+msgstr "Välj ursprung för kopplingen %(series_bond_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select target of the bond %(series_bond_revision)s"
-msgstr "Välj målserie för kopplingen %(series_bond_revision)s"
+msgstr "Välj mål för kopplingen %(series_bond_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

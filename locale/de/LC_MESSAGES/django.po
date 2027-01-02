@@ -347,7 +347,7 @@ msgstr "Einstellungen gespeichert."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1497
 msgid "Location saved."
-msgstr "Lagerort gespeichert."
+msgstr "Ort gespeichert."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1500
@@ -357,7 +357,7 @@ msgstr "Die eingegebenen Daten waren fehlerhaft."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1519
 msgid "Location deleted."
-msgstr "Lagerort gelöscht."
+msgstr "Ort gelöscht."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/oi/views.py:230
@@ -3034,7 +3034,7 @@ msgstr "Zu Handlungsbogen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Anmerkungen zur Nachverfolgung"
+msgstr "Anmerkungen zur Fortführung der Nummerierung"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -4108,7 +4108,8 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
 msgstr ""
-"Höchstzahl laufender Serienreservierungen, die du gleichzeitig halten kannst:"
+"Höchstzahl der Dauerreservierungen von Serien, die du gleichzeitig halten "
+"kannst:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -5432,7 +5433,7 @@ msgid ""
 "Absolute, MC2"
 msgstr ""
 "Eine Beschreibung oder ein gebräuchlicher Name für das Universum, z. B. "
-"Mainstream, Ultimate, Absolute, MC2"
+"mainstream, Ultimate, Absolute, MC2"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The designation of the universe, e.g. Earth-1610, Earth 1, Earth-982"
@@ -6174,7 +6175,7 @@ msgid ""
 "names."
 msgstr ""
 "Bei Bedarf eine kurze Wendung zur Unterscheidung sehr ähnlicher Namen von "
-"Comicschaffenden."
+"Comicschaffenden hinzufügen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6405,8 +6406,8 @@ msgid ""
 "A4, A5, tabloid, digest, width x height: 8.5 in. x 11 in., 21 cm x 28 cm. "
 "This may change over the life of the series."
 msgstr ""
-"Das Format des Comics, etwa US-Standard des Golden Age (oder Silver oder "
-"Modern), A4, A5, Tabloid, Digest, Breite x Höhe: 8.5 in. x 11 in., 21 cm x "
+"Das Format des Comics, etwa standard Golden Age US (oder Silver oder "
+"Modern), A4, A5, tabloid, digest, Breite x Höhe: 8.5 in. x 11 in., 21 cm x "
 "28 cm. Dies kann sich im Lauf der Serie ändern."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6415,9 +6416,9 @@ msgid ""
 "Mando, Baxter, etc.  Information about cover paper stock may also be noted. "
 "This may change over the life of the series."
 msgstr ""
-"Papiersorte der Innenseiten, z. B. Zeitungspapier, Glanzpapier, Bond, Mando, "
-"Baxter usw.  Auch Angaben zum Papier des Umschlags können vermerkt werden. "
-"Dies kann sich im Lauf der Serie ändern."
+"Papiersorte der Innenseiten, z. B. newsprint, glossy, bond, Mando, Baxter "
+"usw.  Auch Angaben zum Papier des Umschlags können vermerkt werden. Dies "
+"kann sich im Lauf der Serie ändern."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6426,10 +6427,10 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"Bindungsart, etwa Rückstichheftung (im Rücken geklammert, wie die meisten "
-"US-Monatscomics), Seitenheftung (durch Vorder- und Rückseite, nahe am "
-"Rücken), gebunden, Flachrücken, Klebebindung, Hardcover, Trade Paperback, "
-"Taschenbuch. Dies kann sich im Lauf der Serie ändern."
+"Bindungsart, etwa saddle-stitched (im Rücken geklammert, wie die meisten "
+"US-Monatscomics), stapled (durch Vorder- und Rückseite geklammert, nahe am "
+"Rücken), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
+"market paperback. Dies kann sich im Lauf der Serie ändern."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6438,9 +6439,9 @@ msgid ""
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
 "Gibt die Art dieser Veröffentlichung als Serie (oder Nicht-Serie) an, z. B. "
-"fortlaufende Serie, limitierte Serie, Miniserie, Maxiserie, One-Shot, "
-"Graphic Novel.  „was ongoing series“ kann verwendet werden, wenn sie "
-"eingestellt wurde."
+"ongoing series, limited series, miniseries, maxiseries, one-shot, graphic "
+"novel.  „was ongoing series“ kann verwendet werden, wenn sie eingestellt "
+"wurde."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -10198,7 +10199,7 @@ msgstr "Auszeichnungen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Nachverfolgung:"
+msgstr "Fortführung der Nummerierung:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -10268,7 +10269,7 @@ msgstr "Handlungsbogenbeziehung hinzufügen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sub Arc:"
-msgstr "Nebenhandlungsbogen:"
+msgstr "Teilhandlungsbogen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(story arc relation)"
@@ -10723,7 +10724,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "condition, where several grade systems are available"
-msgstr "Zustand, wofür mehrere Bewertungssysteme zur Verfügung stehen"
+msgstr "Zustand, wofür mehrere Zustandsskalen zur Verfügung stehen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
@@ -13380,7 +13381,7 @@ msgstr "als Handlungsbogen in einer anderen Sprache"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "related sub arc of"
-msgstr "verwandter Nebenhandlungsbogen von"
+msgstr "verwandter Teilhandlungsbogen von"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "as story arc in original language"
@@ -13942,7 +13943,7 @@ msgstr "Ist digital"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Grade system"
-msgstr "Bewertungssystem"
+msgstr "Zustandsskala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default have collection"
@@ -13966,7 +13967,7 @@ msgstr "Sammlung"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "Sequenznummer"
+msgstr "Laufende Nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -14940,7 +14941,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query"
-msgstr "Abfrage"
+msgstr "Suchen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query Control"
@@ -15755,16 +15756,16 @@ msgstr "Das Sterbedatum darf nicht vor dem Geburtsdatum liegen."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator names with existing credits cannot be removed."
 msgstr ""
-"Namen von Comicschaffenden mit vorhandenen Angaben können nicht entfernt "
-"werden."
+"Namen von Comicschaffenden mit vorhandenen Angaben zu Mitwirkungen können "
+"nicht entfernt werden."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "The name of a creator name with existing credits marked as \"is_credited\" "
 "cannot be changed, nor can the creator name be removed."
 msgstr ""
-"Der Name eines Comicschaffenden mit vorhandenen Angaben, der als "
-"„is_credited“ markiert ist, kann nicht geändert und auch nicht entfernt "
+"Der Name eines Comicschaffenden mit vorhandenen Angaben zu Mitwirkungen, die "
+"als „is_credited“ markiert sind, kann nicht geändert und auch nicht entfernt "
 "werden."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16880,7 +16881,7 @@ msgstr "Oben"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Anmerkungen zur Nachverfolgung"
+msgstr "Anmerkungen zur Fortführung der Nummerierung"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -17195,7 +17196,8 @@ msgstr "Einzelausgaben-Serien können keinen Ausgabentitel haben."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
 msgstr ""
-"Einzelausgaben-Serien können keine Anmerkungen zur Nachverfolgung haben."
+"Einzelausgaben-Serien können keine Anmerkungen zur Fortführung der "
+"Nummerierung haben."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17238,10 +17240,10 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Die Auswahl kombinierter Einträge wie <i>Vorzeichnung und Tuschzeichnung</i> "
-"oder <i>Vorzeichnung, Tuschzeichnung und Farbe</i> legt nach dem Speichern "
-"Angaben für die einzelnen Arten an. Die Auswahl von <i>Malerei</i> fügt "
-"außerdem eine Beschreibung der Angabe hinzu."
+"Die Auswahl kombinierter Einträge wie <i>pencil and inks</i> oder "
+"<i>pencils, inks, and colors</i> legt nach dem Speichern Angaben für die "
+"einzelnen Arten an. Die Auswahl von <i>painting</i> fügt außerdem eine "
+"Beschreibung der Angabe hinzu."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17249,7 +17251,7 @@ msgid ""
 "<i>finishes</i>, <i>flats</i>, or <i>pages 1-3</i>."
 msgstr ""
 "Gib hier zusätzliche Angaben zur Mitwirkung ein, zum Beispiel "
-"<i>finishes</i>, <i>flats</i> oder <i>Seiten 1-3</i>."
+"<i>finishes</i>, <i>flats</i> oder <i>pages 1-3</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -21473,12 +21475,12 @@ msgstr[1] "Ja (Hinweis: Die Serie hat %(count)d Ausgaben)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select origin of the bond %(series_bond_revision)s"
-msgstr "Ausgangsserie der Verknüpfung %(series_bond_revision)s auswählen"
+msgstr "Ursprung der Verknüpfung %(series_bond_revision)s auswählen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select target of the bond %(series_bond_revision)s"
-msgstr "Zielserie der Verknüpfung %(series_bond_revision)s auswählen"
+msgstr "Ziel der Verknüpfung %(series_bond_revision)s auswählen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

@@ -5232,9 +5232,9 @@ msgid ""
 "four color, painted, two color, duotone, and black and white. This may "
 "change over the life of the series."
 msgstr ""
-"Какой вид цвета используется в печати.  Обычные значения: цвет, "
-"четырёхцветная печать, раскрашенная кистью, двухцветная, дуотон и "
-"чёрно-белая. Это может меняться за время выхода серии."
+"Какой вид цвета используется в печати.  Обычные значения: color, four color, "
+"painted, two color, duotone и black and white. Это может меняться за время "
+"выхода серии."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5242,9 +5242,9 @@ msgid ""
 "A4, A5, tabloid, digest, width x height: 8.5 in. x 11 in., 21 cm x 28 cm. "
 "This may change over the life of the series."
 msgstr ""
-"Размер комикса, например стандартный американский Золотого века (или "
-"Серебряного, или современный), A4, A5, таблоид, дайджест, ширина x высота: "
-"8.5 in. x 11 in., 21 cm x 28 cm. Это может меняться за время выхода серии."
+"Размер комикса, например standard Golden Age US (или Silver или Modern), A4, "
+"A5, tabloid, digest, ширина x высота: 8.5 in. x 11 in., 21 cm x 28 cm. Это "
+"может меняться за время выхода серии."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5252,9 +5252,9 @@ msgid ""
 "Mando, Baxter, etc.  Information about cover paper stock may also be noted. "
 "This may change over the life of the series."
 msgstr ""
-"Тип бумаги внутренних страниц, например газетная, глянцевая, офсетная, "
-"Mando, Baxter и т. п.  Можно также указать сведения о бумаге обложки. Это "
-"может меняться за время выхода серии."
+"Тип бумаги внутренних страниц, например newsprint, glossy, bond, Mando, "
+"Baxter и т. п.  Можно также указать сведения о бумаге обложки. Это может "
+"меняться за время выхода серии."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5263,11 +5263,11 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"Тип переплёта, например скрепление на скобы по корешку (как у большинства "
-"ежемесячных комиксов США), прошивка скобами (от передней обложки до задней, "
-"у корешка), переплетённый, с квадратным корешком, клеевой, твёрдый переплёт, "
-"мягкая обложка большого формата, карманное издание в мягкой обложке. Это "
-"может меняться за время выхода серии."
+"Тип переплёта, например saddle-stitched (скрепление на скобы по корешку, как "
+"у большинства ежемесячных комиксов США), stapled (прошивка скобами от "
+"передней обложки до задней, у корешка), bound, squarebound, perfect bound, "
+"hardcover, trade paperback, mass market paperback. Это может меняться за "
+"время выхода серии."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5276,9 +5276,9 @@ msgid ""
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
 "Указывает на характер этой публикации как серии (или не серии), например "
-"продолжающаяся серия, ограниченная серия, мини-серия, макси-серия, ваншот, "
-"графический роман.  Можно использовать «was ongoing series», если она "
-"прекратила выходить."
+"ongoing series, limited series, miniseries, maxiseries, one-shot, graphic "
+"novel.  Можно использовать «was ongoing series», если она прекратила "
+"выходить."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -9591,7 +9591,7 @@ msgstr "Награды:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Отслеживание:"
+msgstr "Преемственность:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -9661,7 +9661,7 @@ msgstr "Добавить связь сюжетных арок"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sub Arc:"
-msgstr "Побочная арка:"
+msgstr "Дочерняя арка:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(story arc relation)"
@@ -9775,7 +9775,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thanks"
-msgstr "Благодарности"
+msgstr "Спасибо"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thank you for your donation!"
@@ -10234,7 +10234,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "condition, where several grade systems are available"
-msgstr "сохранность, для которой доступно несколько систем оценки"
+msgstr "сохранность, для которой доступно несколько шкал"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
@@ -10970,7 +10970,7 @@ msgstr "Списки чтения"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "Удалить место хранения"
+msgstr "Удалить место"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
@@ -12438,7 +12438,7 @@ msgstr "издателей по выходным данным"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "series"
-msgstr "серии"
+msgstr "серий"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues"
@@ -12571,7 +12571,7 @@ msgstr "Не зарезервировано"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
-msgstr "Действующая"
+msgstr "Продолжается"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Count"
@@ -13445,7 +13445,7 @@ msgstr "как сюжетная арка на другом языке"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "related sub arc of"
-msgstr "побочная арка, связанная с"
+msgstr "дочерняя арка, связанная с"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "as story arc in original language"
@@ -17234,9 +17234,9 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Если выбрать составные варианты, такие как <i>карандаш и тушь</i> или "
-"<i>карандаш, тушь и цвет</i>, после сохранения будут созданы записи об "
-"участии для каждого типа. Выбор <i>живописи</i> добавит также описание "
+"Если выбрать составные варианты, такие как <i>pencil and inks</i> или "
+"<i>pencils, inks, and colors</i>, после сохранения будут созданы записи об "
+"участии для каждого типа. Выбор <i>painting</i> добавит также описание "
 "участия."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19908,7 +19908,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The above sequence was moved from the following issue."
-msgstr "Раздел выше перенесён из следующего выпуска."
+msgstr "Раздел выше перенесён из выпуска, показанного ниже."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

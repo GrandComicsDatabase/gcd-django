@@ -1110,7 +1110,7 @@ msgstr "Exemplaar in collectie bewerken"
 #: templates/mycomics/settings.html:128
 #: templates/mycomics/tw_generic_edit_form.html:42
 msgid "Submit"
-msgstr "Opslaan"
+msgstr "Verzenden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:75
@@ -4075,7 +4075,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
 msgstr ""
-"Maximaal aantal lopende seriereserveringen dat je tegelijk kunt hebben:"
+"Maximaal aantal doorlopende seriereserveringen dat je tegelijk kunt hebben:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -4100,7 +4100,7 @@ msgstr "Nationale rang:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "<span class=\"font-bold\">%(rank)s</span>e plaats"
+msgstr "<span class=\"font-bold\">%(rank)s</span> plaats"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -6369,8 +6369,8 @@ msgid ""
 "Mando, Baxter, etc.  Information about cover paper stock may also be noted. "
 "This may change over the life of the series."
 msgstr ""
-"Soort papier van de binnenpagina's, zoals krantenpapier, glanzend, bond, "
-"Mando, Baxter enz.  Ook informatie over het papier van de omslag kan worden "
+"Soort papier van de binnenpagina's, zoals newsprint, glossy, bond, Mando, "
+"Baxter enz.  Ook informatie over het papier van de omslag kan worden "
 "vermeld. Dit kan in de loop van de serie veranderen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6380,10 +6380,10 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"Type binding, zoals geniet in de rug (zoals de meeste Amerikaanse "
-"maandstrips), zijdelings geniet (van voorkant tot achterkant, dicht bij de "
-"rug), gebonden, vierkante rug, gelijmd, hardcover, trade paperback, "
-"pocketboek. Dit kan in de loop van de serie veranderen."
+"Type binding, zoals saddle-stitched (geniet in de rug, zoals de meeste "
+"Amerikaanse maandstrips), stapled (geniet van voorkant tot achterkant, dicht "
+"bij de rug), bound, squarebound, perfect bound, hardcover, trade paperback, "
+"mass market paperback. Dit kan in de loop van de serie veranderen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10662,14 +10662,14 @@ msgid ""
 "    Untick the box to withdraw the link."
 msgstr ""
 "Wil je een privécollectie alleen aan sommige mensen laten zien,\n"
-"    bewerk ze dan en vink \"De collectie kan door iedereen met de geheime "
+"    bewerk die dan en vink \"De collectie kan door iedereen met de geheime "
 "link worden bekeken\" aan.\n"
 "    De link staat daarna onderaan de collectiepagina.\n"
 "    Haal het vinkje weg om de link in te trekken."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "condition, where several grade systems are available"
-msgstr "staat, waarvoor meerdere beoordelingssystemen beschikbaar zijn"
+msgstr "staat, waarvoor meerdere schalen beschikbaar zijn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
@@ -15691,9 +15691,9 @@ msgid ""
 "The name of a creator name with existing credits marked as \"is_credited\" "
 "cannot be changed, nor can the creator name be removed."
 msgstr ""
-"De naam van een makersnaam met bestaande credits die als \"is_credited\" is "
-"gemarkeerd, kan niet worden gewijzigd, en de makersnaam kan ook niet worden "
-"verwijderd."
+"De naam van een makersnaam met bestaande credits die als \"is_credited\" "
+"zijn gemarkeerd, kan niet worden gewijzigd, en de makersnaam kan ook niet "
+"worden verwijderd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17149,11 +17149,10 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Als je vermeldingen met meerdere credits selecteert, zoals "
-"<i>potloodtekeningen en inkt</i> of <i>potloodtekeningen, inkt en "
-"inkleuring</i>, worden na het opslaan creditvermeldingen voor de "
-"verschillende typen credits aangemaakt. Als je <i>schilderwerk</i> "
-"selecteert, wordt ook een creditbeschrijving toegevoegd."
+"Als je vermeldingen met meerdere credits selecteert, zoals <i>pencil and "
+"inks</i> of <i>pencils, inks, and colors</i>, worden na het opslaan "
+"creditvermeldingen voor de verschillende typen credits aangemaakt. Als je "
+"<i>painting</i> selecteert, wordt ook een creditbeschrijving toegevoegd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17161,7 +17160,7 @@ msgid ""
 "<i>finishes</i>, <i>flats</i>, or <i>pages 1-3</i>."
 msgstr ""
 "Voer hier aanvullende specificaties voor de credit in, bijvoorbeeld "
-"<i>afwerking</i>, <i>flats</i> of <i>pagina's 1-3</i>."
+"<i>finishes</i>, <i>flats</i> of <i>pages 1-3</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17285,32 +17284,32 @@ msgid ""
 "\"Credit description\" cannot be \"signed\". Please tick \"Is signed\" "
 "instead."
 msgstr ""
-"‘Creditbeschrijving’ mag niet \"signed\" zijn. Vink in plaats daarvan ‘Is "
-"gesigneerd’ aan."
+"‘Beschrijving van de credit’ mag niet \"signed\" zijn. Vink in plaats "
+"daarvan ‘Is gesigneerd’ aan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot end with \"(signed\". Please tick \"Is "
 "signed\" instead."
 msgstr ""
-"‘Creditbeschrijving’ mag niet op \"(signed\" eindigen. Vink in plaats "
-"daarvan ‘Is gesigneerd’ aan."
+"‘Beschrijving van de credit’ mag niet op \"(signed\" eindigen. Vink in "
+"plaats daarvan ‘Is gesigneerd’ aan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot end with \", signed\". Please tick \"Is "
 "signed\" instead."
 msgstr ""
-"‘Creditbeschrijving’ mag niet op \", signed\" eindigen. Vink in plaats "
-"daarvan ‘Is gesigneerd’ aan."
+"‘Beschrijving van de credit’ mag niet op \", signed\" eindigen. Vink in "
+"plaats daarvan ‘Is gesigneerd’ aan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot start with \"signed as\". Please use the "
 "\"signed as\" field and tick \"Is signed\" instead."
 msgstr ""
-"‘Creditbeschrijving’ mag niet met \"signed as\" beginnen. Gebruik het veld "
-"‘Gesigneerd als’ en vink ‘Is gesigneerd’ aan."
+"‘Beschrijving van de credit’ mag niet met \"signed as\" beginnen. Gebruik "
+"het veld ‘Gesigneerd als’ en vink ‘Is gesigneerd’ aan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You can enter what role the character played in the story"
@@ -17786,8 +17785,8 @@ msgstr ""
 msgid ""
 "Page count uncertain must be checked if the page count is not filled in."
 msgstr ""
-"‘Pagina-aantal onzeker’ moet worden aangevinkt als het pagina-aantal niet is "
-"ingevuld."
+"‘Aantal pagina's onzeker’ moet worden aangevinkt als het aantal pagina's "
+"niet is ingevuld."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "DOI"
@@ -19897,7 +19896,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The above sequence was moved from the following issue."
-msgstr "Het bovenstaande onderdeel is van het volgende deel verplaatst."
+msgstr "Het bovenstaande onderdeel is verplaatst van het onderstaande deel."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20932,7 +20931,7 @@ msgid ""
 "leave this page without clicking \"Submit\", your upload will be lost."
 msgstr ""
 "Selecteer de voorkant van de omslag van %(issue)s. Let op: als je deze "
-"pagina verlaat zonder op ‘Opslaan’ te klikken, gaat je upload verloren."
+"pagina verlaat zonder op ‘Verzenden’ te klikken, gaat je upload verloren."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21366,12 +21365,12 @@ msgstr[1] "Ja (let op: de serie heeft %(count)d delen)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select origin of the bond %(series_bond_revision)s"
-msgstr "Beginserie van het verband %(series_bond_revision)s selecteren"
+msgstr "Oorsprong van het verband %(series_bond_revision)s selecteren"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select target of the bond %(series_bond_revision)s"
-msgstr "Doelserie van het verband %(series_bond_revision)s selecteren"
+msgstr "Doel van het verband %(series_bond_revision)s selecteren"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

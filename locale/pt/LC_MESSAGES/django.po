@@ -2974,7 +2974,7 @@ msgstr "Para o arco de história"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Notas de acompanhamento"
+msgstr "Notas sobre a continuidade da numeração"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -3820,9 +3820,9 @@ msgid ""
 "current cache. A smaller limit applies the next time you remember an object, "
 "removing the oldest entries in that category."
 msgstr ""
-"Máximo de objetos memorizados por categoria. Alterar esse valor mantém seu "
-"cache atual. Um limite menor passa a valer na próxima vez que você memorizar "
-"um objeto, removendo as entradas mais antigas dessa categoria."
+"Máximo de objetos lembrados por categoria. Alterar esse valor mantém seu "
+"cache atual. Um limite menor passa a valer na próxima vez que você pedir "
+"para lembrar um objeto, removendo as entradas mais antigas dessa categoria."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant threshold"
@@ -4045,7 +4045,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
 msgstr ""
-"Máximo de reservas de séries em andamento que você pode manter de uma vez:"
+"Máximo de reservas permanentes de séries que você pode manter de uma vez:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -6296,8 +6296,8 @@ msgid ""
 "four color, painted, two color, duotone, and black and white. This may "
 "change over the life of the series."
 msgstr ""
-"O tipo de cor usado na impressão. Valores comuns: colorido, quatro cores, "
-"pintado, duas cores, duotone e preto e branco. Pode mudar ao longo da vida "
+"O tipo de cor usado na impressão. Valores comuns: color, four color, "
+"painted, two color, duotone e black and white. Pode mudar ao longo da vida "
 "da série."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6306,9 +6306,9 @@ msgid ""
 "A4, A5, tabloid, digest, width x height: 8.5 in. x 11 in., 21 cm x 28 cm. "
 "This may change over the life of the series."
 msgstr ""
-"O tamanho do quadrinho, como o padrão americano da Era de Ouro (ou de Prata "
-"ou Moderna), A4, A5, tabloide, digest, largura x altura: 8.5 in. x 11 in., "
-"21 cm x 28 cm. Pode mudar ao longo da vida da série."
+"O tamanho do quadrinho, como standard Golden Age US (ou Silver ou Modern), "
+"A4, A5, tabloid, digest, largura x altura: 8.5 in. x 11 in., 21 cm x 28 cm. "
+"Pode mudar ao longo da vida da série."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6316,9 +6316,9 @@ msgid ""
 "Mando, Baxter, etc.  Information about cover paper stock may also be noted. "
 "This may change over the life of the series."
 msgstr ""
-"Tipo de papel usado nas páginas internas, como papel-jornal, couché, "
-"sulfite, Mando, Baxter etc. Informações sobre o papel da capa também podem "
-"ser anotadas. Pode mudar ao longo da vida da série."
+"Tipo de papel usado nas páginas internas, como newsprint, glossy, bond, "
+"Mando, Baxter etc. Informações sobre o papel da capa também podem ser "
+"anotadas. Pode mudar ao longo da vida da série."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6327,10 +6327,10 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"Tipo de encadernação, como grampeada na lombada (como a maioria dos "
-"quadrinhos mensais dos EUA), grampeada (da capa à contracapa, perto da "
-"lombada), encadernada, lombada quadrada, lombada colada, capa dura, trade "
-"paperback, livro de bolso. Pode mudar ao longo da vida da série."
+"Tipo de encadernação, como saddle-stitched (grampeada na lombada, como a "
+"maioria dos quadrinhos mensais dos EUA), stapled (grampeada da capa à "
+"contracapa, perto da lombada), bound, squarebound, perfect bound, hardcover, "
+"trade paperback, mass market paperback. Pode mudar ao longo da vida da série."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6338,9 +6338,9 @@ msgid ""
 "as ongoing series, limited series, miniseries, maxiseries, one-shot, graphic "
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
-"Indica a natureza desta publicação como série (ou não série), como série "
-"contínua, série limitada, minissérie, maxissérie, edição única, graphic "
-"novel. \"was ongoing series\" pode ser usado se ela deixou de ser publicada."
+"Indica a natureza desta publicação como série (ou não série), como ongoing "
+"series, limited series, miniseries, maxiseries, one-shot, graphic novel. "
+"\"was ongoing series\" pode ser usado se ela deixou de ser publicada."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -10085,7 +10085,7 @@ msgstr "Prêmios:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Acompanhamento:"
+msgstr "Continuidade da numeração:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -10610,7 +10610,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "condition, where several grade systems are available"
-msgstr "estado de conservação, com vários sistemas de notas disponíveis"
+msgstr "estado de conservação, com várias escalas disponíveis"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
@@ -12364,7 +12364,7 @@ msgstr "Não reservado"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
-msgstr "Atual"
+msgstr "Em andamento"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Count"
@@ -13240,7 +13240,7 @@ msgstr "como arco de história em outro idioma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "related sub arc of"
-msgstr "arco secundário relacionado de"
+msgstr "subarco relacionado de"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "as story arc in original language"
@@ -13821,7 +13821,7 @@ msgstr "Coleção"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "Número da sequência"
+msgstr "Número de ordem"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -16118,8 +16118,8 @@ msgid ""
 "Enter here additional specifications for the credit, for example "
 "<i>associate editor</i>, or <i>design</i>."
 msgstr ""
-"Digite aqui especificações adicionais do crédito, por exemplo <i>editor "
-"associado</i> ou <i>design</i>."
+"Digite aqui especificações adicionais do crédito, por exemplo <i>associate "
+"editor</i> ou <i>design</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16694,7 +16694,7 @@ msgstr "Topo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Notas de acompanhamento"
+msgstr "Notas sobre a continuidade da numeração"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -16998,7 +16998,8 @@ msgstr "Séries de edição única não podem ter título de edição."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "Séries de edição única não podem ter notas de acompanhamento."
+msgstr ""
+"Séries de edição única não podem ter notas sobre a continuidade da numeração."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17041,10 +17042,10 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Selecionar entradas de múltiplos créditos, como <i>desenhos e arte-final</i> "
-"ou <i>desenhos, arte-final e cores</i>, criará ao salvar uma entrada de "
-"crédito para cada tipo. Selecionar <i>pintura</i> adicionará também uma "
-"descrição do crédito."
+"Selecionar entradas de múltiplos créditos, como <i>pencil and inks</i> ou "
+"<i>pencils, inks, and colors</i>, criará ao salvar uma entrada de crédito "
+"para cada tipo. Selecionar <i>painting</i> adicionará também uma descrição "
+"do crédito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17052,7 +17053,7 @@ msgid ""
 "<i>finishes</i>, <i>flats</i>, or <i>pages 1-3</i>."
 msgstr ""
 "Digite aqui especificações adicionais do crédito, por exemplo "
-"<i>acabamento</i>, <i>cores chapadas</i> ou <i>páginas 1-3</i>."
+"<i>finishes</i>, <i>flats</i> ou <i>pages 1-3</i>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19169,7 +19170,7 @@ msgstr "Busca por: %(heading)s, seq. nº %(sequence_number)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(heading)s"
-msgstr "busca correspondente a: %(heading)s"
+msgstr "correspondentes à busca por: %(heading)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19184,7 +19185,7 @@ msgstr "%(series_name)s (%(publisher_name)s, série de %(year)s)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(publisher)s"
-msgstr "busca correspondente a: %(publisher)s"
+msgstr "correspondentes à busca por: %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."

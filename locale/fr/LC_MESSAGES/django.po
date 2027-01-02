@@ -351,7 +351,7 @@ msgstr "Paramètres enregistrés."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1501
 msgid "Location saved."
-msgstr "Emplacement enregistré."
+msgstr "Lieu enregistré."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1504
@@ -361,7 +361,7 @@ msgstr "Les données saisies étaient incorrectes."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1523
 msgid "Location deleted."
-msgstr "Emplacement supprimé."
+msgstr "Lieu supprimé."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/oi/views.py:230
@@ -3013,7 +3013,7 @@ msgstr "Vers l’arc narratif"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Notes de suivi"
+msgstr "Notes sur la suite de la numérotation"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -6120,8 +6120,8 @@ msgid ""
 msgstr ""
 "Termes de recherche pour les objets, lieux ou thèmes importants représentés "
 "dans le contenu, comme <i>Phantom Zone</i>, <i>red kryptonite</i>, "
-"<i>Vietnam</i> ou <i>voyage dans le temps</i>. Les entrées multiples doivent "
-"être séparées par des points-virgules."
+"<i>Vietnam</i> ou <i>time travel</i>. Les entrées multiples doivent être "
+"séparées par des points-virgules."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6432,10 +6432,9 @@ msgid ""
 "Mando, Baxter, etc.  Information about cover paper stock may also be noted. "
 "This may change over the life of the series."
 msgstr ""
-"Type de papier utilisé pour les pages intérieures, comme papier journal, "
-"papier glacé, papier bond, Mando, Baxter, etc.  On peut aussi noter des "
-"informations sur le papier de la couverture. Cela peut changer au cours de "
-"la série."
+"Type de papier utilisé pour les pages intérieures, comme newsprint, glossy, "
+"bond, Mando, Baxter, etc.  On peut aussi noter des informations sur le "
+"papier de la couverture. Cela peut changer au cours de la série."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10235,7 +10234,7 @@ msgstr "Prix reçus :"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Suivi :"
+msgstr "Suite de la numérotation :"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -10308,7 +10307,7 @@ msgstr "Ajouter une relation entre arcs narratifs"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sub Arc:"
-msgstr "Arc secondaire :"
+msgstr "Sous-arc :"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(story arc relation)"
@@ -10422,7 +10421,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thanks"
-msgstr "Remerciements"
+msgstr "Merci"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thank you for your donation!"
@@ -10767,7 +10766,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "condition, where several grade systems are available"
-msgstr "état, avec plusieurs échelles de notation disponibles"
+msgstr "état, avec plusieurs échelles disponibles"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
@@ -11145,12 +11144,12 @@ msgstr "Liste de lecture :"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "provided by <a href=\"%(url)s\">%(name)s</a>"
-msgstr "fourni par <a href=\"%(url)s\">%(name)s</a>"
+msgstr "fournie par <a href=\"%(url)s\">%(name)s</a>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "provided by %(name)s"
-msgstr "fourni par %(name)s"
+msgstr "fournie par %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Toggle navigation"
@@ -12595,7 +12594,7 @@ msgstr "des parties du numéro sont des rééditions"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of the issue are reprinted"
-msgstr "des parties du numéro sont rééditées"
+msgstr "des parties du numéro ont été rééditées"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue level reprints from sequences"
@@ -14005,7 +14004,7 @@ msgstr "Version numérique"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Grade system"
-msgstr "Barème de notation"
+msgstr "Échelle de l’état"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default have collection"
@@ -15831,7 +15830,7 @@ msgid ""
 "The name of a creator name with existing credits marked as \"is_credited\" "
 "cannot be changed, nor can the creator name be removed."
 msgstr ""
-"Le nom d’un nom d’auteur ayant des crédits et marqué « is_credited » ne peut "
+"Le nom d’un nom d’auteur ayant des crédits marqués « is_credited » ne peut "
 "pas être changé, et ce nom d’auteur ne peut pas être retiré."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16943,7 +16942,7 @@ msgstr "Haut"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "Notes de suivi"
+msgstr "Notes sur la suite de la numérotation"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -17257,7 +17256,9 @@ msgstr "Les séries à numéro unique ne peuvent pas avoir de titre de numéro."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "Les séries à numéro unique ne peuvent pas avoir de notes de suivi."
+msgstr ""
+"Les séries à numéro unique ne peuvent pas avoir de notes sur la suite de la "
+"numérotation."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17300,9 +17301,9 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"La sélection d’entrées à crédits multiples comme <i>dessin et encrage</i> ou "
-"<i>dessin, encrage et couleurs</i> créera, après enregistrement, des crédits "
-"pour les différents types. La sélection de <i>peinture</i> ajoutera aussi "
+"La sélection d’entrées à crédits multiples comme <i>pencil and inks</i> ou "
+"<i>pencils, inks, and colors</i> créera, après enregistrement, des crédits "
+"pour les différents types. La sélection de <i>painting</i> ajoutera aussi "
 "une description du crédit."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.

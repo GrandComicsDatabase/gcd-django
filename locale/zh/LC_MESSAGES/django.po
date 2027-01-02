@@ -127,7 +127,7 @@ msgstr "作為原文語言的主題"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "main arc of"
-msgstr "下列故事線的主線故事"
+msgstr "下列故事線的主故事線"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "story arc in another language"
@@ -1483,7 +1483,7 @@ msgstr "目標故事線"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "追蹤備註"
+msgstr "編號接續備註"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -2507,7 +2507,7 @@ msgstr "全國排名："
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "第 <span class=\"font-bold\">%(rank)s</span> 名"
+msgstr "<span class=\"font-bold\">%(rank)s</span> 名"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -4813,8 +4813,8 @@ msgid ""
 "A4, A5, tabloid, digest, width x height: 8.5 in. x 11 in., 21 cm x 28 cm. "
 "This may change over the life of the series."
 msgstr ""
-"漫畫的尺寸，例如美國黃金時代標準（或白銀時代、現代）、A4、A5、tabloid、digest"
-"，或寬 x 高：8.5 in. x 11 in.、21 cm x 28 cm。系列發行期間可能改變。"
+"漫畫的尺寸，例如standard Golden Age US（或 Silver、Modern）、A4、A5、tabloid"
+"、digest，或寬 x 高：8.5 in. x 11 in.、21 cm x 28 cm。系列發行期間可能改變。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4832,9 +4832,9 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"裝訂類型，例如騎馬釘（在書脊處裝訂，如多數美國月刊漫畫）、平釘（靠近書脊，由"
-"封面穿釘至封底）、裝訂成冊、方背、膠裝、精裝、trade paperback（合訂平裝本）、"
-"大眾市場平裝本。系列發行期間可能改變。"
+"裝訂類型，例如saddle-stitched（在書脊處裝訂，如多數美國月刊漫畫）、stapled（"
+"靠近書脊，由封面穿釘至封底）、bound、squarebound、perfect bound、hardcover、t"
+"rade paperback、mass market paperback。系列發行期間可能改變。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -8937,7 +8937,7 @@ msgstr "獎項："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "追蹤："
+msgstr "編號接續："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -9248,7 +9248,7 @@ msgstr "首次出版年份"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Displaying %(start)s to %(end)s of %(total)s %(noun)s"
-msgstr "顯示第 %(start)s 至 %(end)s 筆，共 %(total)s 筆%(noun)s"
+msgstr "顯示第 %(start)s 至 %(end)s 筆，共 %(total)s %(noun)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence Name"
@@ -9551,7 +9551,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "condition, where several grade systems are available"
-msgstr "品相，提供多種評級系統"
+msgstr "品相，提供多種分級制度"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
@@ -10115,7 +10115,7 @@ msgstr ""
 "\n"
 "              <p>在下一頁，您會看到根據上傳檔案列出的候選各期清單。\n"
 "              請標記您要匯入收藏的各期，例如變體版\n"
-"              您多半只想加入其中一個。按下「Select issues」後，\n"
+"              您多半只想加入其中一個。按下「選取單期」後，\n"
 "              即可選擇收藏並確認匯入。</p>\n"
 "\n"
 "              <p>基於運算考量，每個檔案請勿匯入超過 500 行。\n"
@@ -10259,7 +10259,7 @@ msgstr "閱讀清單"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "移除存放位置"
+msgstr "移除地點"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
@@ -12594,7 +12594,7 @@ msgstr "（不明）"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "related main arc of"
-msgstr "下列故事線的相關主線故事"
+msgstr "下列故事線的相關主故事線"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "as story arc in another language"
@@ -12602,7 +12602,7 @@ msgstr "其他語言的故事線"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "related sub arc of"
-msgstr "下列故事線的相關支線故事"
+msgstr "下列故事線的相關子故事線"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "as story arc in original language"
@@ -13143,7 +13143,7 @@ msgstr "是數位版"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Grade system"
-msgstr "評級制度"
+msgstr "品相分級制度"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default have collection"
@@ -14022,7 +14022,7 @@ msgstr "編輯系列資料"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "GCD :: Multiverse :: %(name)s"
-msgstr "GCD :: 多元宇宙 :: %(name)s"
+msgstr "GCD :: 多重宇宙 :: %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -14861,7 +14861,7 @@ msgid ""
 "The name of a creator name with existing credits marked as \"is_credited\" "
 "cannot be changed, nor can the creator name be removed."
 msgstr ""
-"已有署名且標記為 \"is_credited\" 的創作者名稱，既不能更改名稱，也不能移除。"
+"已有標記為 \"is_credited\" 之署名的創作者名稱，既不能更改名稱，也不能移除。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15869,7 +15869,7 @@ msgstr "上"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "追蹤備註"
+msgstr "編號接續備註"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
@@ -16137,7 +16137,7 @@ msgstr "單本系列不可有單期標題。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "單本系列不可有追蹤備註。"
+msgstr "單本系列不可有編號接續備註。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16680,7 +16680,7 @@ msgstr "此內容單元類型不可有故事線。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The sequence type cannot have a genre."
-msgstr "此類內容單元不可填寫類型。"
+msgstr "此類內容單元不可填寫題材類型。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature for a letters page."

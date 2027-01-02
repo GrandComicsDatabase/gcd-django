@@ -1417,7 +1417,7 @@ msgstr "リーディングリスト"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "保管場所を削除"
+msgstr "場所を削除"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
@@ -1519,7 +1519,7 @@ msgstr "件の奥付の発行所"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "series"
-msgstr "シリーズ"
+msgstr "件のシリーズ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues"
@@ -3995,11 +3995,11 @@ msgstr "データキャッシュのサイズ:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Summary view of variants for more than:"
-msgstr "バリアントを要約表示する件数の上限:"
+msgstr "次の件数を超えるとバリアントを要約表示:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Summary view of reprints for more than:"
-msgstr "再録を要約表示する件数の上限:"
+msgstr "次の件数を超えると再録を要約表示:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Items per page:"
@@ -4023,7 +4023,7 @@ msgstr "同時に行える個別の変更(予約)の上限:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
-msgstr "同時に保持できる継続中シリーズの予約の上限:"
+msgstr "同時に保持できるシリーズの継続予約の上限:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -4048,7 +4048,7 @@ msgstr "国内順位:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "<span class=\"font-bold\">%(rank)s</span>位"
+msgstr "<span class=\"font-bold\">%(rank)s</span>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -6159,8 +6159,8 @@ msgid ""
 "four color, painted, two color, duotone, and black and white. This may "
 "change over the life of the series."
 msgstr ""
-"印刷に使われている彩色の種類。よくある値はカラー、4色、ペイント、2色、デュオ"
-"トーン、白黒などです。シリーズの途中で変わることがあります。"
+"印刷に使われている彩色の種類。よくある値はcolor、four color、painted、two col"
+"or、duotone、black and whiteなどです。シリーズの途中で変わることがあります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6168,9 +6168,9 @@ msgid ""
 "A4, A5, tabloid, digest, width x height: 8.5 in. x 11 in., 21 cm x 28 cm. "
 "This may change over the life of the series."
 msgstr ""
-"漫画の判型。例えば米国ゴールデンエイジ(またはシルバー、モダン)の標準判、A4、A"
-"5、タブロイド、ダイジェスト、幅x高さ: 8.5 in. x 11 in.、21 cm x 28 cm。シリー"
-"ズの途中で変わることがあります。"
+"漫画の判型。例えばstandard Golden Age US(またはSilver、Modern)、A4、A5、tablo"
+"id、digest、幅x高さ: 8.5 in. x 11 in.、21 cm x 28 cm。シリーズの途中で変わる"
+"ことがあります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6178,8 +6178,8 @@ msgid ""
 "Mando, Baxter, etc.  Information about cover paper stock may also be noted. "
 "This may change over the life of the series."
 msgstr ""
-"本文ページに使われている紙の種類。新聞用紙、光沢紙、ボンド紙、Mando、Baxterな"
-"ど。表紙の用紙の情報も記載できます。シリーズの途中で変わることがあります。"
+"本文ページに使われている紙の種類。newsprint、glossy、bond、Mando、Baxterなど"
+"。表紙の用紙の情報も記載できます。シリーズの途中で変わることがあります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6188,10 +6188,10 @@ msgid ""
 "spine), bound, squarebound, perfect bound, hardcover, trade paperback, mass "
 "market paperback. This may change over the life of the series."
 msgstr ""
-"製本の種類。中綴じ(米国の月刊漫画の多くのように背でホチキス留め)、平綴じ(表表"
-"紙から裏表紙まで背の近くでホチキス留め)、製本、角背、無線綴じ、ハードカバー、"
-"トレードペーパーバック、マスマーケットペーパーバックなど。シリーズの途中で変"
-"わることがあります。"
+"製本の種類。saddle-stitched(米国の月刊漫画の多くのように背でホチキス留め)、st"
+"apled(表表紙から裏表紙まで背の近くでホチキス留め)、bound、squarebound、perfec"
+"t bound、hardcover、trade paperback、mass market paperbackなど。シリーズの途"
+"中で変わることがあります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6199,9 +6199,9 @@ msgid ""
 "as ongoing series, limited series, miniseries, maxiseries, one-shot, graphic "
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
-"この出版物がシリーズ(または非シリーズ)としてどういう性格かを示します。継続中"
-"のシリーズ、限定シリーズ、ミニシリーズ、マキシシリーズ、読み切り、グラフィッ"
-"クノベルなど。刊行が終了した場合は「was ongoing series」を使えます。"
+"この出版物がシリーズ(または非シリーズ)としてどういう性格かを示します。ongoing"
+" series、limited series、miniseries、maxiseries、one-shot、graphic novelなど"
+"。刊行が終了した場合は「was ongoing series」を使えます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -13267,7 +13267,7 @@ msgstr "号の識別番号"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue number"
-msgstr "号数"
+msgstr "号番号"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Start date"
@@ -13509,7 +13509,7 @@ msgstr "コレクション"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "シーケンス番号"
+msgstr "並び順の番号"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -15251,8 +15251,8 @@ msgid ""
 "The name of a creator name with existing credits marked as \"is_credited\" "
 "cannot be changed, nor can the creator name be removed."
 msgstr ""
-"\"is_credited\"の付いた、クレジットがあるクリエイター名は、名前の変更も削除も"
-"できません。"
+"\"is_credited\"の付いたクレジットがあるクリエイター名は、名前の変更も削除もで"
+"きません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15553,8 +15553,9 @@ msgid ""
 "missing data. Check this box to have the variant issue reserved to you "
 "automatically when it is approved."
 msgstr ""
-"通常は、新しいバリアントを予約して、後で不足しているデータを入力します。チェ"
-"ックすると、承認されたときにバリアントの号が自動的にあなたに予約されます。"
+"理想的には、新しいバリアントを予約して、後で不足しているデータを入力してくだ"
+"さい。チェックすると、承認されたときにバリアントの号が自動的にあなたに予約さ"
+"れます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Mark image for replacement"
@@ -15912,8 +15913,8 @@ msgid ""
 "the number after the issue specified in the \"Add issues after\" field, or "
 "\"1\" if inserting issues at the beginning."
 msgstr ""
-"最初の号数(\"/\"より前の部分)です。空欄の場合、「次の号の後に追加」欄で指定し"
-"た号の次の番号から始まります。先頭に挿入する場合は\"1\"です。"
+"最初の号番号(\"/\"より前の部分)です。空欄の場合、「次の号の後に追加」欄で指定"
+"した号の次の番号から始まります。先頭に挿入する場合は\"1\"です。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17329,7 +17330,7 @@ msgstr "%(issue)sへ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "reprint link was moved from issue"
-msgstr "再録リンクは次の号から移動されました:"
+msgstr "再録リンクは号から移動されました"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19242,7 +19243,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The above sequence was moved from the following issue."
-msgstr "上のシーケンスは次の号から移動されました。"
+msgstr "上のシーケンスは以下の号から移動されました。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19943,8 +19944,8 @@ msgid ""
 "further changes in the \"custom reordering\" section before committing the "
 "entire change or even previewing a second time."
 msgstr ""
-"キー日付か号数による並べ替えのプレビューを使い、その後「手動で並べ替え」でさ"
-"らに変更してから、全体を確定したり、もう一度プレビューしたりできます。"
+"キー日付か号番号による並べ替えのプレビューを使い、その後「手動で並べ替え」で"
+"さらに変更してから、全体を確定したり、もう一度プレビューしたりできます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Preview Reorder By Key Date"

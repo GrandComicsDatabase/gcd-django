@@ -3028,7 +3028,7 @@ msgstr "Sa Story Arc"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Mga Tala sa Pagsubaybay"
+msgstr "Mga Tala ng Pagpapatuloy"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -3584,11 +3584,11 @@ msgstr "Ang paghahanap ng mga tauhan ay dapat gumamit ng higit sa 3 letra."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Brand_groups"
-msgstr "Mga_pangkat_ng_tatak"
+msgstr "Mga pangkat ng tatak"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Brand_emblems"
-msgstr "Mga_sagisag_ng_tatak"
+msgstr "Mga sagisag ng tatak"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Stories"
@@ -4108,7 +4108,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
 msgstr ""
-"Pinakamaraming reserbasyon ng nagpapatuloy na serye na mahahawakan mo nang "
+"Pinakamaraming tuluy-tuloy na reserbasyon ng serye na mahahawakan mo nang "
 "sabay:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5104,7 +5104,7 @@ msgstr "i-rate ang komiks"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "1 - Poor"
-msgstr "1 - Sira-sira"
+msgstr "1 - Mahina"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "2 - Fair"
@@ -6411,8 +6411,8 @@ msgid ""
 "change over the life of the series."
 msgstr ""
 "Anong uri ng kulay ang ginamit sa paglilimbag.  Kabilang sa karaniwang "
-"halaga ang kulay, apat na kulay, pininturahan, dalawang kulay, duotone, at "
-"itim at puti. Maaari itong magbago sa haba ng serye."
+"halaga ang color, four color, painted, two color, duotone, at black and "
+"white. Maaari itong magbago sa haba ng serye."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6420,9 +6420,9 @@ msgid ""
 "A4, A5, tabloid, digest, width x height: 8.5 in. x 11 in., 21 cm x 28 cm. "
 "This may change over the life of the series."
 msgstr ""
-"Ang laki ng komiks, gaya ng karaniwang Golden Age US (o Silver o Modern), "
-"A4, A5, tabloid, digest, lapad x taas: 8.5 in. x 11 in., 21 cm x 28 cm. "
-"Maaari itong magbago sa haba ng serye."
+"Ang laki ng komiks, gaya ng standard Golden Age US (o Silver o Modern), A4, "
+"A5, tabloid, digest, lapad x taas: 8.5 in. x 11 in., 21 cm x 28 cm. Maaari "
+"itong magbago sa haba ng serye."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6442,7 +6442,7 @@ msgid ""
 "market paperback. This may change over the life of the series."
 msgstr ""
 "Uri ng pagkakabigkis, gaya ng saddle-stitched (naka-staple sa gulugod, gaya "
-"ng karamihan sa buwanang komiks ng US), naka-staple (mula harap na pabalat "
+"ng karamihan sa buwanang komiks ng US), stapled (mula harap na pabalat "
 "hanggang likod, malapit sa gulugod), bound, squarebound, perfect bound, "
 "hardcover, trade paperback, mass market paperback. Maaari itong magbago sa "
 "haba ng serye."
@@ -6454,9 +6454,9 @@ msgid ""
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
 "Nagsasaad ng katangian ng publikasyong ito bilang serye (o hindi serye), "
-"gaya ng nagpapatuloy na serye, limitadong serye, miniserye, maxiserye, "
-"one-shot, graphic novel.  Maaaring gamitin ang \"was ongoing series\" kung "
-"tumigil na ang paglalathala."
+"gaya ng ongoing series, limited series, miniseries, maxiseries, one-shot, "
+"graphic novel.  Maaaring gamitin ang \"was ongoing series\" kung tumigil na "
+"ang paglalathala."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -10229,7 +10229,7 @@ msgstr "Mga Gantimpala:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Pagsubaybay:"
+msgstr "Pagpapatuloy:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -12543,7 +12543,7 @@ msgstr "Hindi Nakareserba"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
-msgstr "Kasalukuyan"
+msgstr "Nagpapatuloy"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Count"
@@ -14009,7 +14009,7 @@ msgstr "Koleksyon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "Numero ng sekwensya"
+msgstr "Bilang sa pagkakasunod-sunod"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -17283,9 +17283,9 @@ msgid ""
 "for the different credit types. Selecting <i>painting</i> will add also a "
 "credit description."
 msgstr ""
-"Kapag pumili ng pinagsamang kredito gaya ng <i>lapis at tinta</i> o "
-"<i>lapis, tinta at kulay</i>, pagkatapos i-save ay gagawa ng hiwalay na mga "
-"entry ng kredito para sa bawat uri. Ang pagpili ng <i>pagpipinta</i> ay "
+"Kapag pumili ng pinagsamang kredito gaya ng <i>pencil and inks</i> o "
+"<i>pencils, inks, and colors</i>, pagkatapos i-save ay gagawa ng hiwalay na "
+"mga entry ng kredito para sa bawat uri. Ang pagpili ng <i>painting</i> ay "
 "magdaragdag din ng paglalarawan ng kredito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19414,7 +19414,7 @@ msgstr "Paghahanap ng: %(heading)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Search for: %(heading)s, seq.# %(sequence_number)s"
-msgstr "Paghahanap ng: %(heading)s, blg. %(sequence_number)s"
+msgstr "Paghahanap ng: %(heading)s, sekwensya blg. %(sequence_number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21492,12 +21492,12 @@ msgstr[1] "Oo (tala: ang serye ay may %(count)d na isyu)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select origin of the bond %(series_bond_revision)s"
-msgstr "Piliin ang pinagmulang serye ng ugnayan %(series_bond_revision)s"
+msgstr "Piliin ang pinagmulan ng ugnayan %(series_bond_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select target of the bond %(series_bond_revision)s"
-msgstr "Piliin ang patutunguhang serye ng ugnayan %(series_bond_revision)s"
+msgstr "Piliin ang patutunguhan ng ugnayan %(series_bond_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
