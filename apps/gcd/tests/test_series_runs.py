@@ -298,6 +298,36 @@ def test_runs_show_script_without_a_choice(client):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('value', ['9', '6', 'script'])
+def test_runs_show_script_for_a_choice_not_offered(client, value):
+    """A credit type that the choice does not offer shows the page as
+    without a choice, as the keyword page does with a type of object that
+    it does not offer: the script runs, with Script chosen."""
+    series = _series(1)
+    _story(series.active_issues().get(), 22, [_name('Some Writer')],
+           [_name('Some Penciller')], editing=[_name('Some Editor')])
+
+    response = client.get(_url(series), {'credit_type': value})
+
+    assert response.status_code == 200
+    assert [tuple(strip_tags(cell) for cell in row)
+            for row in response.context['table'].rows] == [
+      ('#1', 'Some Writer')]
+    assert _choice(response.content.decode()) == [
+      (choice.capitalize(), choice == 'script') for choice in RUN_CREDITS]
+
+
+@pytest.mark.django_db
+def test_runs_choice_follows_the_list_after_back(client):
+    """The browser does not put an older choice back into the menu, so
+    after its Back button the menu names the credit type of the list."""
+    content = client.get(_url(_series(1), 'inks')).content.decode()
+
+    menu = re.search(r'<select name="credit_type"[^>]*>', content)[0]
+    assert 'autocomplete="off"' in menu
+
+
+@pytest.mark.django_db
 def test_runs_keep_the_credit_type_on_the_next_page(client):
     """The links to the other pages keep the chosen credit type."""
     series = _series(101)
