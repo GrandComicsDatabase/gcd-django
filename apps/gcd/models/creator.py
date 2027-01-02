@@ -1221,6 +1221,10 @@ class CreatorBaseTable(tables.Table):
           show_country_info(record.birth_country))
         return mark_safe(display_country) + absolute_url(record)
 
+    def value_creator(self, record):
+        """Return the name of the creator for the download."""
+        return str(record)
+
     def render_first_credit(self, value):
         return value
 

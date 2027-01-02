@@ -1219,7 +1219,14 @@ class BrandEmblemIssueTable(IssueTable):
                                        absolute_url(record.series.publisher))
         return mark_safe(return_val)
 
-    def value_indicia_publisher(self, value):
+    def value_indicia_publisher(self, value, record):
+        """
+        Return the indicia publisher for the download, or what the page
+        shows for an issue without one.
+        """
+        from apps.gcd.templatetags.display import show_indicia_pub
+        if value is None:
+            return show_indicia_pub(record)
         return str(value)
 
 
@@ -1261,9 +1268,6 @@ class PublisherIssueTable(IndiciaPublisherIssueTable, BrandEmblemIssueTable):
         from apps.gcd.templatetags.display import show_indicia_pub
         return_val = show_indicia_pub(record)
         return mark_safe(return_val)
-
-    def value_indicia_publisher(self, value):
-        return str(value)
 
 
 class PublisherIssueCoverTable(PublisherIssueTable, IssueCoverTable):
@@ -1359,6 +1363,10 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def render_title(self, record):
         from apps.gcd.templatetags.display import absolute_url
         return absolute_url(record, descriptor=record.title)
+
+    def value_title(self, value):
+        """Return the title of the issue for the download."""
+        return value
 
     def render_page_count(self, record):
         from apps.gcd.templatetags.credits import show_page_count
