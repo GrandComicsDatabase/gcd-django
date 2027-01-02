@@ -129,21 +129,34 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
         assert change.approver == winner
 
     # An editor ticks the away box while the indexer submits a change that
-    # this editor sent back, then while an indexer discards one: both wait
-    # for the change and not for each other. Whichever comes first, the
-    # submitted change ends in the general queue with one comment of the
-    # editor, and the discarded one stays discarded.
+    # this editor sent back: the box leaves that change alone, so it does
+    # not wait for it, and the submit, which finds the editor away, sends
+    # it to the general queue with one comment of the editor. Only this
+    # order is lined up: the tick commits before the submit reads the
+    # flag. Then an editor ticks the box while an indexer discards a change
+    # under review: the box waits for the change, which stays discarded.
     assigned.refresh_from_db()
     assigned.discard(mentor)
     editor = _editor('away_editor', any_country)
     change = _open_change(any_indexer, any_added_publisher)
     Changeset.objects.filter(id=change.id).update(approver=editor)
 
-    responses = _behind_held_row(
-      change, _tick_away(editor),
-      lambda: first.post(reverse('submit', kwargs={'id': change.id}), data))
+    ticked = []
 
-    assert [response.status_code for response in responses] == [302, 302]
+    def tick_while_held():
+        """Tick the box: the change stays as it was, with its editor."""
+        ticked.append(_tick_away(editor)())
+        change.refresh_from_db()
+        assert (change.state, change.approver) == (states.OPEN, editor)
+        assert not change.comments.filter(commenter=editor).exists()
+
+    responses = _behind_held_row(
+      change,
+      lambda: first.post(reverse('submit', kwargs={'id': change.id}), data),
+      meanwhile=tick_while_held)
+
+    assert [response.status_code for response in ticked + responses] == \
+        [302, 302]
     change.refresh_from_db()
     assert (change.state, change.approver) == (states.PENDING, None)
     assert change.comments.filter(commenter=editor).count() == 1
@@ -151,7 +164,8 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
     change.discard(any_indexer)
     editor = _editor('other_away_editor', any_country)
     change = _open_change(any_indexer, any_added_publisher)
-    Changeset.objects.filter(id=change.id).update(approver=editor)
+    Changeset.objects.filter(id=change.id).update(approver=editor,
+                                                  state=states.REVIEWING)
     results = [None]
     thread = threading.Thread(target=_run,
                               args=(results, 0, _tick_away(editor)))
@@ -168,32 +182,33 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
     assert not change.comments.filter(commenter=editor).exists()
     assert Indexer.objects.get(user=editor).imps == IMP_APPROVER_VALUE
 
-    # The sweep of old reservations and then the tick of an editor reach
-    # an older issue change and a newer publisher change of this editor,
-    # while another request holds the newer one, then the older one: both
-    # take the older one first, so neither holds one while it waits for
-    # the other.
-    for name, held_one in (('third_away_editor', 1),
-                           ('fourth_away_editor', 0)):
-        editor = _editor(name, any_country)
-        old = timezone.now() - timedelta(weeks=52)
-        older = Changeset.objects.create(indexer=any_indexer,
-                                         state=states.OPEN,
-                                         change_type=CTYPES['issue'])
-        IssueRevision.clone(data_object=any_added_issue, changeset=older)
-        newer = _open_change(any_indexer, any_added_publisher)
-        both = Changeset.objects.filter(id__in=(older.id, newer.id))
-        both.update(approver=editor, created=old)
-        older.issuerevisions.update(modified=old)
+    # The sweep of old reservations reaches an older issue change and a
+    # newer publisher change of this editor while another request holds
+    # the newer one, and the editor ticks the box in the meantime: the box
+    # leaves these reservations alone, so it does not wait for them, and
+    # the sweep discards both, which keep their editor.
+    editor = _editor('third_away_editor', any_country)
+    old = timezone.now() - timedelta(weeks=52)
+    older = Changeset.objects.create(indexer=any_indexer,
+                                     state=states.OPEN,
+                                     change_type=CTYPES['issue'])
+    IssueRevision.clone(data_object=any_added_issue, changeset=older)
+    newer = _open_change(any_indexer, any_added_publisher)
+    both = Changeset.objects.filter(id__in=(older.id, newer.id))
+    both.update(approver=editor, created=old)
+    older.issuerevisions.update(modified=old)
 
-        responses = _behind_held_row(
-          (older, newer)[held_one],
-          lambda: sweeper.get(reverse('clear_issues')), _tick_away(editor))
+    ticked = []
+    responses = _behind_held_row(
+      newer,
+      lambda: sweeper.get(reverse('clear_issues')),
+      meanwhile=lambda: ticked.append(_tick_away(editor)()))
 
-        assert [response.status_code for response in responses] == [200, 302]
-        assert Indexer.objects.get(user=editor).is_away is True
-        assert set(both.values_list('state', flat=True)) == \
-            {states.DISCARDED}
+    assert [response.status_code
+            for response in responses + ticked] == [200, 302]
+    assert Indexer.objects.get(user=editor).is_away is True
+    assert set(both.values_list('state', 'approver')) == \
+        {(states.DISCARDED, editor.id)}
 
     # An editor unassigns a change and ticks the away box at the same
     # moment: the tick finds the change no longer with this editor and
@@ -217,10 +232,13 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
     assert list(change.comments.values_list('text', flat=True)) == \
         ['Unassigned.']
 
-    # The sweep writes the user of an older change, as its indexer or as
-    # the mentor who gets it, and then comes to a newer change, sent back
-    # by the same editor, who holds it while the tick writes that user:
-    # the sweep waits for the editor with no user row of its own.
+    # The sweep holds an older and a newer change of one editor, and the
+    # tick of that editor writes the editor's user, which another request
+    # holds. The sweep writes a comment, or an approver, that points to
+    # that user, which locks its row, so it waits too. Both finish: the
+    # older change goes to the general queue, or to the editor as the
+    # mentor of its indexer, and the newer one, a reservation that the box
+    # leaves alone, is discarded by the sweep and keeps its editor.
     change.discard(any_indexer)
     for name, mentoring in (('sixth_away_editor', False),
                             ('seventh_away_editor', True)):
@@ -249,7 +267,7 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
         assert (older.state, older.approver) == (
           (states.REVIEWING, editor) if mentoring else (states.PENDING, None))
         newer.refresh_from_db()
-        assert (newer.state, newer.approver) == (states.DISCARDED, None)
+        assert (newer.state, newer.approver) == (states.DISCARDED, editor)
         older.discard(indexer)
 
 
@@ -453,11 +471,13 @@ def _assert_one_state_change(changeset, state):
         == [(states.OPEN, state)]
 
 
-def _behind_held_row(row, *calls):
+def _behind_held_row(row, *calls, meanwhile=None):
     """
     Hold row, start calls in threads, each once the one before it waits,
     release row once all of them wait, and return their results.  A call
-    waits for row, or for a change that another call holds.
+    waits for row, or for a change that another call holds.  meanwhile,
+    if given, runs while all the calls wait, and must end with the row
+    still held: what it does waits for no lock of the holder.
     """
     held, release = threading.Event(), threading.Event()
     holder = threading.Thread(target=_hold, args=(row, held, release))
@@ -472,6 +492,9 @@ def _behind_held_row(row, *calls):
             wait_for_lock_waits(type(row)._meta.db_table, count,
                                 other=None if isinstance(row, Changeset)
                                 else Changeset._meta.db_table)
+        if meanwhile:
+            meanwhile()
+            assert holder.is_alive()
     finally:
         release.set()
         holder.join(30)
