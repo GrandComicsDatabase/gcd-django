@@ -3391,7 +3391,7 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
     revision.save()
 
     if 'editing' in selected_fields:
-        credits = compare_revision.issue_credit_revisions.exclude(deleted=True)
+        credits = compare_revision.active_credits
         existing_credits = revision.issue_credit_revisions\
                                    .exclude(deleted=True)
         for credit in credits:
