@@ -1,4 +1,5 @@
 """The bulk issue edit and its entry from the advanced search."""
+import re
 from collections import Counter
 from urllib.parse import urlencode
 
@@ -315,7 +316,7 @@ def test_bulk_edit_shows_credit_rows_for_the_same_credits_only(
         roles, other_roles, shown):
     """
     The credit rows need each issue to hold the credits of the first one,
-    one to one.
+    one to one.  They stand right before the field "editing".
     """
     _allow_reserving(searching_indexer)
     client.force_login(searching_indexer)
@@ -325,4 +326,10 @@ def test_bulk_edit_shows_credit_rows_for_the_same_credits_only(
     page = client.get(reverse('edit_issues_in_bulk'),
                       dict(SEARCH, series='Series for Issues'))
 
+    names = re.findall(r' name="([^"]+)"', page.content.decode())
+    credit_rows = names[names.index('page_count_uncertain') + 1:
+                        names.index('editing')]
+    assert ('issue_credit_revisions-0-creator' in credit_rows) is shown
+    assert all(name.startswith('issue_credit_revisions-')
+               for name in credit_rows)
     assert (page.context['credits_formset'] is not None) is shown

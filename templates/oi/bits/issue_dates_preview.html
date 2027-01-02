@@ -1,0 +1,186 @@
+{% comment %}
+The list of the dates of the new issues, the last row of the add form.
+Each row: the day, the issue on it (none when ticked No issue) and the
+dates as they will be saved. The page opens at the list only when the
+form above it has no error to show. dates_dropped: the first dates were
+emptied under a list, which is not shown any more.
+On a narrow screen the cells of a row stand one under the other: the
+headings are hidden and each cell shows its name. aria-hidden: beside a
+label for screen readers, which has the name already.
+{% endcomment %}
+{% load i18n %}
+{% if formset or dates_dropped %}
+<tr{% if dates_open_at_list %} id="dates-preview"{% endif %}>
+  <td colspan="2">
+    {% if dates_dropped %}
+    <p class="mt-2 mb-2">
+      {% blocktrans trimmed %}
+      There is no first date now: the issues get no dates. Nothing is saved
+      yet. To add them without dates, select Submit new Issues again. For
+      dates, enter a first date.
+      {% endblocktrans %}
+    </p>
+    {% else %}
+    {{ formset.management_form }}
+    <input type="hidden" name="dates_uncertain"
+           value="{{ formset.data.dates_uncertain }}">
+    {% if dates_summary.wrong %}
+    <p class="mt-2">
+      {% with day=dates_summary.wrong.day|date:dates_day_format %}
+      {% blocktrans trimmed %}
+      Nothing is saved yet. The row of {{ day }} has an error: correct it.
+      {% endblocktrans %}
+      {% endwith %}
+      {% for error in dates_summary.wrong.errors %}{{ error }}
+      {% endfor %}
+    </p>
+    {% elif dates_submitted %}
+    <p class="mt-2">
+      {% blocktrans trimmed %}
+      Nothing is saved yet. This list is new: check it, then select Submit
+      new Issues again.
+      {% endblocktrans %}
+    </p>
+    {% endif %}
+    <p class="mt-2 mb-2">
+      {% with first=dates_summary.first|date:dates_day_format %}
+      {% with last=dates_summary.last|date:dates_day_format %}
+      {% blocktrans trimmed count count=dates_summary.count %}
+      {{ count }} issue, from {{ first }} to {{ last }}.
+      {% plural %}
+      {{ count }} issues, from {{ first }} to {{ last }}.
+      {% endblocktrans %}
+      {% endwith %}
+      {% endwith %}
+      {% blocktrans trimmed %}
+      Check the dates: they are saved as shown here. Correct a date in its
+      box. Tick No issue for a date without an issue, then select Preview
+      Dates again.
+      {% endblocktrans %}
+    </p>
+    {% if dates_summary.no_day %}
+    <p class="mb-2">
+      {% blocktrans trimmed %}
+      These dates have no day: issues of the same month, or of the same
+      year, get the same text, and the same key date unless an on-sale
+      date gives the day.
+      {% endblocktrans %}
+    </p>
+    {% endif %}
+    {% endif %}
+    {% if dates_left_out %}
+    <p>
+      {% if dates_dropped %}
+      {% trans "What you typed in the list:" %}
+      {% else %}
+      {% blocktrans trimmed %}
+      The new list does not have these dates. What you typed for them:
+      {% endblocktrans %}
+      {% endif %}
+    </p>
+    <ul class="mb-2">
+      {% for day, words in dates_left_out %}
+      <li>{{ day|date:"Y-m-d" }}: {{ words }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if formset %}
+    {# On a phone held sideways the table is wider than the screen: it #}
+    {# scrolls in this box, both ways with overflow-y-auto. Without the #}
+    {# grid the cell of the form around it would grow with the table, and #}
+    {# without relative the sr-only labels would widen the page. #}
+    <div class="grid grid-cols-[minmax(0,1fr)_auto]">
+    <div class="relative overflow-y-auto">
+    <table class="w-full">
+      {# td, not th: the th rule of the form would right-align them. #}
+      <thead class="max-sm:hidden">
+      <tr class="bg-blue-100">
+        <td class="px-1">{% trans "Date" %}</td>
+        <td class="px-1">{% trans "Volume" %}</td>
+        <td class="px-1">{% trans "Number" %}</td>
+        {% for field in formset.0.date_fields %}
+        {% if formset.data.dates_uncertain and field.name == "on_sale_date" %}
+        <td class="px-1">{{ field.label }} {% trans "(uncertain)" %}</td>
+        {% else %}
+        <td class="px-1">{{ field.label }}</td>
+        {% endif %}
+        {% endfor %}
+        <td class="px-1 text-center">{% trans "No issue" %}</td>
+      </tr>
+      </thead>
+      {# A list can have 800 rows: what is the same in all of them is read #}
+      {# once, a hidden field and the tick are written here, not by their #}
+      {# widgets, and an empty list of errors is not written at all. #}
+      {% trans "Volume" as volume_name %}
+      {% trans "Number" as number_name %}
+      {% trans "No issue" as no_issue_name %}
+      {% with uncertain=formset.data.dates_uncertain %}
+      {% for row, day, issue in dates_rows %}
+      {% with weekday=day|date:"D" day=day|date:dates_day_format %}
+      <tr>
+        <td class="max-sm:mt-8 px-1 align-top"><input type="hidden"
+          name="{{ row.prefix }}-day" value="{{ row.day.value }}"
+          id="id_{{ row.prefix }}-day"><input type="hidden"
+          name="{{ row.prefix }}-by_rule"
+          value="{{ row.by_rule.value|default_if_none:"" }}"
+          id="id_{{ row.prefix }}-by_rule">
+          {% if dates_day_format != "Y-m" %}{{ weekday }}{% endif %}
+          {{ day }}</td>
+        <td class="px-1 align-top">
+          {% if issue %}<input type="hidden" name="{{ row.prefix }}-volume"
+            value="{{ row.volume.value|default_if_none:"" }}"
+            id="id_{{ row.prefix }}-volume">{% if issue.volume %}
+          <span class="sm:hidden">{{ volume_name }}</span>
+          {% endif %}{{ issue.volume }}{% endif %}
+        </td>
+        <td class="px-1 align-top">
+          {% if issue %}<input type="hidden" name="{{ row.prefix }}-number"
+            value="{{ row.number.value|default_if_none:"" }}"
+            id="id_{{ row.prefix }}-number">
+          <span class="sm:hidden">{{ number_name }}</span>
+          {{ issue.number }}{% endif %}
+        </td>
+        {% for field in row.date_fields %}
+        <td class="px-1 align-top">
+          {% if issue or field.value %}
+          <span class="sm:hidden"{% if issue %} aria-hidden="true"{% endif %}>
+            {{ field.label }}
+            {% if uncertain and field.name == "on_sale_date" %}
+            {% trans "(uncertain)" %}
+            {% endif %}
+          </span>
+          {% endif %}
+          {% if row.errors %}{{ field.errors }}{% endif %}
+          {% if issue %}
+          {% with label=field.label %}
+          <label class="sr-only" for="{{ field.id_for_label }}">
+            {% blocktrans %}{{ label }} of {{ day }}{% endblocktrans %}</label>
+          {% endwith %}
+          {{ field }}
+          {% else %}
+          <input type="hidden" name="{{ field.html_name }}"
+            value="{{ field.value|default_if_none:"" }}"
+            id="{{ field.auto_id }}">{{ field.value|default_if_none:"" }}
+          {% endif %}
+        </td>
+        {% endfor %}
+        <td class="px-1 align-top sm:text-center">
+          <span class="sm:hidden" aria-hidden="true">
+            {{ no_issue_name }}</span>
+          <label class="sr-only" for="id_{{ row.prefix }}-skip">
+            {% blocktrans %}No issue on {{ day }}{% endblocktrans %}</label>
+          <input type="checkbox" name="{{ row.prefix }}-skip"
+            id="id_{{ row.prefix }}-skip"{% if row.skip.value %} checked
+            {% endif %}>
+        </td>
+      </tr>
+      {% endwith %}
+      {% endfor %}
+      {% endwith %}
+    </table>
+    </div>
+    </div>
+    {% endif %}
+  </td>
+</tr>
+{% endif %}

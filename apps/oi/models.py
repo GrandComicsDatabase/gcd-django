@@ -4606,6 +4606,11 @@ class IssueRevision(Revision):
         if stats_changed:
             self.series.refresh_from_db()
 
+    def on_sale_date_shown(self):
+        """Return the on-sale date as one text, with " ?" if uncertain."""
+        text = on_sale_date_as_string(self)
+        return text + ' ?' if self.on_sale_date_uncertain else text
+
     def _post_assign_fields(self, changes):
         self.issue.on_sale_date = on_sale_date_as_string(self)
 

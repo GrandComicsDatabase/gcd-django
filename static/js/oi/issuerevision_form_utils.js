@@ -21,39 +21,66 @@ $.fn.addToOptionWidth = function(){
     return Math.max(max_length - $(this).outerWidth(), 30);
 }
 
-var monthRegExp = [
-    /^(jan|gen|ene|ιαν|ocak|tammikuu|styczeń|o(dd|đđ)ajag)/,
-    /^(feb|f[eé]v|φεβ|şubat|helmikuu|luty|guovva)/,
-    /^(m[aä]r|márc|maart|μ[αά]ρ|maaliskuu|njukča)/,
-    /^(a[pvb]r|ápr|απρ|nisan|huhtikuu|kwiecień|cuoŋo|spring|vår|påsk)/,
-    /^(ma[yigj]|máj|mei|μάι|μαΐ|toukokuu|miesse)/,
-    /^(j[uú]n|giu|juin|ιο[υύ]ν|haziran|kesäkuu|czerwiec|geasse)/,
-    /^(j[uú]l|lug|juil|ιο[υύ]λ|heinäkuu|temmuz|lipiec|suoidne|summer|sommar)/,
-    /^(aug|ago|aoû|α[υύ]γ|ağustos|elokuu|sierpień|borge)/,
-    /^(se[pt]|szept|σεπ|eylül)|syyskuu|wrzesień|čakča/,
-    /^(o[ckt]t|out|οκτ|ekim|lokakuu|październik|golggot|fall|h[öø]st)/,
-    /^(nov|νο[εέ]|kasım|marraskuu|listopad|skábma)/,
-    /^(de[czs]|d[éi]c|δεκ|aralık|joulukuu|grudzień|juovla)/];
+// Put a space between digits and letters: "21augusti", "1월".
+function spaceDigits(str) {
+    return str.replace(/\d(?=\p{L})|[\p{L}\p{M}](?=\d)/gu, '$& ');
+}
 
-// Check if str matches one of the regexps in the array above
-// Returns corresponding month or 0 if none match
-function checkMonth(str) {
-    var month;
-    if (str == 'julen' || str == 'jula') {
-        return 12; // Christmas in sv/da/no
+// Return a name without capitals, accents and marks: "Août" and "aout" are
+// one name. The Cyrillic ј is often typed as the Latin j; a capital I is
+// the Turkish ı too.
+function plainName(str) {
+    return spaceDigits(str.toLowerCase().normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').replace(/ј/g, 'j').replace(/ı/g, 'i'))
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+}
+
+// Return the month of each name. The names are those of the server: twelve
+// months for every series, then twelve of the language of the series, which
+// win, divided by '|', the names of a month by ','. The twelve names that
+// the editor typed, divided by ',', win over both. A month typed as a
+// number is no name: it may be the day. A name typed for more than one
+// month, as a season, tells no month.
+function monthTable(names, typed) {
+    var months = {};
+    function add(name, i) {
+        if (/\p{L}/u.test(name)) months[plainName(name)] = i % 12 + 1;
     }
-    for (month = 1; month <= 12; month++) {
-        if (str.match(monthRegExp[month - 1])) {
-            return month;
+    names.split('|').forEach(function (month, i) {
+        month.split(',').forEach(function (name) { add(name, i); });
+    });
+    typed = (typed || '').split(',').map(plainName);
+    if (typed.length == 12) {
+        typed.forEach(function (name, i) {
+            if (typed.indexOf(name) == typed.lastIndexOf(name)) add(name, i);
+        });
+    }
+    return months;
+}
+
+// Write '#1' to '#12' in place of the whole names of the table. The names of
+// the languages in the catalog have at most five words.
+function markMonths(str, months) {
+    var parts = spaceDigits(str.replace(/#/g, ' number '))
+        .split(/([^\p{L}\p{M}\p{N}]+)/u);
+    for (var i = 0; i < parts.length; i += 2) {
+        for (var length = 9; length > 0; length -= 2) {
+            var name = plainName(parts.slice(i, i + length).join(''));
+            if (months[name]) {
+                parts.splice(i, length, '#' + months[name]);
+                break;
+            }
         }
     }
-    return 0;
+    return parts.join('');
 }
+
+var jpDate =
+    /(平成|昭和|大正|明治)?\s*(\d{1,4})年\s*(?:(1[0-2]|0?[1-9])月\s*(?:(\d\d?)日)?)?/;
 
 // Try to parse a Japanese date in the form [reign]YYYY年[MM月[DD日]]
 function parseJpDate(str) {
-    var re = /(平成|昭和|大正|明治)?\s*(\d{1,4})年\s*(?:(\d{1,2})月\s*(?:(\d{1,2})日)?)?/;
-    var match = str.match(re);
+    var match = str.match(jpDate);
     var date = { year: 0, month: 0, day: 0 };
     var reignOffset = {
         '平成': 1988, // Heisei 1989–present
@@ -72,10 +99,10 @@ function parseJpDate(str) {
             }
             if (match[3] && match[3] >= 1 && match[3] <= 12) {
                 // month found
-                date.month = match[3];
+                date.month = Number(match[3]);
                 if (match[4]) {
                     // day found
-                    date.day = match[4];
+                    date.day = Number(match[4]);
                 }
             }
         }
@@ -99,7 +126,8 @@ function formatKeyDate(year, month, day) {
 
 // Build a keydate from the publication and on-sale dates
 function keyDate(pubDate, onSaleDate) {
-    var year = 0, month = 0, day = 0, usedPubDate = false, usedOnSaleDate = false, unsure = false;
+    var year = 0, month = 0, day = 0, unsure = pubDate.unsure,
+        usedPubDate = false, usedOnSaleDate = false;
 
     if (onSaleDate.year.length == 3) {
         onSaleDate.year += '0';
@@ -108,6 +136,30 @@ function keyDate(pubDate, onSaleDate) {
     onSaleDate.year = onSaleDate.year.replace('?', '0');
     onSaleDate.month = onSaleDate.month.replace('?', '0');
     onSaleDate.day = onSaleDate.day.replace('?', '0');
+
+    // A text that is no date tells nothing: it has its own error.
+    if (!/^(\d{4})?$/.test(onSaleDate.year) ||
+            !/^(0?\d|1[0-2])?$/.test(onSaleDate.month) ||
+            !/^([0-2]?\d|3[01])?$/.test(onSaleDate.day)) {
+        onSaleDate = { year: '', month: '', day: '' };
+    }
+
+    // Winter is December or January by when the issue came out: late or
+    // early in the year, in the first or second one of "Winter 1940-1941".
+    if (pubDate.month == WINTER) {
+        var next = pubDate.nextYear, sale = Number(onSaleDate.month);
+        if (onSaleDate.year == pubDate.year && (next || sale > 8)) {
+            pubDate.month = 12;
+        } else if (next ? onSaleDate.year == next :
+                onSaleDate.year == pubDate.year && sale > 0 && sale < 4) {
+            pubDate.month = 1;
+            pubDate.year = next || pubDate.year;
+        } else {
+            pubDate.month = 0;
+            unsure = true;
+        }
+        usedOnSaleDate = true;
+    }
 
     if (pubDate.year) {
         year = pubDate.year;
@@ -137,13 +189,14 @@ function keyDate(pubDate, onSaleDate) {
         if (pubDate.day) {
             day = pubDate.day;
             usedPubDate = true;
-        } else if (month == onSaleDate.month && onSaleDate.day) {
+        } else if (month == onSaleDate.month && onSaleDate.day &&
+                   (year == onSaleDate.year || !onSaleDate.year)) {
             day = onSaleDate.day;
             usedOnSaleDate = true;
         }
     }
 
-    if (unsure) {
+    if (unsure && year) {
         return { string: '',
                  indicator: ' Possible keydate: ' + formatKeyDate(year, month, day) + ' - please verify and copy in field manually' };
     }
@@ -166,36 +219,100 @@ function keyDate(pubDate, onSaleDate) {
     }
 }
 
-// Try to parse a publication date string and
-// return the year, month and day
-function parsePubDate(pubDate) {
-    var year = 0,
-        month = 0,
-        day = 0,
-        tmpMonth,
-        parts = pubDate.split(/(\s|[[{}(),?']|]|-|\.)+/g);
+// The words of a date that do not change its key date.
+var dateWords =
+    /^(early|mid|late|circa|ca|s|of|de|del|st|nd|rd|th|er|e|a|o|º|년|일)$/;
 
-    // Check for Japanese date
-    var jpDate = parseJpDate(pubDate);
-    if (jpDate.year) {
-        return jpDate;
+// Winter and Holiday count as a month 13, until keyDate() makes them
+// January or December.
+var WINTER = 13;
+var winterWords = new RegExp('^(winter|holiday|vinter|vinteren|vintern|' +
+    'hiver|invierno|inverno|talvi|зима)$');
+
+// The number of a week, as in "uke 47 1970", and a quarter, as in "First
+// Quarter 1956", are no month and no day; "c. 1979" is circa.
+var noMonthNoDay = new RegExp(
+    '(?:uke|uge|vecka|week)\\s*\\d{1,2}(?:\\/\\d{1,2})?(?!\\d)|' +
+    '(?:[1-4][^\\d\\s]{0,5}|i{1,3}|iv|first|second|third|fourth|' +
+    'premi?er|deuxième|troisième|quatrième|primo|secondo|terzo|quarto)' +
+    '\\s+(?:quarter|trimestre|trim)|\\bc\\.(?=\\s*\\d{4})', 'gi');
+
+// The order of days, months and years in one date, and in a text of one or
+// more dates: "5 May 1990", "May 5-12 1990", "December 1989-January 1990".
+var oneDate = '(?:Y+(?:M+|MD+|D+M)?(?!Y)|(?:M+|(?:D+M+)+D*|(?:MD+)+)Y)';
+var datesOnly = new RegExp('^(' + oneDate + ')' + oneDate + '*$');
+
+// Try to parse a publication date string and return the year, month and day
+// of its first date; months is a monthTable(). A text is unsure when not
+// every word and number is understood: no form writes its key date.
+function parsePubDate(pubDate, months) {
+    // The date from a bracket on counts, not the one before it, as in
+    // "1954 [September 1955]" and "January [February] 1963": a year alone
+    // only after a date that is understood. A range stays a range.
+    var parts = pubDate.match(
+        /^(.*\d{4}[^-–[\]]*|[^-–[\]]+)\[(?!\s*[-–])(.*)/);
+    if (parts) {
+        var before = parsePubDate(parts[1], months),
+            inside = parsePubDate(parts[2], months);
+        if (inside.year && (inside.month ||
+                !before.unsure && before.month != WINTER)) {
+            return inside;
+        }
+        // a second month or day that has no place, as in "March 5 [6], 1990"
+        var unplaced = before.month && inside.month ||
+            before.day && inside.day;
     }
 
-    // Check each part for the presense of a year, day or month
-    $.each(parts, function () {
-        var m, x = this.toLowerCase();
-        if ((m = x.match(/^(\d{4})/)) && !year && x > '18' && x < '21') {
-            year = m[0];
-        } else if (x.match(/^\d{1,2}/) && !day) {
-            day = parseInt(x, 10);
-            if (day > 31) {
-                day = 0;
-            }
-        } else if ((tmpMonth = checkMonth(x)) && !month) {
-            month = tmpMonth;
-        }
-    });
-    return { year: year, month: month, day: day };
+    var date = parseJpDate(pubDate), kinds = '', values = [];
+
+    var text = pubDate.replace(jpDate, ' ').replace(noMonthNoDay, ' ');
+
+    // Check whether each word is a year, a day or a month
+    markMonths(text, months).toLowerCase().split(/[^\p{L}\p{M}\p{N}#]+/u)
+        .forEach(function (x) {
+            if (!x || dateWords.test(x)) return;
+            kinds += /^(1[7-9]|20)\d\d$/.test(x) ? 'Y' :
+                /^(0?[1-9]|[12]\d|3[01])$/.test(x) ? 'D' :
+                x[0] == '#' || winterWords.test(x) ? 'M' : '?';
+            values.push(winterWords.test(x) ? WINTER :
+                Number(x.replace('#', '')));
+        });
+    if (date.year) { // Japanese
+        date.unsure = kinds != '';
+    } else {
+        var dates = kinds.match(datesOnly), first = dates ? dates[1] : kinds;
+        date.year = values[first.indexOf('Y')] || 0;
+        date.month = values[first.indexOf('M')] || 0;
+        date.day = values[first.indexOf('D')] || 0;
+        // the second year, as in "Winter 1940-1941"
+        date.nextYear = values.indexOf(date.year + 1) == first.length &&
+            date.year + 1;
+        // "November-January 1953" does not tell the year of November
+        date.unsure = !dates && /\S/.test(text) || /Y$/.test(first) &&
+            !date.nextYear && date.month > values[first.lastIndexOf('M')];
+    }
+    // a day that the month does not have
+    date.unsure = date.unsure || !!unplaced ||
+        date.day > new Date(date.year, date.month, 0).getDate();
+    return date;
+}
+
+// Return the key date of a row in the list of new issues, '' for a date
+// that is unsure. The words that the rule wrote have the key date of the
+// rule, with a month that the rule does not know, as in "Summer 1990".
+function rowKeyDate(pub, onSale, rulePub, ruleKey, months) {
+    var key = ruleKey.split('-').map(Number), sale = onSale.trim().split('-');
+    var pubDate = parsePubDate(pub, months),
+        ruleDate = { year: key[0], month: key[1], day: key[2] },
+        untouched = pub && plainName(pub) == plainName(rulePub);
+    function read(date) {
+        return keyDate(date, { year: sale[0], month: sale[1] || '',
+                               day: sale[2] || '' }).string;
+    }
+    if (untouched && (key[1] || pubDate.year != key[0])) {
+        return read(ruleDate);
+    }
+    return read(pubDate) || (untouched ? read(ruleDate) : '');
 }
 
 function isvalidISBN13(a, len){
@@ -303,10 +420,6 @@ function showBarcodeStatus(barcodeField){
 }
 
 $(function() {
-    var pubDate, onSaleDate;
-
-    // Set to true if user edits the key date field to prevent auto-update
-    var keyDateEdited = false;
     var keyDateField = $('#id_key_date');
     var keyDateIndicator = $('<span>').hide().appendTo(document.body);
     keyDateIndicator.text(' Default value ');
@@ -323,62 +436,48 @@ $(function() {
         }
     });
 
-    function updateKeyDate () {
-        if (!keyDateEdited) {
-            var keyDateInfo = keyDate(pubDate, onSaleDate);
-            if (keyDateInfo.string || keyDateInfo.indicator) {
-                keyDateIndicator.text(keyDateInfo.indicator);
-                keyDateField.val(keyDateInfo.string);
-                keyDateIndicator.show();
-            }
-        }
+    // the forms for multiple issues have no publication date
+    var pubDateMonths = monthTable(
+        $('#id_publication_date').attr('data-month-names') || '');
+
+    // The key date of the dates in the boxes. The on-sale date has one box
+    // to paste it, and three.
+    function keyDateOfBoxes() {
+        var pasted = ($('#id_on_sale_date').val() || '').trim().split('-');
+        return keyDate(
+            parsePubDate($('#id_publication_date').val() || '', pubDateMonths),
+            { year: pasted[0] || $('#id_year_on_sale').val() || '',
+              month: pasted[1] || $('#id_month_on_sale').val() || '',
+              day: pasted[2] || $('#id_day_on_sale').val() || '' });
     }
 
-    // set initial date fields
-    // the forms for multiple issues have no publication date
-    pubDate = parsePubDate($('#id_publication_date').val() || '');
-    onSaleDate = {
-        year: $('#id_year_on_sale').val(),
-        month: $('#id_month_on_sale').val(),
-        day: $('#id_day_on_sale').val(),
-    };
+    // True if the user edited the key date, to prevent auto-update; on a
+    // page with errors, if the box has another date than the script writes.
+    // The month 13 is always the editor's.
+    var keyDateBefore = keyDateField.attr('data-saved') || '';
+    var pubDateField = $('#id_publication_date');
+    var keyDateEdited = /-13-/.test(keyDateField.val()) ||
+        ['', keyDateBefore, keyDateOfBoxes().string]
+            .indexOf(keyDateField.val()) < 0;
 
-    // update keydate fields from publication date
-    $('#id_publication_date').bind('input', function () {
-        pubDate = parsePubDate($(this).val());
-        updateKeyDate();
-    });
-
-    // update keydate fields from on-sale date
-    $('#id_on_sale_date').bind('input', function () {
-        var parts = $(this).val().split(/-/g);
-
-        if (parts[0]) {
-            onSaleDate.year = parts[0];
+    // update keydate field from publication date and on-sale date
+    $('#id_publication_date, #id_on_sale_date, #id_year_on_sale, ' +
+      '#id_month_on_sale, #id_day_on_sale').bind('input', function () {
+        if (!keyDateEdited) {
+            var keyDateInfo = keyDateOfBoxes();
+            // without a sure key date, the one that is saved with this
+            // publication date; another text needs another key date
+            var savedText = (pubDateField.val() || '') ==
+                (pubDateField.attr('data-saved') || '');
+            keyDateIndicator.text(keyDateInfo.indicator || '').show();
+            keyDateField.val(keyDateInfo.string ||
+                (savedText ? keyDateBefore : ''));
         }
-        if (parts[1]) {
-            onSaleDate.month = parts[1];
-        }
-        if (parts[2]) {
-            onSaleDate.day = parts[2];
-        }
-        updateKeyDate();
     });
 
-    $('#id_year_on_sale').bind('input', function () {
-        onSaleDate.year = $(this).val();
-        updateKeyDate();
-    });
-
-    $('#id_month_on_sale').bind('input', function () {
-        onSaleDate.month = $(this).val();
-        updateKeyDate();
-    });
-
-    $('#id_day_on_sale').bind('input', function () {
-        onSaleDate.day = $(this).val();
-        updateKeyDate();
-    });
+    // A second click on "Submit new Issues" adds no second change.
+    $('#id_number_of_issues').closest('form').find('[name="add"]').each(
+        function () { submitOnce(this); });
 
     var isbnField = $('#id_isbn');
     showISBNStatus(isbnField);
@@ -405,6 +504,45 @@ $(function() {
         migrate_button.removeAttr("disabled");
         migrate_button.removeClass('btn-blue-disabled px-2 py-1');
         migrate_button.addClass('btn-blue-editing');
+    });
+
+    // In the list of new issues, the key date of a row follows its other
+    // two dates until it is typed. The last part of by_rule tells the
+    // server which of the two it is.
+    var namesBox = $('#id_date_month_names');
+    var rowKeyDates = $('input[type=text][name^="dates-"][name$="-key_date"]');
+    rowKeyDates.each(function () {
+        var key = $(this), row = this.name.slice(0, -'key_date'.length);
+        var box = function (name) { return $('[name="' + row + name + '"]'); };
+        var pub = box('publication_date'), onSale = box('on_sale_date');
+        var parts = box('by_rule').val().split('|');
+        var marks = parts.pop().split(' ');
+        var ruleKey = parts[parts.length - 2];
+        var rulePub = parts.slice(0, -2).join('|');
+        function follow() {
+            var months = monthTable(namesBox.attr('data-month-names') || '',
+                                    namesBox.val());
+            return rowKeyDate(pub.val(), onSale.val(), rulePub, ruleKey,
+                              months);
+        }
+        // What the box has when nobody typed in it. After a step back in
+        // the browser the boxes are as they were left, but not by_rule.
+        var untyped = key.val() != this.defaultValue ? follow() :
+            marks.indexOf('filled') >= 0 ? key.val() : ruleKey;
+        var typed = marks.indexOf('key_date') >= 0 || key.val() != untyped;
+        marks = marks.filter(function (mark) {
+            return mark && mark != 'key_date' && mark != 'filled';
+        });
+        function fill() {
+            if (!typed) {
+                key.val(follow());
+            }
+            var ending = marks.concat(typed ? 'key_date' : 'filled');
+            box('by_rule').val(parts.concat(ending.join(' ')).join('|'));
+        }
+        key.change(function () { typed = key.val() != ''; fill(); });
+        pub.add(onSale).bind('input', fill);
+        fill();
     });
 });
 
