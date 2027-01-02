@@ -37,6 +37,9 @@ LINK = 'https://example.com/added'
 FORMSETS = ['credits_formset', 'code_number_formset',
             'external_link_formset']
 
+CODE_ROWS = PublisherCodeNumberFormSet.get_default_prefix()
+LINK_ROWS = ExternalLinkRevisionFormSet.get_default_prefix()
+
 pytestmark = pytest.mark.django_db
 
 
@@ -119,6 +122,19 @@ def _edit(client, changeset, issue_number, **values):
                      reverse('process_revision', kwargs=kwargs),
                      save='', **values)
     assert response.status_code == 302
+
+
+def _offered_rows(client, changeset, issue_number):
+    """
+    Return which of the rows for code numbers and for links "Edit Issue
+    Fields" of the issue with that number offers.
+    """
+    page = client.get(reverse('edit_revision', kwargs={
+      'model_name': 'issue',
+      'id': changeset.issuerevisions.get(number=issue_number).id}))
+    html = page.content.decode()
+    assert 'name="page_count"' in html
+    return [rows for rows in (CODE_ROWS, LINK_ROWS) if rows in html]
 
 
 def _press(client, changeset, button):
@@ -297,25 +313,18 @@ def test_issues_changed_together_take_no_rows(indexer, approver, issue,
     other fields are saved and approved.
     """
     changeset = open_change(indexer, issue)
-    code_rows = PublisherCodeNumberFormSet.get_default_prefix()
-    link_rows = ExternalLinkRevisionFormSet.get_default_prefix()
-    posted = {'%s-TOTAL_FORMS' % code_rows: '1',
-              '%s-INITIAL_FORMS' % code_rows: '0',
-              '%s-0-number' % code_rows: CODE,
-              '%s-0-number_type' % code_rows:
+    posted = {'%s-TOTAL_FORMS' % CODE_ROWS: '1',
+              '%s-INITIAL_FORMS' % CODE_ROWS: '0',
+              '%s-0-number' % CODE_ROWS: CODE,
+              '%s-0-number_type' % CODE_ROWS:
               CodeNumberType.objects.get().id,
-              '%s-TOTAL_FORMS' % link_rows: '1',
-              '%s-INITIAL_FORMS' % link_rows: '0',
-              '%s-0-link' % link_rows: LINK,
-              '%s-0-site' % link_rows: ExternalSite.objects.get().id}
+              '%s-TOTAL_FORMS' % LINK_ROWS: '1',
+              '%s-INITIAL_FORMS' % LINK_ROWS: '0',
+              '%s-0-link' % LINK_ROWS: LINK,
+              '%s-0-site' % LINK_ROWS: ExternalSite.objects.get().id}
 
     for number in numbers:
-        revision = changeset.issuerevisions.get(number=number)
-        page = indexer.get(reverse(
-          'edit_revision', kwargs={'model_name': 'issue',
-                                   'id': revision.id})).content.decode()
-        assert 'name="page_count"' in page
-        assert [rows for rows in (code_rows, link_rows) if rows in page] == []
+        assert _offered_rows(indexer, changeset, number) == []
         _edit(indexer, changeset, number, page_count=36, **posted)
     _press(indexer, changeset, 'submit')
     _approve(approver, changeset)
@@ -324,6 +333,21 @@ def test_issues_changed_together_take_no_rows(indexer, approver, issue,
     for number in numbers:
         assert Issue.objects.get(number=number).page_count == 36
         assert _stored(number) == ([], [])
+
+
+@pytest.mark.parametrize('has_codes, offered', [
+  (True, [CODE_ROWS, LINK_ROWS]), (False, [LINK_ROWS])])
+def test_an_add_of_one_issue_offers_the_rows_of_its_series(
+        indexer, issue, has_codes, offered):
+    """
+    "Edit Issue Fields" of an add of one issue offers links, and code
+    numbers only in a series that has them.
+    """
+    Series.objects.filter(id=issue.series.id).update(
+      has_publisher_code_number=has_codes)
+
+    assert _offered_rows(indexer, _open_add(indexer, issue, 1),
+                         '50') == offered
 
 
 def test_compare_changes_names_only_the_issues_with_rows(indexer, issue):
