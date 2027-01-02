@@ -743,9 +743,12 @@ def test_same_series_open_with_after():
         series = Series()
         rev = IssueRevision(series=series)
 
-        assert rev._same_series_open_with_after() == ssowa_revs
+        # of these, only the added issues: a moved one has its own place
+        assert (rev._same_series_open_with_after() ==
+                ssowa_revs.filter.return_value)
         ssrevs_mock.return_value.filter.assert_called_once_with(
             after__series=series, committed=None)
+        ssowa_revs.filter.assert_called_once_with(issue=None)
 
 
 @pytest.mark.parametrize('deleted', (True, False))

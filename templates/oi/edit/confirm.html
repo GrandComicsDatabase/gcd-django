@@ -11,7 +11,17 @@ GCD :: Confirm {{ type }}
 {% if warning %}
 <p class="comparison_highlight">{{ warning }}</p>
 {% endif %}
+{% if details %}
+<ul class="list-disc list-outside ps-4">
+  {% for detail in details %}
+  <li>{{ detail }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
 <form method="POST" action="{{ url }}">
+{% if form %}
+  {{ form.as_p }}
+{% endif %}
 {% csrf_token %}
   <input type="hidden" name="comments">
   <button><input class="btn-blue-editing" type="submit" value="Confirm {{ confirm_button }}"></input></button>

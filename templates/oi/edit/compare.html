@@ -29,10 +29,21 @@ Highlighted fields represent <span class="added border border-gray-400 p-1">adde
     <a href="{% querystring collapse=1 %}">Collapse compare view</a>.
     {% endif %}
   {% endif %}
-  {% for issue_revision, old_series, new_series, hidden_fields in moved_issues %}
+  {% for issue_revision, old_series, new_series, lists in moved_issues %}
     <div class="edit">
     <h2> Issue {{ issue_revision.display_number }} moved from <span class="comparison_highlight">{{ old_series }}</span> to <span class="comparison_highlight">{{ new_series }}</span> </h2>
-The new series does not show the <span class="comparison_highlight">{{ hidden_fields|join:", " }}</span> of this issue.
+    {% for text, values in lists %}
+      {% with names=values|join:", " %}
+{{ text }} <span class="comparison_highlight">{{ names }}</span> of this issue.
+      {% endwith %}
+      {% if issue_revision.open %}
+      <ul class="list-disc list-outside ps-4">
+      {% for label, value in values.items %}
+        <li>{{ label }}: {{ value }}</li>
+      {% endfor %}
+      </ul>
+      {% endif %}
+    {% endfor %}
     </div>
   {% endfor %}
   {% include 'oi/bits/compare_issue.html' %}
@@ -75,6 +86,16 @@ The above sequence was moved from the following issue.
 
 The <span class="comparison_highlight">{{ revision.series.issue_count|sub_int:revision.series.brand_info_counts.unknown }} set</span> brands and <span class="comparison_highlight">{{ revision.series.issue_count|sub_int:revision.series.indicia_publisher_info_counts.unknown }} set</span> indicia publishers of the {{ revision.series.issue_count }} issues of this series will be <span class="comparison_highlight">reset</span> unless they exist under the identical name at the new publisher.
     </div>
+    {% endif %}
+    {% if removed_values %}
+    <ul class="list-disc list-outside ps-4">
+      {% for label, name, count in removed_values %}
+      <li>
+        The {{ label }} "{{ name }}" is removed from
+        {{ count }} issue{{ count|pluralize }}.
+      </li>
+      {% endfor %}
+    </ul>
     {% endif %}
   {% endif %}
 </p>

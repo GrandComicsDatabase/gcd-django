@@ -4503,11 +4503,28 @@ class IssueRevision(Revision):
     def _same_series_revisions(self):
         return self.changeset.issuerevisions.filter(series=self.series)
 
+    def _has_own_place(self):
+        """
+        True for a moved issue and for a variant: 'after' alone gives their
+        place in the series, 'after' = None is the first place.  All other
+        added issues of a changeset are one run, placed by its first issue.
+        For the methods below which place the issue when it is committed.
+        """
+        # series_changed, but by the ids, as no series is needed here
+        previous = self.previous_revision
+        moved = (not self.deleted and previous is not None and
+                 previous.series_id != self.series_id)
+        return moved or self.variant_of_id is not None
+
     def _same_series_open_with_after(self):
         # an 'after' in another series, e.g. of a new issue moved to another
         # series, does not place the issue
-        return self._same_series_revisions().filter(after__series=self.series,
-                                                    committed=None)
+        open_with_after = self._same_series_revisions().filter(
+          after__series=self.series, committed=None)
+        if self._has_own_place():
+            return open_with_after.filter(id=self.id)
+        # only the run of added issues, a moved one has its own place
+        return open_with_after.filter(issue=None)
 
     def _open_prereq_revisions(self):
         # Adds and moves go first to last, deletes last to first.
@@ -4535,9 +4552,12 @@ class IssueRevision(Revision):
         if self._same_series_revisions().filter(committed=True).exists():
             return
 
+        if self._has_own_place():
+            return
+
         # Verify that we have at most one uncommitted revision with this
         # series that has a non-null 'after' field.  This means that for now
-        # we can only support one contiguous run of added/moved issues per
+        # we can only support one contiguous run of added issues per
         # series.
         #
         # TODO: This may need further tweaking for various cases of working
@@ -4582,12 +4602,28 @@ class IssueRevision(Revision):
             later_issue.sort_code += num_issues
             later_issue.save(update_fields=['sort_code', 'modified'])
 
+    def _keep_places_in_old_series(self):
+        """
+        Place the open revisions, which are to go after this issue in the
+        series it leaves, after the issue before it, or first if there is
+        none. Used by _handle_prerequisites, while the issue is still there.
+        """
+        old_series = self.previous_revision.series
+        place = old_series.active_issues()\
+                          .filter(sort_code__lt=self.issue.sort_code)\
+                          .order_by('-sort_code').first()
+        IssueRevision.objects.filter(after=self.issue, series=old_series,
+                                     committed=None).update(after=place)
+
     def _handle_prerequisites(self, changes):
         if self.edited and not self.series_changed:
             # order of revision commit doesn't matter, as we do issue
             # sort_code reorderings separately from the main editing
             # workflow, at least for now.
             return
+
+        if self.series_changed:
+            self._keep_places_in_old_series()
 
         if not self.deleted:
             self._ensure_sort_code_space()
@@ -4638,7 +4674,7 @@ class IssueRevision(Revision):
         if self.added or self.series_changed:
             if self.after and self.after.series_id != self.series_id:
                 self.after = None
-            if not self.after:
+            if not self.after and not self._has_own_place():
                 # If we're handling a run of issues, this is the
                 # previous issue in the run, if any.
                 committed = self._committed_prereq_revisions().first()
@@ -5196,6 +5232,21 @@ class IssueRevision(Revision):
     def active_stories(self):
         return self.story_set.exclude(deleted=True)
 
+    def index_after_approval(self):
+        """
+        The index status of the issue with this change, as far as it depends
+        on the pages, see Issue.index_by_pages. A variant has that of its base.
+        """
+        base_revision = self
+        if self.variant_of:
+            base_revision = self.changeset.issuerevisions.filter(
+              issue=self.variant_of).first()
+        # the approval sets it when it saves the sequences
+        if not base_revision or not self.changeset.storyrevisions.exists():
+            return self.issue.is_indexed
+        return Issue.index_by_pages(base_revision,
+                                    base_revision.active_stories())
+
     @property
     def story_set(self):
         return self.ordered_story_revisions()
@@ -5279,6 +5330,9 @@ class IssueRevision(Revision):
 
         if self.previous() and (self.previous().series != self.series):
             fields = ['series'] + fields
+            if 'after' not in fields:
+                # the place in the new series, chosen with the move
+                fields.insert(1, 'after')
         return fields
 
     def _get_blank_values(self):
@@ -5451,6 +5505,16 @@ class PreviewIssue(Issue):
         return preview_issue
 
     def get_prev_next_issue(self):
+        if self.id and self.revision.series_changed:
+            # the sort code is still the one in the old series
+            after = self.revision.after
+            sort_code = after.sort_code if after else -1
+            issues = self.series.active_base_issues()
+            return [issues.filter(sort_code__lte=sort_code)
+                          .exclude(id=self.variant_of_id)
+                          .order_by('-sort_code').first(),
+                    issues.filter(sort_code__gt=sort_code)
+                          .order_by('sort_code').first()]
         if self.id:
             return self._get_prev_next_issue()
         if self.after is not None:
