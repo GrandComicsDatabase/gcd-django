@@ -4230,6 +4230,32 @@ def _read_as_name(remainder):
     return '', remainder
 
 
+def _split_disambiguation(credit):
+    """
+    Return a text credit without its "[disambiguation]", and the creator
+    it names, for the migrate_credits of an issue and of a sequence.
+
+    'Name [text] (signed)' gives 'Name (signed)' and the creator when the
+    text is the disambiguation of the creator of exactly one of the names
+    'Name'; the database ignores case when it compares them. In all other
+    cases, as for 'Name [as X]', the credit comes back whole, with None.
+    """
+    name, _, rest = credit.partition('[')
+    disambiguation, closed, rest = rest.partition(']')
+    name = name.strip()
+    disambiguation = disambiguation.strip()
+    if disambiguation and closed:
+        names = CreatorNameDetail.objects.filter(
+          name=name, deleted=False,
+          creator__disambiguation=disambiguation)
+        # exclude ghost names
+        names = names.exclude(type=12)
+        if names.count() == 1:
+            return ('%s %s' % (name, rest.strip())).strip(), \
+              names.get().creator
+    return credit, None
+
+
 def _process_formset(self, formset, revision_type=None, generic=False):
     for form in formset:
         if form.is_valid() and form.cleaned_data \
@@ -4881,6 +4907,7 @@ class IssueRevision(Revision):
                     uncertain = True
                 else:
                     uncertain = False
+                credit, named_creator = _split_disambiguation(credit)
                 is_credited = False
                 credited_as = ''
                 if credit.find('(') > 1:
@@ -4914,6 +4941,8 @@ class IssueRevision(Revision):
                                                            deleted=False)
                 # exclude ghost names
                 creator = creator.exclude(type=12)
+                if named_creator:
+                    creator = creator.filter(creator=named_creator)
 
                 if creator.count() == 1:
                     creator = creator.get()
@@ -7013,6 +7042,7 @@ class StoryRevision(Revision):
                         uncertain = True
                     else:
                         uncertain = False
+                    credit, named_creator = _split_disambiguation(credit)
                     is_credited = False
                     credited_as = ''
                     signed_as = ''
@@ -7086,6 +7116,8 @@ class StoryRevision(Revision):
                     if not ghost_possible:
                         # exclude ghost names
                         creator = creator.exclude(type=12)
+                    if named_creator:
+                        creator = creator.filter(creator=named_creator)
 
                     if creator.count() == 1:
                         creator = creator.get()

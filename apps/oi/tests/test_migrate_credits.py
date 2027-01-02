@@ -4,7 +4,7 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.urls import reverse
 
-from apps.gcd.models import CreditType
+from apps.gcd.models import CreatorNameDetail, CreditType, NameType
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (Changeset, CreatorNameDetailRevision,
@@ -12,7 +12,7 @@ from apps.oi.models import (Changeset, CreatorNameDetailRevision,
 from apps.stddata.models import Date, Script
 
 
-def _creator(name, indexer):
+def _creator(name, indexer, disambiguation=''):
     """Create a creator with its official name through approved revisions."""
     script, _ = Script.objects.get_or_create(
       id=Script.LATIN_PK,
@@ -22,6 +22,7 @@ def _creator(name, indexer):
                                          change_type=CTYPES['creator'])
     revision = CreatorRevision.objects.create(
       changeset=changeset, gcd_official_name=name,
+      disambiguation=disambiguation,
       birth_date=Date.objects.create(), death_date=Date.objects.create())
     CreatorNameDetailRevision.objects.create(
       changeset=changeset, creator_revision=revision, name=name,
@@ -410,3 +411,256 @@ def test_signature_in_brackets_keeps_a_second_bracket_text(
     assert credit.is_signed
     assert credit.signed_as == 'P. Alias'
     assert credit.credit_name == '[as S. Else]'
+
+
+@pytest.fixture
+def same_name_creators(any_indexer):
+    """
+    Create five creators named 'Some Editor', with the disambiguations
+    'comics editor', 'colorist', twice 'letterer' and none, and one
+    creator named 'S. Editeur'.
+    """
+    for disambiguation in ['comics editor', 'colorist', 'letterer',
+                           'letterer', '']:
+        _creator('Some Editor', any_indexer, disambiguation)
+    _creator('S. Editeur', any_indexer)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+  'text,disambiguation,credited_as,credit_name,uncertain', [
+    ('Some Editor [comics editor]', 'comics editor', '', 'editor', False),
+    ('Some Editor [Comics Editor]', 'comics editor', '', 'editor', False),
+    ('Some Editor [ comics editor ] (managing editor) ?', 'comics editor',
+     '', 'managing editor', True),
+    ('Some Editor [colorist] (credited as S. E.)', 'colorist', 'S. E.',
+     'editor', False),
+  ])
+def test_issue_credit_with_a_disambiguation_is_migrated(
+  issue_revision, same_name_creators, credit_types, text, disambiguation,
+  credited_as, credit_name, uncertain):
+    """The bracket picks the creator of the name with that disambiguation."""
+    issue_revision.editing = text
+
+    issue_revision.migrate_credits()
+
+    assert issue_revision.editing == ''
+    credit = issue_revision.issue_credit_revisions.get()
+    assert credit.creator.name == 'Some Editor'
+    assert credit.creator.creator.disambiguation == disambiguation
+    assert credit.credited_as == credited_as
+    assert credit.credit_name == credit_name
+    assert credit.uncertain == uncertain
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+  'text,disambiguation,is_signed,credit_name,uncertain', [
+    ('Some Editor [comics editor]', 'comics editor', False, '', False),
+    ('Some Editor [colorist] (signed)', 'colorist', True, '', False),
+    ('Some Editor [Colorist] (painting) ?', 'colorist', False, 'painting',
+     True),
+  ])
+def test_story_credit_with_a_disambiguation_is_migrated(
+  any_edit_story_rev, same_name_creators, credit_types, text,
+  disambiguation, is_signed, credit_name, uncertain):
+    """The bracket picks the creator of the name with that disambiguation."""
+    any_edit_story_rev.script = text
+
+    any_edit_story_rev.migrate_credits()
+
+    assert any_edit_story_rev.script == ''
+    credit = any_edit_story_rev.story_credit_revisions.get()
+    assert credit.creator.name == 'Some Editor'
+    assert credit.creator.creator.disambiguation == disambiguation
+    assert credit.is_signed == is_signed
+    assert credit.signed_as == ''
+    assert credit.credit_name == credit_name
+    assert credit.uncertain == uncertain
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('text,credit_name,uncertain', [
+    ('Some Editor [colorist] (signed) [as S. Else]', '', False),
+    ('Some Editor [colorist] (signed) [as S. Else] (painting)', 'painting',
+     False),
+    ('Some Editor [colorist] (signed as S. Else)', '', False),
+    ('Some Editor [colorist] ? (signed as S. Else) (painting)', 'painting',
+     True),
+    ('Some Editor [colorist] [as S. Else] (signed)', '', False),
+])
+def test_signature_after_a_disambiguation_is_read(
+  any_edit_story_rev, same_name_creators, credit_types, text, credit_name,
+  uncertain):
+    """
+    A disambiguation does not take the place of the signature:
+    "Who's Who form" [as "Credited or signed form"] (signed), Credits in
+    the GCD wiki, and "(signed as X)", as the site shows a signature.
+    """
+    any_edit_story_rev.script = text
+
+    any_edit_story_rev.migrate_credits()
+
+    assert any_edit_story_rev.script == ''
+    credit = any_edit_story_rev.story_credit_revisions.get()
+    assert credit.creator.name == 'Some Editor'
+    assert credit.creator.creator.disambiguation == 'colorist'
+    assert credit.is_signed
+    assert credit.signed_as == 'S. Else'
+    assert credit.credit_name == credit_name
+    assert credit.uncertain == uncertain
+
+
+@pytest.mark.django_db
+def test_disambiguation_with_a_parenthesis_is_read(
+  any_edit_story_rev, issue_revision, any_indexer, same_name_creators,
+  credit_types):
+    """The parenthesis of a disambiguation is not the note of a credit."""
+    _creator('Some Editor', any_indexer, 'editor (DC)')
+    any_edit_story_rev.script = 'Some Editor [editor (DC)]'
+    issue_revision.editing = 'Some Editor [editor (DC)]'
+
+    any_edit_story_rev.migrate_credits()
+    issue_revision.migrate_credits()
+
+    assert any_edit_story_rev.script == ''
+    assert issue_revision.editing == ''
+    story_credit = any_edit_story_rev.story_credit_revisions.get()
+    issue_credit = issue_revision.issue_credit_revisions.get()
+    assert story_credit.creator.creator.disambiguation == 'editor (DC)'
+    assert story_credit.credit_name == ''
+    assert issue_credit.creator.creator.disambiguation == 'editor (DC)'
+    assert issue_credit.credit_name == 'editor'
+
+
+@pytest.mark.django_db
+def test_only_the_whole_name_and_disambiguation_count(
+  any_edit_story_rev, issue_revision, any_indexer, same_name_creators,
+  credit_types):
+    """
+    A deleted or ghost name, a longer name and a longer disambiguation do
+    not count.
+    """
+    _creator('Some Editor Jr.', any_indexer, 'colorist')
+    _creator('Some Editor', any_indexer, 'lead colorist')
+    deleted = _creator('Some Editor', any_indexer, 'colorist')
+    CreatorNameDetail.objects.filter(creator=deleted).update(deleted=True)
+    ghost = _creator('Some Editor', any_indexer, 'colorist')
+    ghost_type, _ = NameType.objects.get_or_create(
+      id=12, defaults={'type': 'Ghost Name'})
+    CreatorNameDetail.objects.filter(creator=ghost).update(type=ghost_type)
+    any_edit_story_rev.script = 'Some Editor [colorist]'
+    issue_revision.editing = 'Some Editor [colorist]'
+
+    any_edit_story_rev.migrate_credits()
+    issue_revision.migrate_credits()
+
+    assert any_edit_story_rev.script == ''
+    assert issue_revision.editing == ''
+    for credit in (any_edit_story_rev.story_credit_revisions.get(),
+                   issue_revision.issue_credit_revisions.get()):
+        assert credit.creator.creator.disambiguation == 'colorist'
+        assert credit.creator.creator not in (deleted, ghost)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('text', [
+    'Some Editor',
+    'Some Editor [letterer]',
+    'Some Editor [inker]',
+    'Some Editor []',
+    'Other Editor [colorist]',
+    'Some Editor [colorist',
+    'Some Editor [colorist] foo',
+    'Some Editor [colorist] [as S. Editeur]',
+])
+def test_credit_without_one_disambiguated_name_stays_as_text(
+  any_edit_story_rev, issue_revision, same_name_creators, credit_types,
+  text):
+    """A bracket that picks no creator, or two, leaves the text."""
+    any_edit_story_rev.script = text
+    issue_revision.editing = text
+
+    any_edit_story_rev.migrate_credits()
+    issue_revision.migrate_credits()
+
+    assert any_edit_story_rev.script == text
+    assert not any_edit_story_rev.story_credit_revisions.exists()
+    assert issue_revision.editing == text
+    assert not issue_revision.issue_credit_revisions.exists()
+
+
+@pytest.mark.django_db
+def test_disambiguation_of_two_creators_before_as_stays_as_text(
+  any_edit_story_rev, issue_revision, any_indexer, same_name_creators,
+  credit_types):
+    """The name in [as ...] does not choose between two creators."""
+    _creator('S. Letterer', any_indexer, 'letterer')
+    text = 'Some Editor [letterer] [as S. Letterer]'
+    any_edit_story_rev.script = text
+    issue_revision.editing = text
+
+    any_edit_story_rev.migrate_credits()
+    issue_revision.migrate_credits()
+
+    assert any_edit_story_rev.script == text
+    assert issue_revision.editing == text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', ['editing', 'script'])
+def test_as_name_of_another_creator_with_the_disambiguation_stays_as_text(
+  any_edit_story_rev, issue_revision, any_indexer, same_name_creators,
+  credit_types, field):
+    """The creator in the bracket and the one in [as ...] must be the same."""
+    _creator('S. Colorist', any_indexer, 'colorist')
+    text = 'Some Editor [colorist] [as S. Colorist]'
+    if field == 'editing':
+        revision, credits = issue_revision, 'issue_credit_revisions'
+    else:
+        revision, credits = any_edit_story_rev, 'story_credit_revisions'
+    setattr(revision, field, text)
+
+    revision.migrate_credits()
+
+    assert getattr(revision, field) == text
+    assert not getattr(revision, credits).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', ['editing', 'script'])
+def test_as_name_of_the_creator_with_the_disambiguation_is_migrated(
+  any_edit_story_rev, issue_revision, any_indexer, same_name_creators,
+  credit_types, field):
+    """A disambiguation leaves [as ...] to be read as without it."""
+    inker = _creator('Some Editor', any_indexer, 'inker')
+    CreatorNameDetail.objects.create(creator=inker, name='S. Inker',
+                                     sort_name='Inker, S.')
+    if field == 'editing':
+        revision, credits = issue_revision, 'issue_credit_revisions'
+    else:
+        revision, credits = any_edit_story_rev, 'story_credit_revisions'
+    setattr(revision, field, 'Some Editor [inker] [as S. Inker]')
+
+    revision.migrate_credits()
+
+    assert getattr(revision, field) == ''
+    credit = getattr(revision, credits).get()
+    assert credit.creator.name == 'S. Inker'
+    assert credit.creator.creator == inker
+
+
+@pytest.mark.django_db
+def test_credit_with_as_in_brackets_is_migrated_as_before(
+  any_edit_story_rev, issue_revision, same_name_creators, credit_types):
+    """A name in [as ...] is still the one credited."""
+    any_edit_story_rev.script = 'Some Editor [as S. Editeur]'
+    issue_revision.editing = 'Some Editor [as S. Editeur]'
+
+    any_edit_story_rev.migrate_credits()
+    issue_revision.migrate_credits()
+
+    story_credit = any_edit_story_rev.story_credit_revisions.get()
+    issue_credit = issue_revision.issue_credit_revisions.get()
+    assert story_credit.creator.name == 'S. Editeur'
+    assert issue_credit.creator.name == 'S. Editeur'
