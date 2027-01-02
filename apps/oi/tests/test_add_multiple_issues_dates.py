@@ -7,8 +7,10 @@ from html.parser import HTMLParser
 import polib
 import pytest
 
+from django import forms
 from django.contrib.auth.models import Permission
 from django.db import connection
+from django.test.html import parse_html
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import translation
@@ -2895,6 +2897,67 @@ def test_on_sale_dates_add_no_query(
         with django_assert_num_queries(len(queries)):
             page = adding_client.post(action, data)
         assert _on_sale(page, action)[0] == '1989-11'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('ticked', [False, True])
+@pytest.mark.parametrize('changes', [{}, {'page_count': 'abc'}])
+def test_signs_of_html_typed_in_the_list_stay_text(
+      adding_client, any_added_series, add_values, changes, ticked):
+    """A quote and an angle bracket typed in a date come back as typed, in
+    the box and in the hidden field of a day without an issue, in a new
+    list and in the one under an error of the form."""
+    typed = '"><b id=x>May & June</b> \'90'
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='3')
+    changes = dict(changes, **{'dates-1-publication_date': typed})
+    if ticked:
+        changes['dates-1-skip'] = 'on'
+
+    page = _post(adding_client, page, action, changes, 'preview')
+
+    assert page.status_code == 200
+    assert _rows(page, action)[1] == {
+      'day': '1990-02-15', 'publication_date': typed,
+      'key_date': '1990-02-00', 'skip': ticked}
+    assert '<b id=x>' not in page.content.decode()
+
+
+@pytest.mark.django_db
+def test_hidden_texts_of_a_posted_list_stay_text(
+      adding_client, any_added_series, add_values):
+    """What a post sends as the volume, the number and the dates of the
+    rule comes back as text in the list under an error of the form."""
+    sent = '"><b id=x>\'&</b>'
+    names = ['dates-1-%s' % name for name in ('volume', 'number', 'by_rule')]
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='3')
+
+    page = _post(adding_client, page, action, dict(
+      dict.fromkeys(names, sent), page_count='abc'))
+
+    values = _rendered(page, action)
+    assert [values[name] for name in names] == [[sent]] * 3
+    assert '<b id=x>' not in page.content.decode()
+
+
+@pytest.mark.parametrize('key_date', [None, '', '1990-02-00', '"<b>&', 'abc'])
+def test_box_of_the_list_is_the_text_input_of_django(key_date):
+    """The boxes of a row, which are written without the template of their
+    widget, are the HTML that Django writes for a text input: also for a
+    field that the post lacks, a length limit and a wrong date."""
+    data = {'dates-1-day': '1990-02-15',
+            'dates-1-publication_date': 'May 1990'}
+    if key_date is not None:
+        data['dates-1-key_date'] = key_date
+    row = IssueDateRowForm(data, prefix='dates-1')
+    for field in row.date_fields():
+        attrs = field.field.widget.attrs
+
+        assert parse_html(str(field)) == parse_html(
+          field.as_widget(forms.TextInput(attrs=attrs)))
 
 
 @pytest.mark.django_db
