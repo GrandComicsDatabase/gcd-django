@@ -19,10 +19,12 @@ GCD :: Character :: {{ character.name }}
   <tr>
     <td class="align-top">
       <div class="w-[150px] md:w-[200px] mt-1">
+{% if image_issue %}
         <a href="{{ image_issue.get_absolute_url }}cover/4/">{{ image_tag }}</a>
         <a href="{{ image_issue.get_absolute_url }}">{{ image_issue.full_name }}<br>
         {{ image_issue.publication_date }}<br>
         </a>
+{% endif %}
       </div>
     </td>
     <td class="align-top">
@@ -54,6 +56,7 @@ GCD :: Character :: {{ character.name }}
             </tr>
 {% endif %}
           </table>  
+  {% if character.id %}
           <ul class="object-page-link-list">
             <li><a href='{% url "character_creators" character_id=character.id %}'>Creator List</a></li>
             <li><a href='{% url "character_creator_names" character_id=character.id %}'>Creator Name List</a></li>
@@ -71,12 +74,17 @@ GCD :: Character :: {{ character.name }}
             <li><a href='{% url "character_groups" character_id=character.id %}'>Group List</a></li>
             <li><a href='{% url "character_sequences" character_id=character.id %}'>Sequences List</a></li>
           </ul>
+  {% endif %}
       {% with object=character %}
         {% include "gcd/bits/external_links.html" %}
       {% endwith %}
         <h3>Name:</h3>
           <ol class="ps-4">
+  {% if preview %}
+            {{ character.official_name.name }}
+  {% else %}
             <a href='{% url "character_name_issues" character_name_id=character.official_name.id %}'>{{ character.official_name.name }}</a>
+  {% endif %}
           </ol>
       {% if additional_names %}
         <h3>Additional Names:</h3>
@@ -107,7 +115,7 @@ GCD :: Character :: {{ character.name }}
   {% with object=character object_class='character' object_name='character' %}
     {% include "gcd/bits/tw_status_banner.html" %}
   {% endwith %}
-  {% if request.user.is_authenticated %}
+  {% if request.user.is_authenticated and character.id %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_character_relation' character_id=character.id %}">
     Add Character Relation</a></btn>
   <btn class="btn btn-blue-editing"><a href="{% url 'add_group_membership' character_id=character.id %}">
