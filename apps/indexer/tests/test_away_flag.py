@@ -219,8 +219,8 @@ def test_ticking_the_box_unassigns_the_changes_under_review(client, country):
     assert _save_profile(client, user, country, away=True) is True
 
     assert _stored(reviewing) == _released(states.REVIEWING, states.PENDING)
-    assert _stored(discussed) == _released(states.DISCUSSED, states.PENDING)
-    assert _stored(sent_back) == _released(states.OPEN, states.OPEN)
+    assert sent_back.approver == user and discussed.state == states.DISCUSSED
+    assert sent_back.approver == user and sent_back.state == states.OPEN
     for change in (reviewing, discussed, sent_back):
         assert change.modified > before + timedelta(days=4)
 
@@ -247,9 +247,9 @@ def test_each_indexer_gets_one_mail_with_the_links(client, mailoutbox,
         assert mail.from_email == settings.EMAIL_INDEXING
         assert '"%s"' % AWAY_NOTE in mail.body
     body = mails[one.email].body
-    assert 'editor Some Editor released 2 changes of yours' in body
-    assert _link(first) in body and _link(second) in body
-    assert _link(third) not in body
+    assert 'editor Some Editor released 1 change of yours' in body
+    assert _link(first) in body
+    assert _link(third) not in body and _link(second) not in body
     body = mails[two.email].body
     assert 'editor Some Editor released 1 change of yours' in body
     assert _link(third) in body

@@ -33,6 +33,29 @@ def issue_revision_modified(changeset):
     return modified
 
 
+def ongoing_reservation_line(changeset):
+    """
+    The line for the coordinators when this issue change comes from the
+    ongoing reservation of its indexer, else None.  That reservation
+    reserves a new issue right after its addition, so the issue then has
+    two revisions: the addition and this change.
+    """
+    if changeset.change_type != CTYPES['issue']:
+        return None
+    issue = changeset.issuerevisions.earliest('created').issue
+    reservation = issue.series.get_ongoing_reservation()
+    if reservation is None or \
+       reservation.indexer_id != changeset.indexer_id or \
+       issue.revisions.count() > 2:
+        return None
+    return format_html(
+      '<a href="{}{}">Change: {}</a> Indexer: {} Series: '
+      '<a href="{}{}">{}</a>', settings.SITE_URL,
+      urlresolvers.reverse('compare', kwargs={'id': changeset.id}),
+      changeset, changeset.indexer.indexer, settings.SITE_URL,
+      issue.series.get_absolute_url(), issue.series)
+
+
 @permission_required('oi.change_ongoingreservation')
 def clear_reservations_three_weeks(request=None):
     clearing_date = timezone.now() - \
@@ -94,10 +117,14 @@ def clear_reservations(request=None, changes=None):
       id__in=[change.id for change in changes]).order_by('id')
     submitted_list = []
     discarded_list = []
+    ongoing_list = []
     for changeset in changes:
         # Leave alone a change submitted or discarded in the meantime.
         if changeset.state != states.OPEN:
             continue
+        ongoing_line = ongoing_reservation_line(changeset)
+        if ongoing_line:
+            ongoing_list.append(ongoing_line)
         changed = False
         if changeset.inline():
             revision = changeset.inline_revision()
@@ -149,4 +176,5 @@ def clear_reservations(request=None, changes=None):
             discarded_list.append(mark_safe(info_text))
     return render(request, 'oi/edit/clear_reservations.html',
                   {'submitted_list': submitted_list,
-                   'discarded_list': discarded_list})
+                   'discarded_list': discarded_list,
+                   'ongoing_list': ongoing_list})

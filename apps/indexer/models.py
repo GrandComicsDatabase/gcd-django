@@ -216,14 +216,14 @@ class Indexer(models.Model):
         and then read again, as it may have been closed in the meantime.
         """
         reviews = self.user.approved_changeset
-        ids = list(reviews.filter(state__in=states.ACTIVE)
+        ids = list(reviews.filter(state=states.REVIEWING)
                           .values_list('id', flat=True))
         self.release_changes([
           change for change in reviews.model.objects.select_for_update()
           .filter(id__in=ids).order_by('id')
           .prefetch_related('indexer__indexer')
           if change.approver_id == self.user_id
-          and change.state in states.ACTIVE])
+          and change.state == states.REVIEWING])
 
     def add_imps(self, value):
         old_imps = self.imps
