@@ -104,8 +104,8 @@ def test_the_list_counts_its_rows_without_their_issues(client, publisher):
 
 
 @pytest.mark.parametrize('sort', ['chrono', 'year_began', '-year_began',
-                                  'name', '-name', 'issue_count',
-                                  '-issue_count'])
+                                  'year_ended', '-year_ended', 'name',
+                                  '-name', 'issue_count', '-issue_count'])
 def test_rows_with_the_same_values_come_in_the_order_of_their_ids(
         client, publisher, sort):
     """
@@ -135,7 +135,7 @@ def test_rows_with_the_same_values_come_in_the_order_of_their_ids(
 # the sorts of the list: no sort (by name), the link of the publisher
 # page (chrono) and the column titles
 SORTS = [None, 'chrono', 'name', '-name', 'year_began', '-year_began',
-         'issue_count', '-issue_count']
+         'year_ended', '-year_ended', 'issue_count', '-issue_count']
 
 
 def _rows(client, publisher, sort):
@@ -151,13 +151,14 @@ def _rows(client, publisher, sort):
 @pytest.mark.parametrize('sort, expected', [
     (None, 'AMZ'), ('name', 'AMZ'), ('-name', 'ZMA'),
     ('chrono', 'MZA'), ('year_began', 'MZA'), ('-year_began', 'AZM'),
+    ('year_ended', 'ZAM'), ('-year_ended', 'MAZ'),
     ('issue_count', 'MAZ'), ('-issue_count', 'ZAM')])
 def test_each_sort_puts_the_rows_in_its_order(client, publisher, sort,
                                               expected):
     """
-    Three uses differ in the name of their emblem, the year they began
-    and the number of their issues at the publisher. Each sort puts them
-    in the order of its column, up or down.
+    Three uses differ in the name of their emblem, the years they began
+    and ended and the number of their issues at the publisher. Each sort
+    puts them in the order of its column, up or down.
     """
     series = Series.objects.create(
         name=NAME + ' Series', sort_name=NAME + ' Series', year_began=1970,
@@ -166,13 +167,15 @@ def test_each_sort_puts_the_rows_in_its_order(client, publisher, sort,
             code='zz', defaults={'name': 'Usish'})[0],
         is_comics_publication=True, has_gallery=False, issue_count=3)
     uses = {}
-    # letter of the emblem name, year began, issues inside the years
-    for letter, year, issues in (('M', 1970, 0), ('A', 1990, 1),
-                                 ('Z', 1980, 2)):
+    # letter of the emblem name, years began and ended, issues inside them
+    for letter, year, ended, issues in (
+            ('M', 1970, 1995, 0), ('A', 1990, 1992, 1),
+            ('Z', 1980, 1985, 2)):
         emblem = Brand.objects.create(name='%s Ordered Emblem' % letter,
                                       year_began=year)
         uses[letter] = BrandUse.objects.create(
-            publisher=publisher, emblem=emblem, year_began=year)
+            publisher=publisher, emblem=emblem, year_began=year,
+            year_ended=ended)
         for number in range(issues):
             issue = Issue.objects.create(
                 number='%s%d' % (letter, number), series=series,
