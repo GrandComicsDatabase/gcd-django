@@ -63,8 +63,12 @@ GERMAN = {
     'Issue at www.comics.org': 'Heft auf www.comics.org',
     'Select Issues From This Series': 'Hefte dieser Serie waehlen',
     'without variants': 'ohne Varianten',
-    'to add.': 'zum Hinzufuegen.',
-    '(without variants) to': '(ohne Varianten) nach',
+    '%(button)s %(which_issues)s to add.':
+        '%(button)s Hinzufuegen: %(which_issues)s',
+    '%(button)s <span class="ms-1">(without variants) to</span> '
+    '%(collections)s':
+        '%(button)s In %(collections)s <span class="ms-1">(ohne '
+        'Varianten)</span>',
     'Series at www.comics.org': 'Serie auf www.comics.org',
     # apps/mycomics
     'Publication Date': 'Erscheinungsdatum',
@@ -84,7 +88,6 @@ GERMAN = {
         "<b>%(collection)s</b>.",
     'Only the owner of a collection can unsubscribe series.':
         'Nur der Besitzer der Sammlung kann Serien abbestellen.',
-    'found that can be selected for import.': 'zum Import gefunden.',
 }
 # Singular and plural msgids, then the singular and plural translations.
 GERMAN_PLURAL = [
@@ -100,6 +103,12 @@ GERMAN_PLURAL = [
      'Tracked in %(total)s collections.',
      'In %(total)s Sammlung erfasst.',
      'In %(total)s Sammlungen erfasst.'),
+    ('1 to %(count)d of %(count)d issue found that can be selected for '
+     'import.',
+     '1 to %(count)d of %(count)d issues found that can be selected for '
+     'import.',
+     'Zum Import: 1 bis %(count)d von %(count)d gefundenen Heft.',
+     'Zum Import: 1 bis %(count)d von %(count)d gefundenen Heften.'),
 ]
 
 # The other marked texts as their msgids. The German message file holds each
@@ -507,12 +516,10 @@ PAGES = {
     'show_series', lambda d: {'series_id': d['series'].id}, '',
     ['value="Hefte dieser Serie waehlen"',
      '>Hefte dieser Serie waehlen</button>', '>ohne Varianten</option>',
-     'zum Hinzufuegen.', '>(ohne Varianten) nach</span>',
      '>Serie auf www.comics.org</a>', '> Im Besitz </td>'],
     ['value="Select Issues From This Series"',
      '>Select Issues From This Series</button>',
-     '>without variants</option>', 'to add.',
-     '>(without variants) to</span>', '>Series at www.comics.org</a>',
+     '>without variants</option>', '>Series at www.comics.org</a>',
      '> Owned </td>']),
   'edit collection': (
     'edit_collection', _have, '',
@@ -521,7 +528,8 @@ PAGES = {
   'series issues to select': (
     'my_series_issues', lambda d: {'series_id': d['series'].id},
     '&which_issues=base_issues',
-    ['zum Import gefunden.'], ['found that can be selected for import.']),
+    ['Zum Import: 1 bis 1 von 1 gefundenen Heft.'],
+    ['1 to 1 of 1 issue found that can be selected for import.']),
   'foreign subscription': (
     'unsubscribe',
     lambda d: {'subscription_id': d['foreign_subscription'].id}, '',
@@ -784,6 +792,92 @@ def test_series_box(client, data, lang):
         assert 'value="%s"' % _text(lang, button) in content
     for choice in SERIES_BOX_CHOICES:
         assert '>%s</option>' % _text(lang, choice) in content
+
+
+def _box_sentence(content, action, method):
+    """
+    What the reader reads in the form of the series box, with its button
+    as [text] and its list of choices as {name}.
+    """
+    form = re.search(r'<form (?:action="[^"]*%s"\s+method="%s"|'
+                     r'method="%s"\s+action="[^"]*%s")\s*>(.*?)</form>' %
+                     (action, method, method, action), content, re.S)[1]
+    form = re.sub(r'<button\s[^>]*>(.*?)</button>', r'[\1]', form,
+                  flags=re.S)
+    form = re.sub(r'<select\s[^>]*name="(\w+)".*?</select>', r'{\1}', form,
+                  flags=re.S)
+    return ' '.join(re.sub(r'<[^>]*>', '', form).split())
+
+
+@pytest.mark.parametrize('lang, choose, add_all', [
+    ('en', '[Select Issues From This Series] {which_issues} to add.',
+     '[Add All Issues] (without variants) to {collection_id}'),
+    ('de', '[Hefte dieser Serie waehlen] Hinzufuegen: {which_issues}',
+     '[DE Add All Issues] In {collection_id} (ohne Varianten)'),
+])
+def test_series_box_sentences(client, data, lang, choose, add_all):
+    """
+    The button, the list of choices and the words around them are one
+    sentence, so that a language can put the list where it belongs.
+    """
+    content = _open(client, lang, 'show_series',
+                    {'series_id': data['series'].id})
+    action = re.escape(reverse('my_series_issues',
+                               kwargs={'series_id': data['series'].id}))
+
+    assert _box_sentence(content, action, 'get') == choose
+    assert _box_sentence(content, action, 'POST') == add_all
+
+
+def test_series_box_lists_the_collections(client, data):
+    """
+    All issues go to one of the reader's own collections, the one used
+    last is chosen, and a name with markup is shown as it is written.
+    """
+    Collection.objects.filter(id=data['other'].id).update(name='A <b> & B')
+    session = client.session
+    session['collection_id'] = data['other'].id
+    session.save()
+
+    content = _open(client, 'en', 'show_series',
+                    {'series_id': data['series'].id})
+    box = content[content.index('value="Add All Issues"'):]
+    choices = re.findall(r'<option value="(\d+)"\s*(selected)?>(.*?)</option>',
+                         box[:box.index('</select>')])
+
+    collector = data['have'].collector
+    assert sorted(choices) == sorted(
+      (str(collection.id),
+       'selected' if collection.id == data['other'].id else '',
+       escape(collection.name))
+      for collection in collector.ordered_collections())
+    assert (str(data['other'].id), 'selected', 'A &lt;b&gt; &amp; B') in choices
+
+
+@pytest.mark.parametrize('lang, one, other', [
+    ('en', '1 to 1 of 1 issue found that can be selected for import.',
+     '1 to 2 of 2 issues found that can be selected for import.'),
+    ('de', 'Zum Import: 1 bis 1 von 1 gefundenen Heft.',
+     'Zum Import: 1 bis 2 von 2 gefundenen Heften.'),
+])
+def test_issues_to_import_header(client, data, lang, one, other):
+    """
+    The line above and below the issues to choose from, and the title of
+    the page, are one sentence with the number of issues.
+    """
+    def lines():
+        content = _open(client, lang, 'my_series_issues',
+                        {'series_id': data['series'].id},
+                        '&which_issues=base_issues')
+        title = content[content.index('<title>') + 7:
+                        content.index('</title>')]
+        return [' '.join(line.split()) for line in [title, *re.findall(
+          r'<div class="flex-1 font-bold text-lg">(.*?)</div>', content,
+          re.S)]]
+
+    assert lines() == ['GCD :: ' + one, one, one]
+    Issue.objects.create(number='2', series=data['series'], sort_code=2)
+    assert lines() == ['GCD :: ' + other, other, other]
 
 
 @both_languages
