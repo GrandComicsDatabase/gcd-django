@@ -389,6 +389,8 @@ def vote(request):
     Save the vote that the form of the ballot page sends, on one ballot
     that is open. On a ballot that is not secret it replaces the voter's
     earlier vote; on a secret one a second vote is refused.
+    A vote for more options than the ballot allows is refused, and the
+    earlier vote stays.
     A rank is saved as the voter typed it. An option left blank in a
     ranking is saved with no rank, and counts after all the ranked ones.
     """
@@ -460,9 +462,11 @@ def vote(request):
                   'You must supply an authorization token in order '
                   'to vote on this topic.')
 
-            if topic.vote_type.max_votes is not None and \
-               len(option_params) > topic.vote_type.max_votes:
-                plural = 's' if len(option_params) > 1 else ''
+            # The options found, not the values sent: a request can send
+            # them as ranks, or repeat one. No limit means no check.
+            if topic.vote_type.max_votes and \
+               len(options) > topic.vote_type.max_votes:
+                plural = 's' if len(options) > 1 else ''
                 return render_error(
                   request,
                   'You may not vote for more than %d option%s' %
