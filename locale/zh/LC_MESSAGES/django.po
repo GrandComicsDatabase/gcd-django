@@ -9164,12 +9164,12 @@ msgstr "依國家"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/index.html:167 templates/gcd/tw_index.html:88
 msgid "Last Updated Language Issues"
-msgstr "最近更新的外語各期"
+msgstr "最近更新的中文各期"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/index.html:177 templates/gcd/tw_index.html:96
 msgid "Statistics for Language Comics"
-msgstr "各語言漫畫統計"
+msgstr "中文漫畫統計"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/index.html:188 templates/gcd/tw_index.html:107

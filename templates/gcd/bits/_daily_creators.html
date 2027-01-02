@@ -1,5 +1,7 @@
 {% load display %}
-<p class="mt-4"><b>{{ day|date:"l, jS F" }}</b></p>
+<p class="mt-4">
+  <b>{{ day|date:"l" }}, {{ day|date:"MONTH_DAY_FORMAT" }}</b>
+</p>
   {% for creator in creators %}
     {{ creator|absolute_url }}<br>
   {% endfor %}

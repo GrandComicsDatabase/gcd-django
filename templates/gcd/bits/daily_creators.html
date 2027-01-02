@@ -20,7 +20,9 @@
     {% include "gcd/bits/_daily_creators.html" with creators=creators_yesterday day=yesterday %}
   </div>
 
-  <p class="mt-4" id="today"><b>{{ today|date:"l, jS F" }}</b></p>
+  <p class="mt-4" id="today">
+    <b>{{ today|date:"l" }}, {{ today|date:"MONTH_DAY_FORMAT" }}</b>
+  </p>
   {% for creator in creators_today %}
     {{ creator|absolute_url }}<br>
   {% endfor %}

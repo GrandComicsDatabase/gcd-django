@@ -9826,12 +9826,12 @@ msgstr "по странам"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/index.html:167 templates/gcd/tw_index.html:88
 msgid "Last Updated Language Issues"
-msgstr "Последние обновлённые выпуски на языке"
+msgstr "Последние обновлённые выпуски на русском языке"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/index.html:177 templates/gcd/tw_index.html:96
 msgid "Statistics for Language Comics"
-msgstr "Статистика по комиксам на языке"
+msgstr "Статистика по комиксам на русском языке"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/index.html:188 templates/gcd/tw_index.html:107
