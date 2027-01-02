@@ -7639,6 +7639,7 @@ def preview(request, id, model_name):
                               'creator_membership', 'creator_non_comic_work',
                               'creator_school', 'universe']:
             model_object.keywords = revision.keywords
+            model_object.display_keywords = revision.keywords
             if revision.keywords:
                 model_object.has_keywords = True
             else:

@@ -2865,9 +2865,6 @@ class PublisherRevision(PublisherRevisionBase):
     def has_keywords(self):
         return self.keywords
 
-    def display_keywords(self):
-        return self.keywords
-
 
 class IndiciaPublisherRevision(PublisherRevisionBase):
     class Meta:
@@ -8232,9 +8229,6 @@ class PreviewFeature(Feature):
     def has_keywords(self):
         return self.revision.has_keywords()
 
-    def display_keywords(self):
-        return self.revision.keywords
-
 
 class FeatureLogoRevision(Revision):
     class Meta:
@@ -8793,9 +8787,6 @@ class PreviewCharacter(Character):
 
     def has_keywords(self):
         return self.revision.has_keywords()
-
-    def display_keywords(self):
-        return self.revision.keywords
 
 
 class CharacterNameDetailRevision(Revision):
