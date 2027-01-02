@@ -10,6 +10,38 @@ from apps.api.serializers import SeriesSerializer, PublisherSerializer, \
 from apps.gcd.models import Series, Publisher, Issue, Cover
 from apps.gcd.models.issue import issues_for_iso_week
 from apps.gcd.models.story import Story
+from apps.gcd.models.issue import PublisherCodeNumber
+
+
+def _with_issue_descriptor(issues):
+    """
+    Load with the issues what Issue.full_descriptor reads of each one: the
+    base issue of a variant and the active publisher codes.
+
+    Used for the issues of a series answer and for the answers of the issue
+    search and of the on-sale week.
+    """
+    codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    return issues.select_related('variant_of').prefetch_related(
+      Prefetch('code_number', queryset=codes,
+               to_attr='_story_search_publisher_codes'))
+
+
+def _series_for_api(series):
+    """
+    Load with the series what SeriesSerializer reads of each one: country,
+    language and, as active_issue_list, the issues of
+    Series.active_issues().
+
+    Used for the answers of one series, of the list of all series and of
+    the search of series by name.
+    """
+    return series.select_related('country', 'language').prefetch_related(
+      Prefetch('issue_set',
+               queryset=_with_issue_descriptor(
+                 Issue.objects.exclude(deleted=True)),
+               to_attr='active_issue_list'))
 
 
 def _has_non_bmp_characters(value):
@@ -35,7 +67,7 @@ class SeriesViewSet(viewsets.ReadOnlyModelViewSet):
     """
     API endpoint that allows series to be viewed.
     """
-    queryset = Series.objects.filter(deleted=False)
+    queryset = _series_for_api(Series.objects.filter(deleted=False))
     serializer_class = SeriesSerializer
 
 
@@ -52,11 +84,13 @@ class SeriesList(generics.ListAPIView):
         if 'year' in self.kwargs:
             year = self.kwargs['year']
 
-            return Series.objects.filter(name__icontains=name,
-                                         year_began=year,
-                                         deleted=False)
-        return Series.objects.filter(name__icontains=name,
-                                     deleted=False)
+            return _series_for_api(
+              Series.objects.filter(name__icontains=name,
+                                    year_began=year,
+                                    deleted=False))
+        return _series_for_api(
+          Series.objects.filter(name__icontains=name,
+                                deleted=False))
 
 
 class IssueViewSet(ReadOnlyModelView):
@@ -82,13 +116,15 @@ class IssuesList(generics.ListAPIView):
         if 'year' in self.kwargs:
             year = self.kwargs['year']
 
-            return Issue.objects.filter(series__name__icontains=name,
-                                        number=number,
-                                        key_date__startswith=year,
-                                        deleted=False)
-        return Issue.objects.filter(series__name__icontains=name,
-                                    number=number,
-                                    deleted=False)
+            return _with_issue_descriptor(
+              Issue.objects.filter(series__name__icontains=name,
+                                   number=number,
+                                   key_date__startswith=year,
+                                   deleted=False)).select_related('series')
+        return _with_issue_descriptor(
+          Issue.objects.filter(series__name__icontains=name,
+                               number=number,
+                               deleted=False)).select_related('series')
 
 
 class IssuesByOnSaleWeek(generics.ListAPIView):
@@ -100,7 +136,7 @@ class IssuesByOnSaleWeek(generics.ListAPIView):
     def get_queryset(self):
         qs, _monday, _sunday = issues_for_iso_week(
             int(self.kwargs['year']), int(self.kwargs['week']))
-        return qs
+        return _with_issue_descriptor(qs).select_related('series')
 
 
 class SeriesOverviewList(generics.ListAPIView):
@@ -139,7 +175,8 @@ class PublisherViewSet(viewsets.ReadOnlyModelViewSet):
     """
     API endpoint that allows Publishers to be viewed.
     """
-    queryset = Publisher.objects.filter(deleted=False)
+    queryset = Publisher.objects.filter(
+      deleted=False).select_related('country')
     serializer_class = PublisherSerializer
 
 

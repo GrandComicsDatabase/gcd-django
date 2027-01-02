@@ -108,11 +108,7 @@ class IssueStorySerializer(serializers.ModelSerializer):
     colors = serializers.SerializerMethodField()
     letters = serializers.SerializerMethodField()
     editing = serializers.SerializerMethodField()
-    keywords = serializers.SlugRelatedField(
-        many=True,
-        read_only=True,
-        slug_field='name',
-    )
+    keywords = serializers.SerializerMethodField()
 
     class Meta:
         """Serializer metadata for issue detail story selection."""
@@ -201,6 +197,18 @@ class IssueStorySerializer(serializers.ModelSerializer):
             'editing',
             prefetched_attr='active_credit_list',
         )
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_keywords(self, obj):
+        """Return the names of the story keywords.
+
+        ``active_keyword_list`` is the list that the issue detail view
+        loads. Without it, the keywords are read here.
+        """
+        keywords = getattr(obj, 'active_keyword_list', None)
+        if keywords is None:
+            keywords = obj.keywords.all()
+        return [keyword.name for keyword in keywords]
 
 
 class IssueListSerializer(serializers.ModelSerializer):

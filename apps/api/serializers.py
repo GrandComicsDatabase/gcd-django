@@ -191,13 +191,15 @@ class SeriesSerializer(serializers.HyperlinkedModelSerializer):
     country = serializers.SlugRelatedField(read_only=True, slug_field='code')
     language = serializers.SlugRelatedField(read_only=True, slug_field='code')
 
+    # The views load active_issue_list with the series (_series_for_api).
     active_issues = serializers.HyperlinkedRelatedField(
-      many=True, read_only=True, view_name='issue-detail')
+      many=True, read_only=True, view_name='issue-detail',
+      source='active_issue_list')
 
     issue_descriptors = serializers.SerializerMethodField()
 
     def get_issue_descriptors(self, obj) -> list:
-        return [issue.full_descriptor for issue in obj.active_issues()]
+        return [issue.full_descriptor for issue in obj.active_issue_list]
 
 
 class PublisherSerializer(serializers.HyperlinkedModelSerializer):
