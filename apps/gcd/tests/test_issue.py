@@ -261,7 +261,13 @@ def del_issue_mocks():
                        ISSUE_PATH) as issue_tr_mock, \
             mock.patch('%s.has_variants' % ISSUE_PATH) as hv_mock, \
             mock.patch('%s.cover_revisions' % ISSUE_PATH) as cr_mock, \
-            mock.patch('%s.variant_revisions' % ISSUE_PATH) as vr_mock:
+            mock.patch('%s.variant_revisions' % ISSUE_PATH) as vr_mock, \
+            mock.patch('%s.active_awards' % ISSUE_PATH) as aa_mock, \
+            mock.patch('%s.award_revisions' % ISSUE_PATH) as ar_mock, \
+            mock.patch('%s.has_story_awards' % ISSUE_PATH) as sa_mock:
+        aa_mock.return_value.exists.return_value = False
+        ar_mock.active_set.return_value.exists.return_value = False
+        sa_mock.return_value = False
 
         # Not using spec=Story, b/c Django models do weird dynamic field
         # stuff with reverse relations that confuses mock's spec system.

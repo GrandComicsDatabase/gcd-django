@@ -1,4 +1,5 @@
 {% extends "oi/base_view.html" %}
+{% load i18n %}
 {% load static %}
 
 {% load display %}
@@ -45,6 +46,10 @@ This is a secret ballot, and the voting system does not keep direct links betwee
 voters and votes in order to preserve secrecy.  You will receive an email
 confirming your vote, with data that the voting administrator can use to identify
 your vote if there is any problem with it.
+
+If you wish to change your vote, please
+<a href="mailto:{{ settings.EMAIL_VOTING_ADMIN }}">contact an administrator</a>.
+
       {% else %}
 Your current vote{{ votes.count|pluralize }}:
         {% if topic.vote_type.max_votes == 1 %}
@@ -58,10 +63,10 @@ Your current vote{{ votes.count|pluralize }}:
     <th> Rank </th>
     <th> Text </th>
   </tr>
-            {% for vote in votes|order_by:"votes__rank" %}
+            {% for vote in votes %}
   <tr class="hover:bg-blue-50 mb-4 border border-gray-200 [&_td]:px-1">
     <td> {{ vote.name }} </td>
-    <td> {{ vote|show_rank:request.user }} </td>
+    <td> {{ vote|show_rank:request.user|default_if_none:"&mdash;" }} </td>
     <td> {{ vote.text }}</td>
   </tr>
             {% endfor %}
@@ -75,15 +80,9 @@ Your current vote{{ votes.count|pluralize }}:
           {% endif %}
         {% endif %}
       {% endif %}
-
-      {% if not closed %}
-If you wish to change your vote, please
-<a href="mailto:{{ settings.EMAIL_VOTING_ADMIN }}">contact an administrator</a>.
-Vote changing will be implemented in the future.
-      {% endif %}
     {% endif %}
 
-    {% if topic.pending %}
+    {% if topic.pending and not closed %}
 This topic is awaiting verification by a vote administrator.  Email will
 be sent to the appropriate list when it is available for voting.
     {% endif %}
@@ -101,7 +100,9 @@ Total number of voters: {{ topic.num_voters }}
       {% endif %}
     {% endif %}
 </p>
-  {% else %}
+  {% endif %}
+  {% if not closed and not topic.pending %}
+    {% if not voted or not topic.agenda.secret_ballot %}
 <form method=POST action="{% url "vote" %}">
     {% csrf_token %}
     {% if topic.token %}
@@ -152,14 +153,16 @@ Total number of voters: {{ topic.num_voters }}
     </ul>
   </p>
       {% endif %}
-      {% for option in topic.options.all %}
+      {% for option in options %}
         {% if max_votes %}
           {% if max_votes <= topic.vote_type.max_winners %}
   <div>
             {% if max_votes == 1 %}
-    <input class="me-2" type="radio" name="option" value="{{ option.id }}">{{ option.name }}
+    <input class="me-2" type="radio" name="option" value="{{ option.id }}"
+           {% if option in votes %}checked{% endif %}>{{ option.name }}
             {% else %}
-    <input class="me-2" type="checkbox" name="option" value="{{ option.id }}">{{ option.name }}
+    <input class="me-2" type="checkbox" name="option" value="{{ option.id }}"
+           {% if option in votes %}checked{% endif %}>{{ option.name }}
             {% endif %}
             {% if option.text %}
     <div class="option_text">{{ option.text }}</div>
@@ -171,7 +174,10 @@ Total number of voters: {{ topic.num_voters }}
     <div class="option_text">{{ option.text }}</div>
           {% endif %}
   <div>
-    <input class="me-2" type="text" name="option_{{ option.id }}">{{ option.name }}
+    <input class="me-2" type="text" name="option_{{ option.id }}"
+          {% if option in votes %}
+           value="{{ option|show_rank:request.user|default_if_none:"" }}"
+          {% endif %}>{{ option.name }}
   </div>
         {% endif %}
     {% empty %}
@@ -181,8 +187,12 @@ Total number of voters: {{ topic.num_voters }}
     </div>
       {% endfor %}
     {% endwith %}
-  <button class="btn btn-blue-editing"><input id="vote" type="submit" value="Vote"/></button>
+  {% trans "Vote" as button_text %}
+  {% if voted %}{% trans "Change My Vote" as button_text %}{% endif %}
+  <button class="btn btn-blue-editing"><input id="vote" type="submit"
+    value="{{ button_text }}"/></button>
 </form>
+    {% endif %}
   {% endif %}
 
 {% endblock %}

@@ -1,0 +1,10 @@
+{% comment %}
+    The code numbers and external links of an issue revision, for Compare
+    Changes of an issue and of an add of issues.
+{% endcomment %}
+{% for story_revision in revision.code_number_revisions %}
+  {% include 'oi/bits/compare_story.html' %}
+{% endfor %}
+{% for story_revision in revision.external_link_revisions.all %}
+  {% include 'oi/bits/compare_story.html' %}
+{% endfor %}

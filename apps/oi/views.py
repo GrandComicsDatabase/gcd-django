@@ -34,7 +34,7 @@ from django_filters import ChoiceFilter, FilterSet, MultipleChoiceFilter
 
 from apps.stddata.models import Country
 
-from apps.indexer.models import Indexer
+from apps.indexer.models import AWAY_NOTE, Indexer
 from apps.indexer.views import ViewTerminationError, render_error
 
 from apps.gcd.models import (
@@ -65,6 +65,7 @@ from apps.gcd.templatetags.credits import format_page_count
 from apps.gcd.models.cover import ZOOM_LARGE, ZOOM_MEDIUM
 from apps.gcd.models.reprint import INTERNAL_REPRINT_ERROR, \
                                     validate_reprint_issue_ids
+from apps.gcd.templatetags.credits import show_award_list
 from apps.oi.templatetags.editing import show_revision_short
 from apps.select.views import store_select_data, get_cached_stories, \
                               get_cached_covers, get_ordered_cached_ids
@@ -1797,7 +1798,7 @@ thanks,
         excluding = [changeset.indexer, changeset.approver, request.user]
     else:
         excluding = [changeset.indexer, request.user]
-    commenters = set(changeset.comments.exclude(text='')
+    commenters = set(changeset.comments.exclude(text__in=['', AWAY_NOTE])
                      .exclude(commenter__in=excluding)
                      .values_list('commenter', flat=True))
     for commenter in commenters:
@@ -3391,7 +3392,7 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
     revision.save()
 
     if 'editing' in selected_fields:
-        credits = compare_revision.issue_credit_revisions.exclude(deleted=True)
+        credits = compare_revision.active_credits
         existing_credits = revision.issue_credit_revisions\
                                    .exclude(deleted=True)
         for credit in credits:
@@ -6450,11 +6451,31 @@ def remove_variant_revision(request, id):
 
 @permission_required('indexer.can_reserve')
 def toggle_delete_story_revision(request, id):
+    """
+    Mark the sequence to be deleted, or restore it. A sequence with an
+    award, or with an open addition of one, is not marked: the message
+    links to each.
+    """
     story = get_object_or_404(StoryRevision, id=id)
     if request.user != story.changeset.indexer:
         return render_error(
           request,
           'Only the reservation holder may delete or restore stories.')
+
+    if not story.deleted and story.story:
+        awards = story.story.active_awards()
+        additions = story.story.award_revisions.active_set().filter(
+          received_award=None)
+        if awards or additions:
+            return show_error_with_return(request, format_html(
+              'Cannot delete "{}" since it has received awards. Delete '
+              'these awards first, or wait for the end of their pending '
+              'additions:<ul>{}{}</ul>', story.show_title(True),
+              show_award_list(awards),
+              format_html_join('', '<li><a href="{}">{}</a></li>', (
+                (urlresolvers.reverse('compare',
+                                      args=[addition.changeset_id]),
+                 addition) for addition in additions))), story.changeset)
 
     story.toggle_deleted()
     return HttpResponseRedirect(urlresolvers.reverse('edit',
@@ -7237,6 +7258,7 @@ def compare(request, id):
     sourced_fields = None
     group_sourced_fields = None
     moved_issues = None
+    issue_revisions = None
     revisions_before = []
     revisions_after = []
     # eliminate fields that shouldn't appear in the compare
@@ -7254,6 +7276,13 @@ def compare(request, id):
         field_list.remove('parent')
     elif model_name == 'issue':
         moved_issues = _moved_issues(revision)
+        # read by the page of an add of issues only
+        issue_revisions = changeset.ordered_issue_revisions()\
+            .select_related('series', 'next_revision__changeset')\
+            .prefetch_related('publisher_code_number_revisions__number_type',
+                              'publisher_code_number_revisions__next_revision',
+                              'external_link_revisions__site',
+                              'external_link_revisions__next_revision')
         if changeset.change_type == CTYPES['issue_bulk'] or \
            changeset.change_type == CTYPES['issue_add'] and \
            changeset.issuerevisions.count() > 1:
@@ -7325,6 +7354,7 @@ def compare(request, id):
                           'sourced_fields': sourced_fields,
                           'group_sourced_fields': group_sourced_fields,
                           'moved_issues': moved_issues,
+                          'issue_revisions': issue_revisions,
                           'source_fields': ['source_description',
                                             'source_type'],
                           'query_string': query.urlencode(),
@@ -7561,6 +7591,8 @@ def preview(request, id, model_name):
             model_object.revision = revision
             model_object.on_sale_date = on_sale_date_as_string(revision)
             model_object.valid_isbn = validated_isbn(revision.isbn)
+            if revision.variant_of:
+                model_object.name_as_after_change([revision.variant_of])
             # on preview show all story types
             request.GET = request.GET.copy()
             request.GET['issue_detail'] = 2
@@ -7741,6 +7773,12 @@ def add_received_award(request, award_id, model_name, id):
         selected_object = get_object_or_404(Series, id=id)
     else:
         raise NotImplementedError
+
+    if selected_object.deleted or selected_object.pending_deletion():
+        return render_error(request, 'Cannot add Award for %s "%s" since the '
+                                     'record is deleted or pending '
+                                     'deletion.' % (model_name,
+                                                    selected_object))
 
     if form.is_valid():
         changeset = Changeset(indexer=request.user, state=states.OPEN,
