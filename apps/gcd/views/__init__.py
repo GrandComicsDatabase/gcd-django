@@ -33,12 +33,11 @@ def index(request):
     language = None
     stats_for_language = []
 
-    # We only want to show English-specific anything if English was
-    # explicitly passed in the URL.  Otherwise we use the English-language
-    # page but without anything specific to only the English contents of
-    # the database.
+    # English is the language of a reader who has chosen none, so the
+    # English page shows nothing specific to only the English contents of
+    # the database, also when a reader comes back to English.
     code = request.LANGUAGE_CODE
-    if code and (code != 'en' or request.GET.get('lang') == 'en'):
+    if code and code != 'en':
         try:
             language = Language.objects.get(code=code)
             stats_for_language = CountStats.objects.filter(language=language)

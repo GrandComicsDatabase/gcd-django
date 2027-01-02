@@ -1,34 +1,36 @@
 {% load i18n %}
 {% load languages %}
 {% comment %}
-The language menu of the top bar: the button names the language in use, the
-menu the other languages of the site, each in its own language. The script of
-tw_search_bar.html opens and closes the list.
+The language menu of the top bar: the heading names the language in use, the
+list the other languages of the site, each in its own language. It opens
+without a script; the script of tw_search_bar.html closes it. With in_menu the
+list pushes down the next entries of the menu that holds it.
 {% endcomment %}
 {% site_languages as languages %}
-<div class="relative z-50">
+<details class="language-menu relative z-50">
 {% for language in languages %}
   {% if language.code == page_language %}
-  <button type="button" aria-expanded="false"
-    aria-label="{% trans 'Language' %}: {{ language.name }}"
-    class="language-toggle flex items-center gap-1 w-full px-3 lg:px-2 py-1
-      rounded {% if MYCOMICS %} hover:bg-red-900 {% else %}
+  <summary aria-label="{% trans 'Language' %}: {{ language.name }}"
+    class="flex items-center gap-1 px-3 lg:px-2 py-1 rounded list-none
+      cursor-pointer {% if MYCOMICS %} hover:bg-red-900 {% else %}
       hover:bg-blue-700 {% endif %}">
     <span lang="{{ language.code }}">{{ language.name }}</span>
     <span aria-hidden="true">▼</span>
-  </button>
+  </summary>
   {% endif %}
 {% endfor %}
-  <div class="absolute right-0 hidden {% if MYCOMICS %} bg-my-comics
-    {% else %} bg-gcd {% endif %} rounded-b-lg pb-2 w-48">
+  <div {% if not in_menu %} class="absolute right-0 rounded-b-lg pb-2 w-48
+    {% if MYCOMICS %} bg-my-comics {% else %} bg-gcd {% endif %}"
+    {% endif %}>
   {% for language in languages %}
     {% if language.code != page_language %}
     <a href="{{ language.link }}" lang="{{ language.code }}"
       hreflang="{{ language.code }}" rel="nofollow"
-      class="block px-3 py-1 {% if MYCOMICS %} hover:bg-red-900 {% else %}
+      class="block {% if in_menu %} px-6 {% else %} px-3 {% endif %} py-1
+        {% if MYCOMICS %} hover:bg-red-900 {% else %}
         hover:bg-blue-700 {% endif %} hover:no-underline text-white
         visited:text-white">{{ language.name }}</a>
     {% endif %}
   {% endfor %}
   </div>
-</div>
+</details>

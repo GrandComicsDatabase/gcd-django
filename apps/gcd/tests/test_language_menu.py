@@ -25,16 +25,18 @@ OWN_NAMES = {
     'pt': 'Português', 'sv': 'Svenska',
 }
 
-# Opens a menu with the links of stdin on a page whose address now ends
-# with the search of stdin, and prints the links after that.
+# Opens a menu with the links of stdin, {language: href}, on a page whose
+# address now ends with the search of stdin; prints where the links lead.
 OPEN_MENU = """
 const [script, search, links] = JSON.parse(
   require('fs').readFileSync(0, 'utf8'))
 const listeners = {}
+const anchors = Object.entries(links).map(([hreflang, href]) =>
+  Object.assign(new URL(href, 'http://site/page/'), {hreflang}))
 const menu = {
   addEventListener: (type, listener) => { listeners[type] = listener },
-  querySelectorAll: () => links.filter(
-    (link) => link.search.startsWith('?')),
+  querySelectorAll: () => anchors.filter(
+    (link) => links[link.hreflang].startsWith('?')),
 }
 global.window = {addEventListener: () => {}}
 global.location = {search}
@@ -44,7 +46,7 @@ global.document = {
 }
 require('vm').runInThisContext(script)
 listeners.toggle()
-console.log(JSON.stringify(links.map((link) => String(link.search))))
+console.log(JSON.stringify(anchors.map((link) => link.href)))
 """
 
 
@@ -238,8 +240,7 @@ def test_choice_keeps_the_address_changed_after_the_page_opened(client):
                        render_to_string('gcd/bits/tw_search_bar.html',
                                         request=client.get('/').wsgi_request),
                        re.S).group(1)
-    links = [{'search': '?lang=it', 'hreflang': 'it'},
-             {'search': '/?lang=de', 'hreflang': 'de'}]
+    links = {'it': '?lang=it', 'de': '/?lang=de'}
 
     result = subprocess.run(
         [shutil.which('node'), '-e', OPEN_MENU], capture_output=True,
@@ -248,7 +249,7 @@ def test_choice_keeps_the_address_changed_after_the_page_opened(client):
 
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [
-        '?issue_number=1&lang=it', '/?lang=de']
+        'http://site/page/?issue_number=1&lang=it', 'http://site/?lang=de']
 
 
 @pytest.mark.django_db

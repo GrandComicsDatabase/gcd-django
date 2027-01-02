@@ -157,6 +157,8 @@ Disallow: /character/name/
 Disallow: /credit/name/
 Disallow: /search/advanced/process/
 Disallow: /search/advanced/process/csv/
+## the same page in another language of the site
+Disallow: /*/?*lang=
 ## data withheld from search sites by individual requests
 Disallow: /issue/711094/
 Disallow: /issue/213575/
