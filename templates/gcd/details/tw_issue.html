@@ -43,9 +43,12 @@
       <span class="font-bold">
         {% if issue.changeset %}
           Editing:
-        {% else %}
-        <a hx-get="/issue/{{ issue.id }}/editing/history/" hx-target="body" hx-swap="beforeend"
-           style="cursor: pointer; color: #2727eb;">Editing:</a>
+        {% elif not issue.id %}
+          {% translate "Editing" context "credit" %}:
+        {% else %}{% translate "Editing" context "credit" as editing %}
+        <button type="button" class="link-no-visited hover:underline"
+                hx-get="/issue/{{ issue.id }}/editing/history/"
+                hx-target="body" hx-swap="beforeend">{{ editing }}:</button>
         {% endif %}
       </span>
          {% show_bare_creator_credits issue "issue_editing" show_sources %}

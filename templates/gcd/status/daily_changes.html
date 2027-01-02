@@ -8,6 +8,10 @@
 
 {% block title %} GCD :: Daily Changes {% endblock %}
 
+{% block css_raw %}
+<script type="text/javascript" src="{% static 'js/htmx.min.js' %}"></script>
+{% endblock %}
+
 {% block nav_bar %}
   {{ block.super }}
 <nav class="flex items-center justify-between flex-wrap bg-blue-100 px-1 lg:px-3">

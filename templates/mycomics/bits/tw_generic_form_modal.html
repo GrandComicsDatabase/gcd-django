@@ -1,17 +1,11 @@
-{% load static %}
+{% extends "gcd/bits/tw_form_modal.html" %}
 {% load i18n %}
 {% comment %}
 The form of tw_generic_edit_form.html in a modal over the page whose
-button asked for it with htmx, as in gcd/bits/tw_issue_modal.html.
+button asked for it with htmx.
 {% endcomment %}
-<script src="{% static 'js/hyperscript.min.js' %}"></script>
-<link rel="stylesheet" type="text/css"
-      href="{% static "css/gcd/default/modal.css" %}"/>
-<div id="modal" class="overflow-y-auto"
-     _="on closeModal add .closing then wait for animationend then remove me">
-  <div class="modal-underlay" _="on click trigger closeModal"></div>
-  <div class="modal-content">
+
+{% block window_content %}
     <h2 class="bg-red-100 px-1">{{ heading }}</h2>
     {% include "mycomics/bits/tw_generic_form.html" with dialog=True %}
-  </div>
-</div>
+{% endblock %}

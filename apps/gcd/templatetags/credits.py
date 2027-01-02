@@ -419,12 +419,6 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     return mark_safe(credit_value)
 
 
-@register.simple_tag
-def show_full_credits(story, credit_type, show_sources):
-    return show_creator_credit(story, credit_type,
-                               show_sources=show_sources)
-
-
 @register.simple_tag(takes_context=True)
 def show_bare_creator_credits(context, story, credit_type, show_sources=False,
                               list_grid=None):
@@ -452,14 +446,6 @@ def show_bare_creator_credits(context, story, credit_type, show_sources=False,
     return credit_value
 
 
-@register.filter
-def show_bare_cover_letterer_credit(story):
-    if (story.letters == 'typeset' or story.letters == '?') and not\
-      story.active_credits.filter(credit_type_id=CREDIT_TYPES['letters']):
-        return ''
-    return show_creator_credit(story, 'letters')
-
-
 # I suspect this is not used anymore, but I don't want to delete it yet in
 # case it is.
 @register.filter
@@ -478,32 +464,9 @@ def show_creator_credit_bare(story, credit_type):
     return credit_value
 
 
-@register.filter
-def show_creator_credit(story, credit_type, url=True,
-                        show_sources=False):
-    credit_value = __credit_value(story, credit_type, url,
-                                  show_sources)
-    if credit_value and url:
-        val = '<dt class="credit_tag"><span class="credit_label">'
-        if type(story) is Story:
-            val += '<a hx-get="/story/%d/%s/history/" ' % (story.id,
-                                                           credit_type) + \
-                   'hx-target="body" hx-swap="beforeend" ' +\
-                   'style="cursor: pointer; color: #00e;">'
-        val += credit_type.capitalize() + '</a></span></dt>' + \
-            '<dd class="credit_def"><span class="credit_value">' + \
-            credit_value + '</span></dd>'
-        return mark_safe(val)
-    else:
-        return credit_value
-
-
-@register.filter
-def show_cover_letterer_credit(story):
-    if (story.letters == 'typeset' or story.letters == '?') and not\
-      story.active_credits.filter(credit_type_id=CREDIT_TYPES['letters']):
-        return ''
-    return show_creator_credit(story, 'letters')
+def show_creator_credit(story, credit_type, url=False):
+    """The credits of one type of a story or an issue, as one text."""
+    return __credit_value(story, credit_type, url)
 
 
 register.filter('render_markdown', render_markdown)

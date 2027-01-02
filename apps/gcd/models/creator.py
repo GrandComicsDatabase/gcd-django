@@ -7,6 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext as _
 
 import django_tables2 as tables
 
@@ -339,13 +340,18 @@ class CreatorNameDetail(GcdData):
             if show_sources:
                 credit_text += ' (sourced: %s)' % esc(credit.sourced_by)
             else:
-                if url:
-                    credit_text += ' <a hx-get="/credit/%d/source/"' % \
-                      credit.id
-                    credit_text += ' hx-target="body" hx-swap="beforeend"' +\
-                                   ' style="cursor: pointer; color: #00e;">' +\
-                                   '(sourced)</a>'
+                # The credit of a revision has not the id of a credit.
+                if url and not hasattr(credit, 'changeset_id'):
+                    credit_text += (
+                        ' <button type="button"'
+                        ' class="link-no-visited hover:underline"'
+                        ' hx-get="/credit/%d/source/"'
+                        ' hx-target="body" hx-swap="beforeend">'
+                        '%s</button>') % (credit.id, _('(sourced)'))
+                elif url:
+                    credit_text += ' ' + _('(sourced)')
                 else:
+                    # The search index and the exports are in English.
                     credit_text += ' (sourced)'
 
         if credit_name:

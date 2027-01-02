@@ -1,5 +1,10 @@
 {% extends "oi/base_view.html" %}
+{% load static %}
 {% load credits display %}
+{% block css_raw %}
+<script type="text/javascript" src="{% static 'js/htmx.min.js' %}"></script>
+{% endblock %}
+
 {% block view_body %}
   {% if bulk_copy %}
     <h2>Copy {{ stories|length }} {{ label }} into {{ issue_revision }}</h2>

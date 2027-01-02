@@ -1,13 +1,7 @@
-{% load static %}
+{% extends "gcd/bits/tw_modal.html" %}
 {% load credits %}
 
-<script src="{% static 'js/hyperscript.min.js' %}"></script>
-<link rel="stylesheet" type="text/css"
-        href="{% static 'css/gcd/default/modal.css' %}"/>
-
-<div id="modal" _="on closeModal add .closing then wait for animationend then remove me">
-  <div class="modal-underlay" _="on click trigger closeModal"></div>
-  <div class="modal-content">
+{% block window_content %}
     <h2 class="bg-blue-100 px-1 text-lg">
       <span id="series_name"><a class="font-bold link-with-text-color hover:underline" href="{{ issue.get_absolute_url }}">{{ issue.full_name }}</a></span>
     </h2>
@@ -47,5 +41,4 @@
         </table>
       </div>
     </div>
-  </div>
-</div>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% load static %}
+{% comment %}
+The frame of the windows that htmx adds at the end of a page: a <dialog>
+of the browser, which keeps the focus, closes on Escape and gives the focus
+back. A window extends it and puts its content in window_content; one with
+a form extends gcd/bits/tw_form_modal.html.
+The head is for a browser that opens the address of a window directly: its
+buttons can open other windows, which needs htmx. htmx leaves the head of an
+answer out: the page there has the script and the styles already.
+{% endcomment %}
+<head>
+  <script type="text/javascript" src="{% static 'js/htmx.min.js' %}"></script>
+  <link rel="stylesheet" type="text/css" href="{% static 'css/output.css' %}"/>
+</head>
+<script src="{% static 'js/hyperscript.min.js' %}"></script>
+{% block window_styles %}{% endblock %}
+<link rel="stylesheet" type="text/css"
+      href="{% static 'css/gcd/default/modal.css' %}"/>
+{# invisible: only the window shows, not the shade that a browser adds #}
+{# open: the content also shows at its own address, without htmx #}
+<dialog class="invisible" hx-on:close="this.remove()"
+        {% block window_opening %}open
+        hx-on::load="this.open = false; this.showModal()"{% endblock %}>
+<div id="modal" class="visible" role="dialog" aria-modal="true"
+     _="on closeModal add .closing then wait for animationend
+        then call my.parentNode.close()">
+  <div class="modal-underlay" _="on click trigger closeModal"></div>
+  {# The content scrolls, not #modal: the dark area covers the screen. #}
+  {# bg-white: the page behind does not show through before modal.css #}
+  <div class="modal-content bg-white overflow-y-auto">
+{% block window_content %}{% endblock %}
+  </div>
+</div>
+</dialog>
