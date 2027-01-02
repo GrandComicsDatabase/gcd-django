@@ -1,16 +1,23 @@
 """
 The publisher code numbers and the external links that an editor adds to an
-issue while issues are added.
+issue while one issue is added.
 
-The approval of the change writes each row to its own issue, a discard marks
-the row as discarded, and Compare Changes shows it under the name of its
-issue.
+The approval of the change writes each row to the issue, a discard marks the
+row as discarded, and Compare Changes shows it under the name of the issue.
+Issues that are added or changed together, and a variant that is added with
+the upload of its cover, take no such rows, and their edit pages do not offer
+them.
 """
+import io
 import re
+from urllib.parse import urlencode
 
 import pytest
+from PIL import Image
 
 from django.contrib.auth.models import Permission, User
+from django.contrib.contenttypes.models import ContentType
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.http import QueryDict
 from django.test import Client
@@ -23,6 +30,8 @@ from apps.gcd.models.story import CREDIT_TYPES
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import states
+from apps.oi.forms import (ExternalLinkRevisionFormSet,
+                           PublisherCodeNumberFormSet)
 from apps.oi.models import (Changeset, ExternalLinkRevision,
                             PublisherCodeNumberRevision)
 from apps.oi.views import _add_form_data, _add_formset_data
@@ -31,6 +40,9 @@ CODE = 'K-901'
 LINK = 'https://example.com/added'
 FORMSETS = ['credits_formset', 'code_number_formset',
             'external_link_formset']
+
+CODE_ROWS = PublisherCodeNumberFormSet.get_default_prefix()
+LINK_ROWS = ExternalLinkRevisionFormSet.get_default_prefix()
 
 pytestmark = pytest.mark.django_db
 
@@ -116,6 +128,31 @@ def _edit(client, changeset, issue_number, **values):
     assert response.status_code == 302
 
 
+def _offered_rows(client, changeset, issue_number):
+    """
+    Return which of the rows for code numbers and for links "Edit Issue
+    Fields" of the issue with that number offers.
+    """
+    page = client.get(reverse('edit_revision', kwargs={
+      'model_name': 'issue',
+      'id': changeset.issuerevisions.get(number=issue_number).id}))
+    html = page.content.decode()
+    assert 'name="page_count"' in html
+    return [rows for rows in (CODE_ROWS, LINK_ROWS) if rows in html]
+
+
+def _typed_rows():
+    """Return the data of a request that adds a code number and a link."""
+    return {'%s-TOTAL_FORMS' % CODE_ROWS: '1',
+            '%s-INITIAL_FORMS' % CODE_ROWS: '0',
+            '%s-0-number' % CODE_ROWS: CODE,
+            '%s-0-number_type' % CODE_ROWS: CodeNumberType.objects.get().id,
+            '%s-TOTAL_FORMS' % LINK_ROWS: '1',
+            '%s-INITIAL_FORMS' % LINK_ROWS: '0',
+            '%s-0-link' % LINK_ROWS: LINK,
+            '%s-0-site' % LINK_ROWS: ExternalSite.objects.get().id}
+
+
 def _press(client, changeset, button):
     """Press the button on the page of the change."""
     response = client.post(
@@ -138,6 +175,37 @@ def _open_add(client, issue, count):
     return Changeset.objects.get(state=states.OPEN)
 
 
+def _open_bulk_change(client, issue):
+    """
+    Return the open bulk change of the issues of the series. Its form is
+    sent with no change and no comment, which leaves the change open.
+    """
+    url = '%s?%s' % (reverse('edit_issues_in_bulk'), urlencode({
+      'target': 'issue', 'method': 'icontains', 'logic': 'False',
+      'series': issue.series.name}))
+    _send(client, url)
+    return Changeset.objects.get(state=states.OPEN)
+
+
+def _store_rows(changeset, issue_number, code=None, link=None):
+    """
+    Store a code number and a link on an added issue, as the changes hold
+    them that were edited while the edit page still offered them for issues
+    that are added together.
+    """
+    revision = changeset.issuerevisions.get(number=issue_number)
+    if code:
+        PublisherCodeNumberRevision(
+          number=code, number_type=CodeNumberType.objects.get()
+        ).save_added_revision(changeset=changeset, issue_revision=revision)
+    if link:
+        ExternalLinkRevision(
+          link=link, site=ExternalSite.objects.get()
+        ).save_added_revision(
+          changeset=changeset, object_id=revision.id,
+          content_type=ContentType.objects.get_for_model(revision))
+
+
 def _reserve(client, issue):
     """Press "Edit" on the page of the issue and return its revision."""
     client.post(reverse('reserve_revision', kwargs={'model_name': 'issue',
@@ -147,20 +215,18 @@ def _reserve(client, issue):
 
 def _change(client, way, issue):
     """
-    Submit a change with an added code number and link on one issue, and
-    return it: on the one issue that is added, or on the second of two that
-    are added together.
+    Submit an add of one issue, #50, with a code number and a link, and
+    return it. They are typed in the form of "Add single", or in "Edit Issue
+    Fields" of an "Add multiple" of one issue that stayed open.
     """
-    if way == 'one issue':
+    if way == 'single':
         _send(client, reverse('add_issue',
                               kwargs={'series_id': issue.series.id}),
               number='50', code=CODE, link=LINK)
         changeset = Changeset.objects.get(state=states.PENDING)
     else:
-        changeset = _open_add(client, issue, 2)
-        _edit(client, changeset, '50', page_count=36)
-        _edit(client, changeset, '51', page_count=36, code=CODE,
-              link=LINK)
+        changeset = _open_add(client, issue, 1)
+        _edit(client, changeset, '50', page_count=36, code=CODE, link=LINK)
         _press(client, changeset, 'submit')
     assert changeset.state == states.PENDING
     return changeset
@@ -206,23 +272,17 @@ def _shown_rows(client, changeset):
     return shown
 
 
-WAYS = {'one issue': ('50', None), 'two issues': ('51', '50')}
+WAYS = ['single', 'multiple']
 
 
 @pytest.mark.parametrize('way', WAYS)
 def test_approval_writes_the_added_rows(indexer, approver, issue, way):
-    """
-    The code number and the link are stored once with the issue that they
-    were added to, and not with the other issue of the change.
-    """
+    """The code number and the link are stored once with the issue."""
     changeset = _change(indexer, way, issue)
 
     _approve(approver, changeset)
 
-    number, other = WAYS[way]
-    assert _stored(number) == ([CODE], [LINK])
-    if other:
-        assert _stored(other) == ([], [])
+    assert _stored('50') == ([CODE], [LINK])
     rows = _rows(changeset)
     assert [row.committed for row in rows] == [True, True]
     assert (rows[0].source.number, rows[1].source.link) == (CODE, LINK)
@@ -250,11 +310,77 @@ def test_compare_changes_shows_the_added_rows(indexer, approver, issue, way):
     of their issue, before and after the approval.
     """
     changeset = _change(indexer, way, issue)
-    expected = {WAYS[way][0]: [CODE, LINK]}
+    expected = {'50': [CODE, LINK]}
 
     assert _shown_rows(approver, changeset) == expected
     _approve(approver, changeset)
     assert _shown_rows(approver, changeset) == expected
+
+
+@pytest.mark.parametrize('open_change, numbers', [
+  (lambda client, issue: _open_add(client, issue, 2), ['50', '51']),
+  (_open_bulk_change, ['42'])], ids=['add of two issues', 'bulk change'])
+def test_issues_changed_together_take_no_rows(indexer, approver, issue,
+                                              open_change, numbers):
+    """
+    "Edit Issue Fields" of an add of several issues and of a bulk change,
+    here of one issue, offers no code numbers and no links, as the form
+    that made the change, and stores none that are posted nevertheless. The
+    other fields are saved and approved.
+    """
+    changeset = open_change(indexer, issue)
+    for number in numbers:
+        assert _offered_rows(indexer, changeset, number) == []
+        _edit(indexer, changeset, number, page_count=36, **_typed_rows())
+    _press(indexer, changeset, 'submit')
+    _approve(approver, changeset)
+
+    assert _rows(changeset) == []
+    for number in numbers:
+        assert Issue.objects.get(number=number).page_count == 36
+        assert _stored(number) == ([], [])
+
+
+def test_upload_of_a_variant_cover_takes_no_rows(indexer, issue, tmp_path,
+                                                 settings):
+    """
+    "Edit Issue Fields" of the variant that the upload of a cover adds
+    offers no code numbers and no links, and stores none that are posted
+    nevertheless. The other fields are saved.
+    """
+    settings.MEDIA_ROOT = '%s/' % tmp_path
+    (tmp_path / 'img' / 'gcd' / 'new_covers').mkdir(parents=True)
+    scan = io.BytesIO()
+    Image.new('RGB', (600, 900), 'white').save(scan, 'JPEG')
+    indexer.post(
+      reverse('upload_variant', kwargs={'issue_id': issue.id}),
+      {'scan': SimpleUploadedFile('variant.jpg', scan.getvalue()),
+       'source': 'scanned myself', 'variant_name': 'Newsstand',
+       'comments': ''})
+    changeset = Changeset.objects.get(state=states.PENDING)
+    _press(indexer, changeset, 'retract')
+    assert changeset.state == states.OPEN
+
+    assert _offered_rows(indexer, changeset, issue.number) == []
+    _edit(indexer, changeset, issue.number, page_count=36, **_typed_rows())
+
+    assert changeset.issuerevisions.get().page_count == 36
+    assert _rows(changeset) == []
+
+
+@pytest.mark.parametrize('has_codes, offered', [
+  (True, [CODE_ROWS, LINK_ROWS]), (False, [LINK_ROWS])])
+def test_an_add_of_one_issue_offers_the_rows_of_its_series(
+        indexer, issue, has_codes, offered):
+    """
+    "Edit Issue Fields" of an add of one issue offers links, and code
+    numbers only in a series that has them.
+    """
+    Series.objects.filter(id=issue.series.id).update(
+      has_publisher_code_number=has_codes)
+
+    assert _offered_rows(indexer, _open_add(indexer, issue, 1),
+                         '50') == offered
 
 
 def test_compare_changes_names_only_the_issues_with_rows(indexer, issue):
@@ -264,8 +390,8 @@ def test_compare_changes_names_only_the_issues_with_rows(indexer, issue):
     The table above them has the preview link of all three.
     """
     changeset = _open_add(indexer, issue, 3)
-    _edit(indexer, changeset, '50', page_count=36, code=CODE)
-    _edit(indexer, changeset, '51', page_count=36, link=LINK)
+    _store_rows(changeset, '50', code=CODE)
+    _store_rows(changeset, '51', link=LINK)
 
     assert _shown_rows(indexer, changeset) == {'50': [CODE], '51': [LINK]}
     page = indexer.get(reverse('compare', kwargs={'id': changeset.id}))
@@ -286,8 +412,7 @@ def test_compare_changes_reads_the_added_rows_together(indexer, issue):
     counts = []
     for numbers in (['50'], ['51', '52']):
         for number in numbers:
-            _edit(indexer, changeset, number, page_count=36, code=CODE,
-                  link=LINK)
+            _store_rows(changeset, number, code=CODE, link=LINK)
         # what the first request of the process reads once
         assert indexer.get(url).status_code == 200
         with CaptureQueriesContext(connection) as queries:
@@ -335,8 +460,8 @@ def test_compare_changes_of_2_and_12_issues_runs_the_same_statements(
     for count in (2, 12):
         changeset = _open_add(indexer, issue, count)
         for number in range(50, 50 + count):
-            _edit(indexer, changeset, str(number), page_count=36, code=CODE,
-                  link=LINK)
+            _edit(indexer, changeset, str(number), page_count=36)
+            _store_rows(changeset, str(number), code=CODE, link=LINK)
         _press(indexer, changeset, 'submit')
         assert changeset.state == states.PENDING
         changes.append(changeset)

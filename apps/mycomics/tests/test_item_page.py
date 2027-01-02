@@ -332,3 +332,14 @@ def test_visitor_sees_the_owner_and_no_actions(client, items):
     # Built by hand: the old site has no such address to reverse.
     edit = _url('view_item', items[0]).replace('/view/', '/edit/')
     assert edit not in page and 'href="#edit-item"' not in page
+
+
+def test_tags_are_sorted_by_name(client, items):
+    """The tags of the item read in name order, not in the order they were
+    added: 'zeta tag', added first and older, comes after 'alpha tag'
+    (show_keywords_comma on the keywords of the item, as in beta)."""
+    items[0].keywords.add('zeta tag')
+    items[0].keywords.add('alpha tag')
+    text = ' '.join(_page(client, items[0]).split())
+    assert ('Tags: <a href="/keyword/alpha%20tag/story/">alpha tag</a>, '
+            '<a href="/keyword/zeta%20tag/story/">zeta tag</a>') in text
