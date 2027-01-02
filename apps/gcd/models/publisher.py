@@ -693,6 +693,11 @@ class BrandEmblemPublisherTable(BrandEmblemSearchTable):
             else year.asc(nulls_last=True)
         return (query_set.order_by(year, 'id'), True)
 
+    def order_year_ended(self, query_set, is_descending):
+        """Equal years by id, so that a use is on one page only."""
+        direction = '-' if is_descending else ''
+        return (query_set.order_by(direction + 'year_ended', 'id'), True)
+
     def order_issue_count(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'issue_count',
