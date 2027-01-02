@@ -30,27 +30,6 @@
   <div><a class="link-with-text-color" href="{% url "on_sale_this_week" %}">{% trans "On-sale Weekly" %}</a></div>
   <div class="max-lg:hidden"><a class="link-with-text-color" href="{% url "on_sale_this_month" %}">{% trans "On-sale Monthly" %}</a></div>
 </nav>
-<ul class="sm:hidden ps-1 columns-2 [&>li]:text-center">
-  {% if language and language.code != 'en' %}
-  <li><a class="link-no-visited"
-      href="{% url 'home' %}?lang=en">English start page</a></li>
-  {% endif %}
-  {% if language.code != 'de' %}
-  <li><a class="link-no-visited" href="{% url 'home' %}?lang=de">Deutsche Startseite</a></li>
-  {% endif %}
-  {% if language.code != 'it' %}
-  <li><a class="link-no-visited" href="{% url 'home' %}?lang=it">Homepage italiana</a></li>
-  {% endif %}
-  {% if language.code != 'nl' %}
-  <li><a class="link-no-visited" href="{% url 'home' %}?lang=nl">Nederlandse startpagina</a></li>
-  {% endif %}
-  {% if language.code != 'pt' %}
-  <li><a class="link-no-visited" href="{% url 'home' %}?lang=pt">Página inicial em português</a></li>
-  {% endif %}
-  {% if language.code != 'sv' %}
-  <li><a class="link-no-visited" href="{% url 'home' %}?lang=sv">Svensk startsida</a></li>
-  {% endif %}
-</ul>
 {% endblock %}
 
 {% block view_body %}
@@ -63,27 +42,6 @@
       {% if USE_TEMPLATESADMIN %}
         {% include "managed_content/gcd/messages/front_page_notice.html" %}
       {% endif %}
-        <ul class="ps-1">
-          {% if language and language.code != 'en' %}
-          <li><a class="link-no-visited"
-              href="{% url 'home' %}?lang=en">English start page</a></li>
-          {% endif %}
-          {% if language.code != 'de' %}
-          <li><a class="link-no-visited" href="{% url 'home' %}?lang=de">Deutsche Startseite</a></li>
-          {% endif %}
-          {% if language.code != 'it' %}
-          <li><a class="link-no-visited" href="{% url 'home' %}?lang=it">Homepage in italiano</a></li>
-          {% endif %}
-          {% if language.code != 'nl' %}
-          <li><a class="link-no-visited" href="{% url 'home' %}?lang=nl">Nederlandse startpagina</a></li>
-          {% endif %}
-          {% if language.code != 'pt' %}
-          <li><a class="link-no-visited" href="{% url 'home' %}?lang=pt">Página inicial em português</a></li>
-          {% endif %}
-          {% if language.code != 'sv' %}
-          <li><a class="link-no-visited" href="{% url 'home' %}?lang=sv">Svensk startsida</a></li>
-          {% endif %}
-          </ul>
         {% if language %}
         <div>
           <div class="label-gcd-blue">

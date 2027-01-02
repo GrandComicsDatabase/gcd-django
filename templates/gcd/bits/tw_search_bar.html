@@ -1,6 +1,7 @@
 {% load i18n %}
 {% load static %}
-<nav class="flex items-center justify-between flex-wrap {% if MYCOMICS %} bg-my-comics {% else %} bg-gcd {% endif %} px-2 sm:px-4">
+<nav class="flex items-center justify-between px-2 sm:px-4
+  {% if MYCOMICS %} bg-my-comics {% else %} bg-gcd {% endif %}">
   <div class="flex-1 ">
     <div class="w-[68px] {% if MYCOMICS %} hover:bg-red-900 {% else %} hover:bg-blue-700 {% endif %} p-1">
       <a href="/"><img class="w-[60px]" src="{% static 'img/gcd_logo.png' %}" alt="GCD"></a>
@@ -40,6 +41,7 @@
         {% include "gcd/bits/tw_three_bars.html" %}
       </button>
       <div class="navigation-menu hidden absolute right-0 {% if MYCOMICS %} bg-my-comics {% else %} bg-gcd {% endif %} text-white rounded-b-lg pb-2 z-50 w-48">
+        {% include "gcd/bits/language_menu.html" %}
         <a class="block px-3 py-1 text-white visited:text-white
           {% if MYCOMICS %} hover:bg-red-900 {% else %} hover:bg-blue-700
           {% endif %} hover:no-underline"
@@ -66,31 +68,34 @@
       <!-- Primary Navigation -->
     <div class="max-md:right-0 hidden flex-col lg:flex lg:flex-row md:flex-col justify-end text-white items-center">
       <a class="text-white visited:text-white hover:no-underline" href="{% url 'advanced_search' %}">
-        <button class="btn {% if MYCOMICS %} hover:bg-red-900 {% else %} hover:bg-blue-700 {% endif %}">
+        <button class="btn truncate {% if MYCOMICS %} hover:bg-red-900
+          {% else %} hover:bg-blue-700 {% endif %}">
           {% trans "Advanced Query" %}
         </button>
       </a>
       {% if user.is_authenticated %}
         {% if MYCOMICS %}
       <a class="text-white visited:text-white hover:no-underline" href="{% url 'collections_list' %}">
-        <button class="btn hover:bg-red-900">
+        <button class="btn truncate hover:bg-red-900">
           {% trans "Collections" %}
         </button>
       </a>
         {% else %}
       <a class="text-white visited:text-white hover:no-underline" href="{% url "editing" %}">
-        <button class="btn hover:bg-blue-700">
+        <button class="btn truncate hover:bg-blue-700">
           {% trans "Editing" %}
         </button>
       </a>
     {% endif %}
       {% else %}
       <a class="text-white visited:text-white hover:no-underline" href="{% url "donate" %}">
-        <button class="btn {% if MYCOMICS %} hover:bg-red-900 {% else %} hover:bg-blue-700 {% endif %}">
+        <button class="btn truncate {% if MYCOMICS %} hover:bg-red-900
+          {% else %} hover:bg-blue-700 {% endif %}">
           {% trans "Donate" %}
         </button>
       </a>
       {% endif %}
+      {% include "gcd/bits/language_menu.html" %}
       <!-- Dropdown Menu -->
       <div class="inline z-50">
         {% include "gcd/bits/user_menu.html" %}
@@ -131,6 +136,16 @@ document.addEventListener("DOMContentLoaded", () => {
         menu.classList.toggle("hidden")
       })
     }
+
+    // The button of the language menu opens and closes only its own list,
+    // also inside the mobile menu; any other click closes the list
+    const button = e.target.closest(".language-toggle")
+    document.querySelectorAll(".language-toggle").forEach((toggle) => {
+      const list = toggle.nextElementSibling
+      const open = toggle === button && list.classList.contains("hidden")
+      list.classList.toggle("hidden", !open)
+      toggle.setAttribute("aria-expanded", open)
+    })
   })
 })
 </script>
