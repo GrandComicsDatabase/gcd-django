@@ -681,10 +681,20 @@ def indicia_publisher_by_name(request, ind_pub_name='', sort=ORDER_ALPHA):
                                IndiciaPublisher)
 
 
+# The tabs of gcd/bits/active_search.html, by the start of their addresses.
+NAME_SEARCH_TABS = ('barcode', 'character', 'creator', 'group', 'isbn',
+                    'printer', 'publisher', 'story_arc')
+
+
 def name_search_hx(request):
+    """
+    The search by name, which opens on the tab and with the word that its
+    address keeps, else on the creators.
+    """
+    tab = request.GET.get('tab')
     return render(request, 'gcd/search/active_search.html',
-                  {'object_name': 'Creators',
-                   'object_type': 'creator'})
+                  {'object_type': tab if tab in NAME_SEARCH_TABS
+                   else 'creator'})
 
 
 def printer_search_hx(request):

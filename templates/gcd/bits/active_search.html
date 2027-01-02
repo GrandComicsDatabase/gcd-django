@@ -29,13 +29,15 @@
       hx-get="/story_arc/search/">{% trans "Story Arcs" %}</a></li>
   </ul>
 </div>
+{% with word=request.GET.search %}
 <div class="my-2"> <b>{% trans "Search:" %}</b> &nbsp;
-<input class="form-control border border-gray-400 px-1" type="text"
-       name="search" aria-label="{% trans "Search" %}"
+<input class="border border-gray-400 px-1" type="text"
+       name="search" value="{{ word }}"
+       aria-label="{% trans "Search" %}"
        placeholder="{% trans "Begin Typing To Search..." %}"
        hx-post="/{{ object_type }}/search/"
        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-       hx-trigger="keyup changed delay:500ms"
+       hx-trigger="keyup changed delay:500ms{% if word %}, load{% endif %}"
        hx-target="#search-results"
        hx-indicator=".htmx-indicator">
   <span class="htmx-indicator">
@@ -43,6 +45,7 @@
     {% trans "Searching..." %}
    </span>
 </div>
+{% endwith %}
 <table class="table">
     <tbody id="search-results">
     </tbody>

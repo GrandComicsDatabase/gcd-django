@@ -6,7 +6,9 @@ from django import template
 from django.conf import settings
 from django.template.defaultfilters import capfirst
 from django.urls import reverse
-from django.utils.translation import get_language_info
+from django.utils.translation import get_language, get_language_info
+
+from apps.gcd.context_processors import page_language
 
 register = template.Library()
 
@@ -19,7 +21,7 @@ def own_name(code, name):
     try:
         return capfirst(get_language_info(code)['name_local'])
     except KeyError:
-        return capfirst(name)
+        return name
 
 
 def _menu_order(language):
@@ -30,6 +32,23 @@ def _menu_order(language):
     name = language['name']
     latin = normalize('NFKD', name).encode('ascii', 'ignore').decode()
     return not latin, latin.lower(), name
+
+
+@register.simple_tag
+def language_in_use():
+    """
+    The language that the page is in, with its code and its name in itself:
+    a language of the site, or another one that the address asks for, such
+    as /?lang=fr; English for a code that is no language.
+    """
+    code = page_language()
+    active = get_language()
+    if active.split('-')[0] != code.split('-')[0]:
+        try:
+            code = get_language_info(active)['code']
+        except KeyError:
+            pass
+    return {'code': code, 'name': own_name(code, code)}
 
 
 @register.simple_tag(takes_context=True)

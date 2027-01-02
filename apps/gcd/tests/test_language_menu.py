@@ -430,7 +430,7 @@ NAME_SEARCHES = {
 def _first_request(content):
     """The address that the name search asks for when it opens."""
     return unescape(re.search(
-        r'id="tabs" hx-get="([^"]*)"', content.decode()).group(1))
+        r'id="tabs"\s+hx-get="([^"]*)"', content.decode()).group(1))
 
 
 @pytest.mark.django_db

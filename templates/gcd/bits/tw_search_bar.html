@@ -110,7 +110,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const dropdownToggles = document.querySelectorAll(".dropdown-toggle, .mobile-menu-button-gcd-md")
 
   // Clicking outside of an open dropdown menu closes it
-  window.addEventListener("click", function (e) {
+  const closeMenus = (e) => {
     if (!e.target.closest(".dropdown-toggle") && !e.target.closest(".mobile-menu-button-gcd-md") ) {
       found = false // check if the click was inside the nav menu, avoid closing dropdown menu
                     // only visual effect, not functional
@@ -143,6 +143,14 @@ document.addEventListener("DOMContentLoaded", () => {
         menu.open = false
       }
     })
+  }
+  window.addEventListener("click", closeMenus)
+  // A tap outside gives no click in Safari on a phone; a tap on a button does
+  window.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "touch" && !e.target.closest(
+      ".dropdown-toggle, .mobile-menu-button-gcd-md")) {
+      closeMenus(e)
+    }
   })
 
   // A search of the page can change its address after the page opened: the

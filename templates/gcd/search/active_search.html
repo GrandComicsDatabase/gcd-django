@@ -13,5 +13,25 @@
 
 
 {% block view_body %}
-<div id="tabs" hx-get="/creator/search/" hx-trigger="load after:100ms" hx-target="#tabs" hx-swap="innerHTML"></div>
+<div id="tabs"
+  hx-get="/{{ object_type }}/search/?search={{ request.GET.search|urlencode }}"
+  hx-trigger="load after:100ms" hx-target="#tabs" hx-swap="innerHTML"></div>
+<script type="text/javascript">
+{
+  // The address keeps the open tab and its word: the language menu and a
+  // reload open the same search again
+  const tabs = document.getElementById("tabs")
+  const keepSearch = () => {
+    const field = tabs.querySelector('[name="search"]')
+    if (!field) return
+    const parameters = new URLSearchParams(location.search)
+    parameters.set("tab", field.getAttribute("hx-post").split("/")[1])
+    parameters.delete("search")
+    if (field.value) parameters.set("search", field.value)
+    history.replaceState(history.state, "", "?" + parameters)
+  }
+  tabs.addEventListener("htmx:beforeRequest", keepSearch)
+  tabs.addEventListener("htmx:afterSwap", keepSearch)
+}
+</script>
 {% endblock %}
