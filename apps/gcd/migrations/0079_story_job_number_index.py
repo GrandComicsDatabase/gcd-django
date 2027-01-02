@@ -15,7 +15,7 @@ class Migration(migrations.Migration):
     """
 
     dependencies = [
-        ('gcd', '0078_publisher_sort_name'),
+        ('gcd', '0079_api_v2_created_indexes'),
     ]
 
     operations = [
