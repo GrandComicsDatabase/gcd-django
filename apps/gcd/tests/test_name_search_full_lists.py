@@ -29,12 +29,13 @@ from apps.stddata.models import Country, Date, Language, Script
 CREATORS = '/creator/name/'
 CHARACTERS = '/character/name/'
 
-TOO_LONG = 'This list is too long to sort by '
+TOO_LONG = 'This list has too many '
 CREATORS_TOO_LONG = (
-    TOO_LONG + 'issues or first credit. Search for a name to get a shorter '
-    'list.')
+    TOO_LONG + 'credits to sort by issues or first credit. A more exact '
+    'name gives a shorter list.')
 CHARACTERS_TOO_LONG = (
-    TOO_LONG + 'issues. Search for a name to get a shorter list.')
+    TOO_LONG + 'appearances to sort by issues. A more exact name or a '
+    'chosen language gives a shorter list.')
 
 
 def _country():
@@ -562,6 +563,95 @@ def test_the_file_of_the_characters(client, member):
 
     assert [(row['Character'], row['Issues']) for row in lines] == [
         ('A Character', '0'), ('Same Name', '2'), ('Same Name', '1')]
+
+
+def test_the_file_of_the_characters_counts_all_at_once(client, member):
+    """Only the page, read before the file, looks for its own names."""
+    _character('A Character', issues=1)
+
+    counts = _read_stories(_queries(client, CHARACTERS, _export='csv'))
+
+    assert len(counts) == 2
+    assert [' IN (\'A Character\')' in sql for sql in counts] == [
+        True, False]
+
+
+def _reads_whole_tables(queries):
+    """
+    Tell if the last statement asks for whole tables and gets them.
+
+    Without the hint MySQL is free to choose, and small tables can be read
+    whole anyway; with it no row is looked up by its id. A subquery would
+    bring such a lookup back on the full database.
+    """
+    if 'NO_INDEX(' not in queries[-1] or queries[-1].count('SELECT') > 1:
+        return False
+    with connection.cursor() as cursor:
+        cursor.execute('EXPLAIN FORMAT=TREE ' + queries[-1])
+        plan, = cursor.fetchone()
+    return not re.search(
+        r'lookup on gcd_story_|'
+        r'gcd_(story|issue|\w+_name_detail) using PRIMARY', plan)
+
+
+@pytest.fixture(params=(2, 1), ids=('at_the_limit', 'over_the_limit'))
+def file_limit(request, monkeypatch):
+    """Read the tables whole for a file with more rows than this."""
+    monkeypatch.setattr('apps.gcd.models.support_tables.MAX_ROWS_BY_ID',
+                        request.param, raising=False)
+    return request.param
+
+
+@pytest.mark.parametrize('text', ('', 'editor some/'))
+def test_the_file_of_many_creators(client, member, two_names, engine,
+                                   file_limit, text):
+    """
+    Over the limit the tables are read whole; the rows are equal.
+
+    Found by its alias without the search engine, the first creator has
+    one issue; else the credits under all its names count.
+    """
+    first = ('1960-01-00', '1') if text and not engine else (
+        '1940-01-00', '3')
+    address = CREATORS + text
+
+    lines = _file(client, address, 'csv')
+    reads = _read_stories(_queries(client, address, _export='csv'))
+
+    assert [(strip_tags(row['Creator Name']), row['First Credit'],
+             row['Issues']) for row in lines] == [
+        ('Some Editor', *first), ('The Editor Some', '1950-01-00', '2')]
+    assert _reads_whole_tables(reads) is (file_limit == 1)
+
+
+@pytest.mark.parametrize(('sort', 'order'), (
+    ('name', ['3', '1']), ('-year_first_published', ['3', '1'])))
+def test_the_file_of_many_characters(client, member, file_limit, sort,
+                                     order):
+    """
+    Over the limit the tables are read whole; the rows are equal.
+
+    Equal names follow their issues; a deleted appearance, a second one in
+    the issue and one under another name count as on the page.
+    """
+    _character('Same Name', issues=1, year=1950)
+    many = _character('Same Name', issues=2, year=1950)
+    name = many.character_names.get()
+    other = CharacterNameDetail.objects.create(
+        character=many, name='Other', sort_name='Other')
+    StoryCharacter.objects.create(character=other, story=_story())
+    StoryCharacter.objects.create(
+        character=other,
+        story=StoryCharacter.objects.filter(character=name).first().story)
+    StoryCharacter.objects.create(character=name, story=_story(),
+                                  deleted=True)
+
+    lines = _file(client, CHARACTERS, 'csv', sort=sort)
+    reads = _read_stories(_queries(client, CHARACTERS, sort=sort,
+                                   _export='csv'))
+
+    assert [row['Issues'] for row in lines] == order
+    assert _reads_whole_tables(reads) is (file_limit == 1)
 
 
 def test_the_files_of_the_records_follow_the_id(client, member):
