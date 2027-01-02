@@ -42,7 +42,7 @@
 
 {% if description == "Issue" and object.series.is_singleton %}
 <h3>Change History For Series Data</h3>
-  {% with object=object.series changesets=object.series.approved_changesets %}
+  {% with object=object.series %}
     {% include "gcd/bits/change_history_details.html" %}
   {% endwith %}
 {% endif %}
@@ -50,7 +50,7 @@
 {% if description == "Issue" and perms.indexer.can_vote and object.cover_set.count %}
 <h3>Change History For Cover Scans</h3>
   {% for cover in object.cover_set.all %}
-    {% with object=cover changesets=cover.approved_changesets %}
+    {% with object=cover %}
       {% include "gcd/bits/change_history_details.html" %}
     {% endwith %}
   {% endfor %}
@@ -59,13 +59,13 @@
 {% if description == "Issue" and object.indicia_image or object.soo_image %}
   {% if object.indicia_image %}
   <h3>Change History For Indicia Scan</h3>
-    {% with model_name='image' object=object.indicia_image changesets=object.indicia_image.approved_changesets %}
+    {% with model_name='image' object=object.indicia_image %}
       {% include "gcd/bits/change_history_details.html" %}
     {% endwith %}
   {% endif %}
   {% if object.soo_image %}
   <h3>Change History For Statement of Ownership Scan</h3>
-    {% with model_name='image' object=object.soo_image changesets=object.soo_image.approved_changesets %}
+    {% with model_name='image' object=object.soo_image %}
       {% include "gcd/bits/change_history_details.html" %}
     {% endwith %}
   {% endif %}
@@ -75,13 +75,13 @@
 <h3>Change History For Series Bonds</h3>
   {% for bond in object.to_series_bond.all %}
 <h3>{{ bond }}</h3>
-    {% with object=bond changesets=bond.approved_changesets %}
+    {% with object=bond %}
       {% include "gcd/bits/change_history_details.html" %}
     {% endwith %}
   {% endfor %}
   {% for bond in object.from_series_bond.all %}
 <h3>{{ bond }}</h3>
-    {% with object=bond changesets=bond.approved_changesets %}
+    {% with object=bond %}
       {% include "gcd/bits/change_history_details.html" %}
     {% endwith %}
   {% endfor %}
@@ -89,21 +89,21 @@
 
 {% if description == "Brand" and object.emblem %}
 <h3>Change History For Publisher's Brand Emblem Scan</h3>
-  {% with model_name='image' object=object.emblem changesets=object.emblem.approved_changesets %}
+  {% with model_name='image' object=object.emblem %}
     {% include "gcd/bits/change_history_details.html" %}
   {% endwith %}
 {% endif %}
 
 {% if description == "Creator" and object.portrait %}
 <h3>Change History For Creator Portrait Image</h3>
-  {% with model_name='image' object=object.portrait changesets=object.portrait.approved_changesets %}
+  {% with model_name='image' object=object.portrait %}
     {% include "gcd/bits/change_history_details.html" %}
   {% endwith %}
 {% endif %}
 
 {% if description == "Creator" and object.samplescan %}
 <h3>Change History For Sample Scan</h3>
-  {% with model_name='image' object=object.samplescan changesets=object.samplescan.approved_changesets %}
+  {% with model_name='image' object=object.samplescan %}
     {% include "gcd/bits/change_history_details.html" %}
   {% endwith %}
 {% endif %}
