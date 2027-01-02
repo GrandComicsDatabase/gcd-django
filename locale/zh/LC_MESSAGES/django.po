@@ -437,7 +437,7 @@ msgstr[0] "頁"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Editing"
-msgstr "全期編輯"
+msgstr "整期編輯"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Editing"
@@ -2697,7 +2697,7 @@ msgstr "我們已將設定密碼的說明寄到您提交的電子郵件地址，
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_email.html:3
 msgid "You're receiving this e-mail because you requested a password reset"
-msgstr "您收到這封郵件，是因為有人申請重設密碼"
+msgstr "您收到這封郵件，是因為您申請重設密碼"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_email.html:4
@@ -8317,7 +8317,7 @@ msgstr "區別說明："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Other Names:"
-msgstr "其他姓名："
+msgstr "其他名稱："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Move to another creator"
@@ -10611,11 +10611,11 @@ msgstr "沒有可用的操作"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign And Mentor"
-msgstr "指派並指導"
+msgstr "認領審核並指導"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign"
-msgstr "指派"
+msgstr "認領審核"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11833,7 +11833,7 @@ msgstr "連結與文字主題皆有"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "linked features only"
-msgstr "僅連結主題"
+msgstr "僅限已連結的主題"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "text features only"
@@ -11845,7 +11845,7 @@ msgstr "連結與文字署名"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "linked credits only"
-msgstr "僅連結署名"
+msgstr "僅限已連結的署名"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "both linked and text credits"
@@ -13047,7 +13047,7 @@ msgstr "僅非變體版"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Linked features only"
-msgstr "僅連結主題"
+msgstr "僅限已連結的主題"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Text features only"
@@ -14426,7 +14426,7 @@ msgid ""
 msgstr ""
 "連結署名比對連結的署名名稱或創作者的正式名稱。文字署名比對目錄中輸入的名稱。"
 "連結的故事署名中，同一職務的多個名稱以分號分隔：AND 要求全部名稱，OR 允許任一"
-"名稱。文字署名不會如此分割名稱，全期編輯也是。"
+"名稱。文字署名不會如此分割名稱，整期編輯也是。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14436,7 +14436,7 @@ msgid ""
 "Issue Editing still applies to the issue itself."
 msgstr ""
 "單期搜尋包含故事署名時，適用的故事詳情與職務會在同一個未刪除的故事上檢查。例"
-"如使用 AND 時，一個故事的腳本署名與另一個故事的鉛筆稿署名並不符合條件。全期編"
+"如使用 AND 時，一個故事的腳本署名與另一個故事的鉛筆稿署名並不符合條件。整期編"
 "輯仍套用於單期本身。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17102,8 +17102,8 @@ msgid ""
 "page. This results in you seeing an \"Assign\" button. Please use the back "
 "button to return to the Pending queue."
 msgstr ""
-"在您載入上一頁之後，編目者已撤回此變更，因此您看到「指派」按鈕。請使用返回按"
-"鈕回到待審佇列。"
+"在您載入上一頁之後，編目者已撤回此變更，因此您看到「認領審核」按鈕。請使用返"
+"回按鈕回到待審佇列。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17113,8 +17113,8 @@ msgid ""
 "\"Assign\" button even though the change is under review. Please use the "
 "back button to return to the Pending queue."
 msgstr ""
-"此變更已由 %(indexer)s 審核中，可能是在您載入上一頁之後才指派的，因此即使變更"
-"正在審核中，您仍看到「指派」按鈕。請使用返回按鈕回到待審佇列。"
+"此變更已由 %(indexer)s 審核中，可能是在您載入上一頁之後才認領的，因此即使變更"
+"正在審核中，您仍看到「認領審核」按鈕。請使用返回按鈕回到待審佇列。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
@@ -18217,7 +18217,7 @@ msgstr "捨棄所有變更"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign and mentor"
-msgstr "指派並指導"
+msgstr "認領審核並指導"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Retract and edit further"
@@ -19637,11 +19637,11 @@ msgstr "（不含變體版）到"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Switch to Monthly"
-msgstr "切換為每月"
+msgstr "切換為按月顯示"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Switch to Weekly"
-msgstr "切換為每週"
+msgstr "切換為按週顯示"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

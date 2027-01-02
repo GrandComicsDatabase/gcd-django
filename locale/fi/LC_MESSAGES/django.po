@@ -1802,7 +1802,7 @@ msgstr "Emokustantaja"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate"
-msgstr "Sijainen"
+msgstr "Sijaiskustantaja"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's Brand Group"
@@ -2732,7 +2732,7 @@ msgstr "Julkaisutietojen kustantajaa ei ole painettu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence Link"
-msgstr "Vaikutteen linkki"
+msgstr "Linkki vaikuttajaan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Comics Publication"
@@ -4433,8 +4433,8 @@ msgid ""
 "any questions and suggestions to help you to ensure our data quality "
 "standards are maintained."
 msgstr ""
-"Tämä ohjaava hyväksyjä ottaa sitten sinuun yhteyttä lähetyksesi tiimoilta "
-"kysymysten ja ehdotusten kanssa auttaakseen sinua noudattamaan tietojemme "
+"Tämä ohjaava hyväksyjä ottaa sitten sinuun yhteyttä lähetyksestäsi ja "
+"esittää kysymyksiä ja ehdotuksia auttaakseen sinua noudattamaan tietojemme "
 "laatuvaatimuksia."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -9620,7 +9620,7 @@ msgstr "%(creator)s on maininnut vaikuttajikseen:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Influences by %(creator)s were stated by:"
-msgstr "Tekijän %(creator)s vaikutteen ovat maininneet:"
+msgstr "Tekijän %(creator)s ovat maininneet vaikuttajakseen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Memberships:"
@@ -12345,7 +12345,7 @@ msgstr "Tuotemerkkiryhmä"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Surrogate?"
-msgstr "Onko sijainen?"
+msgstr "Onko sijaiskustantaja?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "yes"
@@ -13556,11 +13556,11 @@ msgstr "Tunnisteet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Related story details"
-msgstr "Liittyvät tarinan tiedot"
+msgstr "Liittyvän tarinan tiedot"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Related story credits"
-msgstr "Liittyvät tarinan tekijätiedot"
+msgstr "Liittyvän tarinan tekijätiedot"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indexing, images and keywords"
@@ -13572,7 +13572,7 @@ msgstr "Tarinan tiedot"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Related issue details"
-msgstr "Liittyvät numeron tiedot"
+msgstr "Liittyvän numeron tiedot"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue identifiers"
@@ -16518,7 +16518,7 @@ msgstr "Julkaisutietojen painotalo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence link"
-msgstr "Vaikutteen linkki"
+msgstr "Linkki vaikuttajaan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence name"
@@ -18612,8 +18612,8 @@ msgid ""
 "A sequence was moved to this variant. Please use Move To Other Issue to move "
 "it back before removing the variant."
 msgstr ""
-"Tähän varianttiin on siirretty osio. Siirrä se takaisin toiminnolla Siirrä "
-"toiseen numeroon ennen variantin poistamista."
+"Tähän varianttiin on siirretty osio. Siirrä se takaisin toiminnolla ”Siirrä "
+"toiseen numeroon” ennen variantin poistamista."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may delete or restore stories."
@@ -20228,7 +20228,7 @@ msgstr "Paina luodaksesi uuden varianttinumeron tällä kannella."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create variant for cover"
-msgstr "Luo variantti kannelle"
+msgstr "Luo kannesta variantti"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Replace"

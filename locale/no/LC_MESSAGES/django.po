@@ -4485,7 +4485,7 @@ msgid ""
 "the <a class=\"font-bold\" href=\"https://docs.comics.org/wiki/Email_Lists_FA"
 "Q#International_mailing_lists\"> international ones</a>."
 msgstr ""
-"Vurder gjerne å melde deg på hoved<a class=\"font-bold\" "
+"Vurder gjerne å melde deg på hoved-<a class=\"font-bold\" "
 "href=\"http://groups.google.com/group/gcd-main\">e-postlisten</a> vår eller "
 "en av de <a class=\"font-bold\" href=\"https://docs.comics.org/wiki/Email_Lis"
 "ts_FAQ#International_mailing_lists\"> internasjonale</a>."
@@ -9631,7 +9631,7 @@ msgstr "Arbeidets tittel:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Art Influence"
-msgstr "Serieskapers kunstneriske påvirkning"
+msgstr "Serieskaperens kunstneriske påvirkning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence:"
@@ -9639,7 +9639,7 @@ msgstr "Påvirkning:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Degree"
-msgstr "Serieskapers grad"
+msgstr "Serieskaperens grad"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School:"
@@ -9671,7 +9671,7 @@ msgstr "Sluttår:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator NonComicWork"
-msgstr "Serieskapers arbeid utenfor tegneserier"
+msgstr "Serieskaperens arbeid utenfor tegneserier"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publication Title:"
@@ -9717,11 +9717,11 @@ msgstr[1] "Med serieskapernavnene:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School"
-msgstr "Serieskapers skole"
+msgstr "Serieskaperens skole"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Signature"
-msgstr "Serieskapers signatur"
+msgstr "Serieskaperens signatur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signature Name:"
@@ -11985,11 +11985,11 @@ msgstr "SERIESKAPER"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "CREATOR MEMBERSHIP"
-msgstr "SERIESKAPERS MEDLEMSKAP"
+msgstr "SERIESKAPERENS MEDLEMSKAP"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "CREATOR ART INFLUENCE"
-msgstr "SERIESKAPERS KUNSTNERISKE PÅVIRKNING"
+msgstr "SERIESKAPERENS KUNSTNERISKE PÅVIRKNING"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "RECEIVED AWARD"
@@ -11997,7 +11997,7 @@ msgstr "MOTTATT PRIS"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "CREATOR NONCOMICWORK"
-msgstr "SERIESKAPERS ARBEID UTENOM TEGNESERIER"
+msgstr "SERIESKAPERENS ARBEID UTENOM TEGNESERIER"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12589,7 +12589,7 @@ msgstr "etterfølgende gruppe"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "subgroup of"
-msgstr "undergruppe til"
+msgstr "undergruppe av"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "previous group"
@@ -12644,7 +12644,7 @@ msgstr "Fornavn (fødsel) (typen er utfaset)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "House Name"
-msgstr "Husnavn"
+msgstr "Forlagspseudonym"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Other Language (type is deprecated)"
@@ -12685,11 +12685,11 @@ msgstr "Feilstavet navn"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(credit_name)s, house name"
-msgstr "%(credit_name)s, husnavn"
+msgstr "%(credit_name)s, forlagspseudonym"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "house name"
-msgstr "husnavn"
+msgstr "forlagspseudonym"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12725,7 +12725,7 @@ msgstr "skyggearbeid for %(name)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "under house name %(name)s"
-msgstr "under husnavnet %(name)s"
+msgstr "under forlagspseudonymet %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13527,7 +13527,7 @@ msgstr "Historiedetaljer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Related issue details"
-msgstr "Detaljer om tilknyttede utgaver"
+msgstr "Detaljer om tilknyttet utgave"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue identifiers"
@@ -13642,7 +13642,8 @@ msgstr "Velg Historier for å bruke krediteringsfeltene for forhåndsvisning."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Use one input per role. This role is already set in Essentials."
 msgstr ""
-"Bruk ett felt per rolle. Denne rollen er allerede angitt under Grunnleggende."
+"Bruk ett felt per rolle. Denne rollen er allerede angitt under "
+"Grunnopplysninger."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants only"
@@ -14951,7 +14952,7 @@ msgstr "Kontroller de markerte feltene og søk på nytt."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(target_label)s · Essentials"
-msgstr "%(target_label)s · Grunnleggende"
+msgstr "%(target_label)s · Grunnopplysninger"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue numbers can include text or ranges, such as Annual 2 or 1-12."
@@ -14987,8 +14988,8 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add other roles to the credit in Essentials. Use one input per role."
 msgstr ""
-"Legg til flere roller for krediteringen under Grunnleggende. Bruk ett felt "
-"per rolle."
+"Legg til flere roller for krediteringen under Grunnopplysninger. Bruk ett "
+"felt per rolle."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "What you can search"
@@ -15003,8 +15004,8 @@ msgid ""
 msgstr ""
 "Velg <strong>Utgaver</strong> for å finne enkeltutgaver av en publikasjon, "
 "eller <strong>Historier</strong> for å finne enkeltinnhold i utgavene. "
-"Begynn under Grunnleggende og åpne Flere filtre etter behov. Når du bytter "
-"mellom Utgaver og Historier, starter et nytt søk."
+"Begynn under Grunnopplysninger og åpne Flere filtre etter behov. Når du "
+"bytter mellom Utgaver og Historier, starter et nytt søk."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15709,8 +15710,8 @@ msgid ""
 "For employee, ghosts, or user of house name relations also add the involved "
 "creator name(s)."
 msgstr ""
-"For relasjonene ansatt, skyggearbeid eller bruker av husnavn legger du også "
-"til navnet eller navnene til den aktuelle serieskaperen."
+"For relasjonene ansatt, skyggearbeid eller bruker av forlagspseudonym legger "
+"du også til navnet eller navnene til den aktuelle serieskaperen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator A and Creator B cannot be the same creator."
@@ -15722,7 +15723,7 @@ msgid ""
 "names."
 msgstr ""
 "Velg et serieskapernavn bare for eiere eller ansatte i et studio, eller for "
-"husnavn."
+"forlagspseudonymer."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Selected creator name is from a different creator."
@@ -15916,7 +15917,7 @@ msgid ""
 "at the same time."
 msgstr ""
 "Du kan ikke angi en utgivelsesfrekvens i kolofonen og samtidig krysse av for "
-"«ingen utgivelsesfrekvens»."
+"«Uten utgivelsesfrekvens i kolofonen»."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16021,11 +16022,11 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot specify a title and check \"no title\" at the same time."
-msgstr "Du kan ikke angi en tittel og samtidig krysse av for «ingen tittel»."
+msgstr "Du kan ikke angi en tittel og samtidig krysse av for «Uten tittel»."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot specify an isbn and check \"no isbn\" at the same time."
-msgstr "Du kan ikke angi et ISBN og samtidig krysse av for «ingen ISBN»."
+msgstr "Du kan ikke angi et ISBN og samtidig krysse av for «Uten ISBN»."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16042,7 +16043,7 @@ msgstr "Du kan ikke krysse av for usikkert sidetall uten å angi et sidetall."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot specify a barcode and check \"no barcode\" at the same time."
 msgstr ""
-"Du kan ikke angi en strekkode og samtidig krysse av for «ingen strekkode»."
+"Du kan ikke angi en strekkode og samtidig krysse av for «Uten strekkode»."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add this issue after"
@@ -16266,8 +16267,9 @@ msgid ""
 "When adding based on the number of a previous issue, the issue must start "
 "with a number, then a forward slash, then a year, with no spaces: 1/1975"
 msgstr ""
-"Når tillegget bygger på nummeret i en tidligere utgave, må utgaven begynne "
-"med et tall, deretter en skråstrek og så et årstall, uten mellomrom: 1/1975"
+"Når du legger til ut fra nummeret på en tidligere utgave, må nummeret "
+"begynne med et tall, deretter en skråstrek og så et årstall, uten mellomrom: "
+"1/1975"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of issues in each year/volume"
@@ -16701,7 +16703,8 @@ msgstr "Usikkert sluttår totalt"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publishing of comics cannot start before publishing at all."
 msgstr ""
-"Utgivelsen av tegneserier kan ikke starte før utgivelsen i det hele tatt."
+"Utgivelsen av tegneserier kan ikke starte før utgivervirksomheten i det hele "
+"tatt har startet."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19793,9 +19796,8 @@ msgid ""
 "cover uploaded as an <span class=\"comparison_highlight\">additional</span> "
 "cover (dust jacket, flip cover)"
 msgstr ""
-"omslaget lastet opp som et <span "
-"class=\"comparison_highlight\">ekstra</span> omslag (smussomslag, "
-"vendeomslag)"
+"omslag lastet opp som et <span class=\"comparison_highlight\">ekstra</span> "
+"omslag (smussomslag, vendeomslag)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19803,13 +19805,13 @@ msgid ""
 "cover uploaded for a new <span class=\"comparison_highlight\">variant "
 "issue</span> with variant name: %(variant_name)s"
 msgstr ""
-"omslaget lastet opp for en ny <span "
+"omslag lastet opp for en ny <span "
 "class=\"comparison_highlight\">variantutgave</span> med variantnavnet: "
 "%(variant_name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "cover uploaded"
-msgstr "omslaget lastet opp"
+msgstr "omslag lastet opp"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "full uploaded cover"
@@ -19818,12 +19820,12 @@ msgstr "hele det opplastede omslaget"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Cover deleted on %(created)s by <br> %(contributor)s."
-msgstr "Omslaget slettet %(created)s av <br> %(contributor)s."
+msgstr "Omslag slettet %(created)s av <br> %(contributor)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Cover uploaded on %(created)s by <br> %(contributor)s."
-msgstr "Omslaget lastet opp %(created)s av <br> %(contributor)s."
+msgstr "Omslag lastet opp %(created)s av <br> %(contributor)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "cover is marked for replacement"

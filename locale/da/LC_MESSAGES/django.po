@@ -2342,31 +2342,31 @@ msgstr "Skaber tilføjet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Membership added"
-msgstr "Skabers medlemskab tilføjet"
+msgstr "Skaberens medlemskab tilføjet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Art Influence added"
-msgstr "Skabers kunstneriske inspirationskilde tilføjet"
+msgstr "Skaberens kunstneriske inspirationskilde tilføjet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Degree added"
-msgstr "Skabers eksamen tilføjet"
+msgstr "Skaberens eksamen tilføjet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Non Comic Work added"
-msgstr "Skabers værk uden for tegneserier tilføjet"
+msgstr "Skaberens værk uden for tegneserier tilføjet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation added"
-msgstr "Skabers relation tilføjet"
+msgstr "Relation mellem skabere tilføjet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School added"
-msgstr "Skabers skole tilføjet"
+msgstr "Skaberens skole tilføjet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Signature added"
-msgstr "Skabers signatur tilføjet"
+msgstr "Skaberens signatur tilføjet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue deleted"
@@ -2454,31 +2454,31 @@ msgstr "Skaber slettet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Membership deleted"
-msgstr "Skabers medlemskab slettet"
+msgstr "Skaberens medlemskab slettet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Art Influence deleted"
-msgstr "Skabers kunstneriske inspirationskilde slettet"
+msgstr "Skaberens kunstneriske inspirationskilde slettet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Degree deleted"
-msgstr "Skabers eksamen slettet"
+msgstr "Skaberens eksamen slettet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Non Comic Work deleted"
-msgstr "Skabers værk uden for tegneserier slettet"
+msgstr "Skaberens værk uden for tegneserier slettet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation deleted"
-msgstr "Skabers relation slettet"
+msgstr "Relation mellem skabere slettet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School deleted"
-msgstr "Skabers skole slettet"
+msgstr "Skaberens skole slettet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Signature deleted"
-msgstr "Skabers signatur slettet"
+msgstr "Skaberens signatur slettet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Abstract"
@@ -3552,7 +3552,7 @@ msgstr "Tilfældig forside med gruppen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Random Cover from Group with origin Universe"
-msgstr "Tilfældig forside med gruppen med oprindelsesunivers"
+msgstr "Tilfældig forside med gruppe fra et oprindelsesunivers"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -7834,27 +7834,27 @@ msgstr "Modtagne priser"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Art Influences"
-msgstr "Skabers kunstneriske inspirationskilder"
+msgstr "Skaberens kunstneriske inspirationskilder"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Degrees"
-msgstr "Skabers eksamener"
+msgstr "Skaberens eksamener"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Memberships"
-msgstr "Skabers medlemskaber"
+msgstr "Skaberens medlemskaber"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Non Comic Works"
-msgstr "Skabers værker uden for tegneserier"
+msgstr "Skaberens værker uden for tegneserier"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relations"
-msgstr "Skabers relationer"
+msgstr "Relationer mellem skabere"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Schools"
-msgstr "Skabers skoler"
+msgstr "Skaberens skoler"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc Relations"
@@ -9654,7 +9654,7 @@ msgstr "Værkets titel:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Art Influence"
-msgstr "Skabers kunstneriske inspirationskilde"
+msgstr "Skaberens kunstneriske inspirationskilde"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence:"
@@ -9662,7 +9662,7 @@ msgstr "Inspirationskilde:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Degree"
-msgstr "Skabers eksamen"
+msgstr "Skaberens eksamen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School:"
@@ -9674,7 +9674,7 @@ msgstr "Eksamen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Membership"
-msgstr "Skabers medlemskab"
+msgstr "Skaberens medlemskab"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Organization:"
@@ -9694,7 +9694,7 @@ msgstr "Slutår:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator NonComicWork"
-msgstr "Skabers værk uden for tegneserier"
+msgstr "Skaberens værk uden for tegneserier"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publication Title:"
@@ -9722,7 +9722,7 @@ msgstr "Webadresser til værker:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation"
-msgstr "Skabers relation"
+msgstr "Relation mellem skabere"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator:"
@@ -9740,11 +9740,11 @@ msgstr[1] "Under skabernavnene:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School"
-msgstr "Skabers skole"
+msgstr "Skaberens skole"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Signature"
-msgstr "Skabers signatur"
+msgstr "Skaberens signatur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signature Name:"
@@ -12010,11 +12010,11 @@ msgstr "SKABER"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "CREATOR MEMBERSHIP"
-msgstr "SKABERS MEDLEMSKAB"
+msgstr "SKABERENS MEDLEMSKAB"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "CREATOR ART INFLUENCE"
-msgstr "SKABERS KUNSTNERISKE INSPIRATIONSKILDE"
+msgstr "SKABERENS KUNSTNERISKE INSPIRATIONSKILDE"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "RECEIVED AWARD"
@@ -12022,7 +12022,7 @@ msgstr "MODTAGET PRIS"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "CREATOR NONCOMICWORK"
-msgstr "SKABERS VÆRK UDEN FOR TEGNESERIER"
+msgstr "SKABERENS VÆRK UDEN FOR TEGNESERIER"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13554,7 +13554,7 @@ msgstr "Oplysninger om historien"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Related issue details"
-msgstr "Tilhørende oplysninger om nummeret"
+msgstr "Oplysninger om det tilhørende nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue identifiers"
@@ -13656,7 +13656,7 @@ msgid ""
 "Use AND all fields to combine conditions. See the guide below for how OR "
 "works."
 msgstr ""
-"Brug OG for alle felter for at kombinere betingelser. Se vejledningen "
+"Brug \"OG for alle felter\" til at kombinere betingelser. Se vejledningen "
 "nedenfor om, hvordan ELLER virker."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -13670,7 +13670,8 @@ msgstr "Vælg Historier for at bruge krediteringsfelterne i forhåndsvisningen."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Use one input per role. This role is already set in Essentials."
 msgstr ""
-"Brug ét felt pr. rolle. Denne rolle er allerede angivet under Grundlæggende."
+"Brug ét felt pr. rolle. Denne rolle er allerede angivet under "
+"Basisoplysninger."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants only"
@@ -14986,7 +14987,7 @@ msgstr "Tjek de markerede felter, og søg igen."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(target_label)s · Essentials"
-msgstr "%(target_label)s · Grundlæggende"
+msgstr "%(target_label)s · Basisoplysninger"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue numbers can include text or ranges, such as Annual 2 or 1-12."
@@ -15022,7 +15023,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add other roles to the credit in Essentials. Use one input per role."
 msgstr ""
-"Føj andre roller til krediteringen under Grundlæggende. Brug ét felt pr. "
+"Føj andre roller til krediteringen under Basisoplysninger. Brug ét felt pr. "
 "rolle."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15038,7 +15039,7 @@ msgid ""
 msgstr ""
 "Vælg <strong>Numre</strong> for at finde enkelte numre af en udgivelse eller "
 "<strong>Historier</strong> for at finde enkelte bidrag i numrene. Begynd "
-"under Grundlæggende, og åbn Flere filtre efter behov. Skifter du mellem "
+"under Basisoplysninger, og åbn Flere filtre efter behov. Skifter du mellem "
 "Numre og Historier, starter en ny søgning."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16295,8 +16296,8 @@ msgid ""
 "When adding based on the number of a previous issue, the issue must start "
 "with a number, then a forward slash, then a year, with no spaces: 1/1975"
 msgstr ""
-"Når numrene bygger på nummeret for et tidligere nummer, skal det begynde med "
-"et tal, derefter en skråstreg og et årstal uden mellemrum: 1/1975"
+"Når du tilføjer ud fra et tidligere nummer, skal dets nummer begynde med et "
+"tal, derefter en skråstreg og et årstal uden mellemrum: 1/1975"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of issues in each year/volume"
@@ -16730,8 +16731,8 @@ msgstr "Samlet slutår usikkert"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publishing of comics cannot start before publishing at all."
 msgstr ""
-"Udgivelsen af tegneserier kan ikke begynde før udgivelsesvirksomheden i det "
-"hele taget."
+"Udgivelsen af tegneserier kan ikke begynde før udgivelsesvirksomheden "
+"overhovedet er begyndt."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17366,11 +17367,11 @@ msgid ""
 "credits in the following fields, where multiple credits are separated by "
 "semi-colons."
 msgstr ""
-"Tekstkrediteringer kan bruges om skabere, der endnu ikke findes i databasen, "
-"eller om særlige krediteringer. Ellers skal du bruge autofuldførelsen "
-"ovenfor til at linke til skaberposterne. Om nødvendigt kan du angive de "
-"relevante skaberkrediteringer i følgende felter, hvor flere krediteringer "
-"adskilles med semikolon."
+"Tekstkrediteringer kan bruges til skabere, der endnu ikke findes i "
+"databasen, eller til særlige krediteringer. Ellers skal du bruge "
+"autofuldførelsen ovenfor til at linke til skaberposterne. Om nødvendigt kan "
+"du angive de relevante skaberkrediteringer i følgende felter, hvor flere "
+"krediteringer adskilles med semikolon."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17494,7 +17495,7 @@ msgid ""
 "database, either because the issue is not indexed at all or because it "
 "cannot such as newspaper strips."
 msgstr ""
-"Genoptryksnoter i fritekst kan bruges om tegneseriemateriale, der ikke "
+"Genoptryksnoter i fritekst kan bruges til tegneseriemateriale, der ikke "
 "findes i vores database, enten fordi nummeret slet ikke er indekseret, eller "
 "fordi det ikke kan indekseres, f.eks. avisstriber."
 

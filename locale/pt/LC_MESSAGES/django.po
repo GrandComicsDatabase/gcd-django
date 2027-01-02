@@ -1865,7 +1865,7 @@ msgstr "história em quadrinhos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "text story"
-msgstr "história em texto"
+msgstr "história em prosa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "text article"
@@ -2318,7 +2318,7 @@ msgstr "Trabalho não relacionado a quadrinhos do criador adicionado"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation added"
-msgstr "Relação do criador adicionada"
+msgstr "Relação entre criadores adicionada"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School added"
@@ -2430,7 +2430,7 @@ msgstr "Trabalho não relacionado a quadrinhos do criador excluído"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation deleted"
-msgstr "Relação do criador excluída"
+msgstr "Relação entre criadores excluída"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School deleted"
@@ -6746,7 +6746,7 @@ msgid ""
 "Some comics do not have any identifiable brand marks. Check this box if "
 "there is no publisher's logo or tagline."
 msgstr ""
-"Alguns quadrinhos não têm nenhuma marca de selo identificável. Marque esta "
+"Alguns quadrinhos não têm nenhum emblema de selo identificável. Marque esta "
 "caixa se não houver logotipo ou slogan da editora."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -7586,7 +7586,7 @@ msgstr "trabalho de criador fora dos quadrinhos"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "creator_relation"
-msgstr "relação de criador"
+msgstr "relação entre criadores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7611,7 +7611,7 @@ msgstr "logotipo de feature"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "feature_relation"
-msgstr "relação de features"
+msgstr "relação entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7646,12 +7646,12 @@ msgstr "participação em grupo"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "character_relation"
-msgstr "relação de personagens"
+msgstr "relação entre personagens"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "group_relation"
-msgstr "relação de grupos"
+msgstr "relação entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7666,7 +7666,7 @@ msgstr "arco de história"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "story_arc_relation"
-msgstr "relação de arcos de história"
+msgstr "relação entre arcos de história"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Confirm Submission"
@@ -7840,7 +7840,7 @@ msgstr "Trabalhos de criadores fora dos quadrinhos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relations"
-msgstr "Relações de criadores"
+msgstr "Relações entre criadores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Schools"
@@ -7848,15 +7848,15 @@ msgstr "Escolas de criadores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc Relations"
-msgstr "Relações de arcos de história"
+msgstr "Relações entre arcos de história"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character Relations"
-msgstr "Relações de personagens"
+msgstr "Relações entre personagens"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group Relations"
-msgstr "Relações de grupos"
+msgstr "Relações entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group Memberships"
@@ -9338,7 +9338,7 @@ msgstr "Descrição:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Character Relation"
-msgstr "Adicionar relação de personagens"
+msgstr "Adicionar relação entre personagens"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Group Membership"
@@ -9380,7 +9380,7 @@ msgstr "%(name)s com origem em %(universe)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character Relation"
-msgstr "Relação de personagens"
+msgstr "Relação entre personagens"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character:"
@@ -9718,7 +9718,7 @@ msgstr "URLs do trabalho:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation"
-msgstr "Relação do criador"
+msgstr "Relação entre criadores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator:"
@@ -9773,7 +9773,7 @@ msgstr "Adicionar logotipo de feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Feature Relation"
-msgstr "Adicionar relação de features"
+msgstr "Adicionar relação entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature Logos"
@@ -9786,7 +9786,7 @@ msgstr "Logotipos de %(type)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature Relations"
-msgstr "Relações de features"
+msgstr "Relações entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -9815,7 +9815,7 @@ msgstr "Mudanças de logotipo pendentes"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature Relation"
-msgstr "Relação de features"
+msgstr "Relação entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group Members"
@@ -9823,7 +9823,7 @@ msgstr "Membros do grupo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Group Relation"
-msgstr "Adicionar relação de grupos"
+msgstr "Adicionar relação entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Group Member"
@@ -9864,7 +9864,7 @@ msgstr "GCD :: Universo do grupo :: %(name)s - %(universe)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group Relation"
-msgstr "Relação de grupos"
+msgstr "Relação entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Printer"
@@ -10151,7 +10151,7 @@ msgstr "Liberar reserva permanente"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Story Arc Relation"
-msgstr "Adicionar relação de arcos de história"
+msgstr "Adicionar relação entre arcos de história"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sub Arc:"
@@ -10159,7 +10159,7 @@ msgstr "Subarco:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(story arc relation)"
-msgstr "(relação de arcos de história)"
+msgstr "(relação entre arcos de história)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Main Arc:"
@@ -10175,7 +10175,7 @@ msgstr "Adicionar arco de história à lista de leitura"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc Relation"
-msgstr "Relação de arcos de história"
+msgstr "Relação entre arcos de história"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc:"
@@ -13570,7 +13570,7 @@ msgstr "Detalhes da história"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Related issue details"
-msgstr "Detalhes de edições relacionadas"
+msgstr "Detalhes da edição relacionada"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue identifiers"
@@ -13672,8 +13672,8 @@ msgid ""
 "Use AND all fields to combine conditions. See the guide below for how OR "
 "works."
 msgstr ""
-"Use E em todos os campos para combinar condições. Veja no guia abaixo como o "
-"OU funciona."
+"Use “E em todos os campos” para combinar condições. Veja no guia abaixo como "
+"o OU funciona."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sign in to search your collections."
@@ -20988,7 +20988,7 @@ msgstr "personagem"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "character_relation"
-msgstr "relação de personagens"
+msgstr "relação entre personagens"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator"
@@ -21012,7 +21012,7 @@ msgstr "trabalho de criador fora dos quadrinhos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_relation"
-msgstr "relação de criador"
+msgstr "relação entre criadores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_school"
@@ -21032,7 +21032,7 @@ msgstr "logotipo de feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "feature_relation"
-msgstr "relação de features"
+msgstr "relação entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "group"
@@ -21044,7 +21044,7 @@ msgstr "participação em grupo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "group_relation"
-msgstr "relação de grupos"
+msgstr "relação entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "indicia_publisher"
@@ -21095,7 +21095,7 @@ msgstr "arco de história"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "story_arc_relation"
-msgstr "relação de arcos de história"
+msgstr "relação entre arcos de história"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "universe"

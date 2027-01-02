@@ -2182,7 +2182,7 @@ msgstr "Opera non a fumetti dell'autore aggiunta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation added"
-msgstr "Relazione dell'autore aggiunta"
+msgstr "Relazione tra autori aggiunta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School added"
@@ -2294,7 +2294,7 @@ msgstr "Opera non a fumetti dell'autore eliminata"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation deleted"
-msgstr "Relazione dell'autore eliminata"
+msgstr "Relazione tra autori eliminata"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School deleted"
@@ -7478,7 +7478,7 @@ msgstr "opera non a fumetti dell'autore"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "creator_relation"
-msgstr "relazione dell'autore"
+msgstr "relazione tra autori"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7732,7 +7732,7 @@ msgstr "Opere non a fumetti degli autori"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relations"
-msgstr "Relazioni degli autori"
+msgstr "Relazioni tra autori"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Schools"
@@ -12573,7 +12573,7 @@ msgstr "Nome di battesimo (tipo deprecato)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "House Name"
-msgstr "Nome collettivo della casa editrice"
+msgstr "Pseudonimo collettivo della casa editrice"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Other Language (type is deprecated)"
@@ -12614,11 +12614,11 @@ msgstr "Nome scritto in modo errato"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(credit_name)s, house name"
-msgstr "%(credit_name)s, nome collettivo della casa editrice"
+msgstr "%(credit_name)s, pseudonimo collettivo della casa editrice"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "house name"
-msgstr "nome collettivo della casa editrice"
+msgstr "pseudonimo collettivo della casa editrice"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12654,7 +12654,7 @@ msgstr "come ghost di %(name)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "under house name %(name)s"
-msgstr "con il nome collettivo %(name)s"
+msgstr "con lo pseudonimo collettivo %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13577,7 +13577,8 @@ msgstr "Scegli Storie per usare i campi dei crediti dell'anteprima."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Use one input per role. This role is already set in Essentials."
 msgstr ""
-"Usa un solo campo per ogni ruolo. Questo ruolo è già impostato in Essenziali."
+"Usa un solo campo per ogni ruolo. Questo ruolo è già impostato in Dati "
+"essenziali."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants only"
@@ -14893,7 +14894,7 @@ msgstr "Controlla i campi evidenziati e ripeti la ricerca."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(target_label)s · Essentials"
-msgstr "%(target_label)s · Essenziali"
+msgstr "%(target_label)s · Dati essenziali"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue numbers can include text or ranges, such as Annual 2 or 1-12."
@@ -14927,8 +14928,8 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add other roles to the credit in Essentials. Use one input per role."
 msgstr ""
-"Aggiungi altri ruoli al credito in Essenziali. Usa un solo campo per ogni "
-"ruolo."
+"Aggiungi altri ruoli al credito in Dati essenziali. Usa un solo campo per "
+"ogni ruolo."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "What you can search"
@@ -14943,9 +14944,9 @@ msgid ""
 msgstr ""
 "Scegli <strong>Numeri</strong> per trovare singoli numeri di una "
 "pubblicazione o <strong>Storie</strong> per trovare singoli contenuti "
-"all'interno dei numeri. Inizia dagli Essenziali e apri Altri filtri secondo "
-"necessità. Passando da Numeri a Storie, o viceversa, si avvia una nuova "
-"ricerca."
+"all'interno dei numeri. Inizia dai Dati essenziali e apri Altri filtri "
+"secondo necessità. Passando da Numeri a Storie, o viceversa, si avvia una "
+"nuova ricerca."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15664,7 +15665,7 @@ msgid ""
 "For employee, ghosts, or user of house name relations also add the involved "
 "creator name(s)."
 msgstr ""
-"Per le relazioni di dipendente, di ghost o di utilizzatore di un nome "
+"Per le relazioni di dipendente, di ghost o di utilizzatore di uno pseudonimo "
 "collettivo aggiungi anche il nome o i nomi dell'autore coinvolto."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15677,7 +15678,7 @@ msgid ""
 "names."
 msgstr ""
 "Seleziona un nome di autore solo per proprietari o dipendenti di uno studio "
-"o per i nomi collettivi."
+"o per gli pseudonimi collettivi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Selected creator name is from a different creator."

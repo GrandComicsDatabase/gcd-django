@@ -7094,28 +7094,28 @@ msgstr "%(emblem)s sa %(publisher)s (%(year)s)"
 #, python-format
 msgid "Year Began %(year)d is before the first year %(limit)d of the publisher"
 msgstr ""
-"Ang Taon ng simula na %(year)d ay mas maaga sa unang taon na %(limit)d ng "
+"Ang taon ng simula na %(year)d ay mas maaga sa unang taon na %(limit)d ng "
 "tagapaglathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Year Began %(year)d is after the last year %(limit)d of the publisher"
 msgstr ""
-"Ang Taon ng simula na %(year)d ay mas huli sa huling taon na %(limit)d ng "
+"Ang taon ng simula na %(year)d ay mas huli sa huling taon na %(limit)d ng "
 "tagapaglathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Year Ended %(year)d is before the first year %(limit)d of the publisher"
 msgstr ""
-"Ang Taon ng pagtatapos na %(year)d ay mas maaga sa unang taon na %(limit)d "
+"Ang taon ng pagtatapos na %(year)d ay mas maaga sa unang taon na %(limit)d "
 "ng tagapaglathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Year Ended %(year)d is after the last year %(limit)d of the publisher"
 msgstr ""
-"Ang Taon ng pagtatapos na %(year)d ay mas huli sa huling taon na %(limit)d "
+"Ang taon ng pagtatapos na %(year)d ay mas huli sa huling taon na %(limit)d "
 "ng tagapaglathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11362,11 +11362,11 @@ msgstr "Walang magagamit na aksiyon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign And Mentor"
-msgstr "Italaga at I-mentor"
+msgstr "Akuin at i-mentor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign"
-msgstr "Italaga"
+msgstr "Akuin"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12864,7 +12864,7 @@ msgstr "Pangalan sa kapanganakan (hindi na ginagamit ang uri)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "House Name"
-msgstr "Pangalan ng Bahay-Palimbagan"
+msgstr "Sagisag-Panulat ng Palimbagan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Other Language (type is deprecated)"
@@ -12905,11 +12905,11 @@ msgstr "Maling Baybay na Pangalan"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(credit_name)s, house name"
-msgstr "%(credit_name)s, pangalan ng bahay-palimbagan"
+msgstr "%(credit_name)s, sagisag-panulat ng palimbagan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "house name"
-msgstr "pangalan ng bahay-palimbagan"
+msgstr "sagisag-panulat ng palimbagan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12945,7 +12945,7 @@ msgstr "nag-ghost para kay %(name)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "under house name %(name)s"
-msgstr "sa ilalim ng pangalan ng bahay-palimbagan na %(name)s"
+msgstr "sa ilalim ng sagisag-panulat ng palimbagan na %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -15975,8 +15975,8 @@ msgid ""
 "For employee, ghosts, or user of house name relations also add the involved "
 "creator name(s)."
 msgstr ""
-"Para sa mga kaugnayang empleyado, ghost o gumagamit ng pangalan ng "
-"bahay-palimbagan, idagdag din ang (mga) pangalan ng sangkot na manlilikha."
+"Para sa mga kaugnayang empleyado, ghost o gumagamit ng sagisag-panulat ng "
+"palimbagan, idagdag din ang (mga) pangalan ng sangkot na manlilikha."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator A and Creator B cannot be the same creator."
@@ -15988,7 +15988,7 @@ msgid ""
 "names."
 msgstr ""
 "Pumili ng pangalan ng manlilikha para lang sa mga may-ari o empleyado ng "
-"studio o para sa mga pangalan ng bahay-palimbagan."
+"studio o para sa mga sagisag-panulat ng palimbagan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Selected creator name is from a different creator."
@@ -18322,7 +18322,7 @@ msgid ""
 "button to return to the Pending queue."
 msgstr ""
 "Binawi ng tagapag-index ang pagbabagong ito pagkatapos mong i-load ang "
-"nakaraang pahina. Kaya may nakikita kang buton na \"Italaga\". Gamitin ang "
+"nakaraang pahina. Kaya may nakikita kang buton na \"Akuin\". Gamitin ang "
 "back button para bumalik sa pilang Nakabinbin."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -18333,10 +18333,10 @@ msgid ""
 "\"Assign\" button even though the change is under review. Please use the "
 "back button to return to the Pending queue."
 msgstr ""
-"Sinusuri na ni %(indexer)s ang pagbabagong ito at maaaring itinalaga niya "
-"ito pagkatapos mong i-load ang nakaraang pahina.  Kaya may nakikita kang "
-"buton na \"Italaga\" kahit sinusuri na ang pagbabago. Gamitin ang back "
-"button para bumalik sa pilang Nakabinbin."
+"Sinusuri na ni %(indexer)s ang pagbabagong ito at maaaring inako niya ito "
+"pagkatapos mong i-load ang nakaraang pahina.  Kaya may nakikita kang buton "
+"na \"Akuin\" kahit sinusuri na ang pagbabago. Gamitin ang back button para "
+"bumalik sa pilang Nakabinbin."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
@@ -18900,8 +18900,8 @@ msgid ""
 "A sequence was moved to this variant. Please use Move To Other Issue to move "
 "it back before removing the variant."
 msgstr ""
-"May sekwensyang inilipat sa variant na ito. Gamitin ang Ilipat sa Ibang Isyu "
-"para ibalik ito bago alisin ang variant."
+"May sekwensyang inilipat sa variant na ito. Gamitin ang \"Ilipat sa Ibang "
+"Isyu\" para ibalik ito bago alisin ang variant."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may delete or restore stories."
@@ -19568,7 +19568,7 @@ msgstr "Itapon ang lahat ng pagbabago"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign and mentor"
-msgstr "Italaga at i-mentor"
+msgstr "Akuin at i-mentor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Retract and edit further"

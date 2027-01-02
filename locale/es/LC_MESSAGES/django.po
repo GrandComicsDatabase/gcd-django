@@ -1903,7 +1903,7 @@ msgstr "historieta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "text story"
-msgstr "relato en texto"
+msgstr "relato en prosa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "text article"
@@ -2352,11 +2352,11 @@ msgstr "Título académico del autor añadido"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Non Comic Work added"
-msgstr "Trabajo ajeno al cómic del autor añadido"
+msgstr "Trabajo del autor ajeno al cómic añadido"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation added"
-msgstr "Relación del autor añadida"
+msgstr "Relación entre autores añadida"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School added"
@@ -2464,11 +2464,11 @@ msgstr "Título académico del autor eliminado"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Non Comic Work deleted"
-msgstr "Trabajo ajeno al cómic del autor eliminado"
+msgstr "Trabajo del autor ajeno al cómic eliminado"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation deleted"
-msgstr "Relación del autor eliminada"
+msgstr "Relación entre autores eliminada"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School deleted"
@@ -6803,7 +6803,7 @@ msgid ""
 "Some comics do not have any identifiable brand marks. Check this box if "
 "there is no publisher's logo or tagline."
 msgstr ""
-"Algunos cómics no tienen ninguna marca de sello identificable. Marca esta "
+"Algunos cómics no tienen ningún logotipo de sello identificable. Marca esta "
 "casilla si no hay logotipo ni lema de la editorial."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -7493,7 +7493,7 @@ msgstr "Añadiendo números a %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Variant Issue of %(issue)s and edit both"
-msgstr "Añadiendo número variante de %(issue)s y editar ambos"
+msgstr "Añadiendo número variante de %(issue)s y editando ambos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7650,7 +7650,7 @@ msgstr "trabajo de autor ajeno al cómic"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "creator_relation"
-msgstr "relación de autor"
+msgstr "relación entre autores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7675,7 +7675,7 @@ msgstr "logotipo de feature"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "feature_relation"
-msgstr "relación de features"
+msgstr "relación entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7710,12 +7710,12 @@ msgstr "pertenencia a grupo"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "character_relation"
-msgstr "relación de personajes"
+msgstr "relación entre personajes"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "group_relation"
-msgstr "relación de grupos"
+msgstr "relación entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7730,7 +7730,7 @@ msgstr "arco argumental"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "story_arc_relation"
-msgstr "relación de arcos argumentales"
+msgstr "relación entre arcos argumentales"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Confirm Submission"
@@ -7904,7 +7904,7 @@ msgstr "Trabajos de autores ajenos al cómic"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relations"
-msgstr "Relaciones de autores"
+msgstr "Relaciones entre autores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Schools"
@@ -7912,15 +7912,15 @@ msgstr "Escuelas de autores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc Relations"
-msgstr "Relaciones de arcos argumentales"
+msgstr "Relaciones entre arcos argumentales"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character Relations"
-msgstr "Relaciones de personajes"
+msgstr "Relaciones entre personajes"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group Relations"
-msgstr "Relaciones de grupos"
+msgstr "Relaciones entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group Memberships"
@@ -9403,7 +9403,7 @@ msgstr "Descripción:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Character Relation"
-msgstr "Añadir relación de personajes"
+msgstr "Añadir relación entre personajes"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Group Membership"
@@ -9445,7 +9445,7 @@ msgstr "%(name)s con origen en %(universe)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character Relation"
-msgstr "Relación de personajes"
+msgstr "Relación entre personajes"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character:"
@@ -9755,7 +9755,7 @@ msgstr "Año de finalización:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator NonComicWork"
-msgstr "Trabajo ajeno al cómic del autor"
+msgstr "Trabajo del autor ajeno al cómic"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publication Title:"
@@ -9783,7 +9783,7 @@ msgstr "URL del trabajo:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation"
-msgstr "Relación del autor"
+msgstr "Relación entre autores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator:"
@@ -9838,7 +9838,7 @@ msgstr "Añadir logotipo de feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Feature Relation"
-msgstr "Añadir relación de features"
+msgstr "Añadir relación entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature Logos"
@@ -9851,7 +9851,7 @@ msgstr "Logotipos de %(type)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature Relations"
-msgstr "Relaciones de features"
+msgstr "Relaciones entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -9880,7 +9880,7 @@ msgstr "Cambios de logotipo pendientes"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature Relation"
-msgstr "Relación de features"
+msgstr "Relación entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group Members"
@@ -9888,7 +9888,7 @@ msgstr "Miembros del grupo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Group Relation"
-msgstr "Añadir relación de grupos"
+msgstr "Añadir relación entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Group Member"
@@ -9929,7 +9929,7 @@ msgstr "GCD :: Universo del grupo :: %(name)s - %(universe)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group Relation"
-msgstr "Relación de grupos"
+msgstr "Relación entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Printer"
@@ -10217,7 +10217,7 @@ msgstr "Liberar reserva permanente"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Story Arc Relation"
-msgstr "Añadir relación de arcos argumentales"
+msgstr "Añadir relación entre arcos argumentales"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sub Arc:"
@@ -10225,7 +10225,7 @@ msgstr "Subarco:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(story arc relation)"
-msgstr "(relación de arcos argumentales)"
+msgstr "(relación entre arcos argumentales)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Main Arc:"
@@ -10241,7 +10241,7 @@ msgstr "Añadir arco argumental a la lista de lectura"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc Relation"
-msgstr "Relación de arcos argumentales"
+msgstr "Relación entre arcos argumentales"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc:"
@@ -12106,7 +12106,7 @@ msgstr "PREMIO RECIBIDO"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "CREATOR NONCOMICWORK"
-msgstr "TRABAJO AJENO AL CÓMIC DEL AUTOR"
+msgstr "TRABAJO DEL AUTOR AJENO AL CÓMIC"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13654,7 +13654,7 @@ msgstr "Detalles de la historia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Related issue details"
-msgstr "Detalles de números relacionados"
+msgstr "Detalles del número relacionado"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue identifiers"
@@ -21103,7 +21103,7 @@ msgstr "personaje"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "character_relation"
-msgstr "relación de personajes"
+msgstr "relación entre personajes"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator"
@@ -21127,7 +21127,7 @@ msgstr "trabajo de autor ajeno al cómic"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_relation"
-msgstr "relación de autor"
+msgstr "relación entre autores"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_school"
@@ -21147,7 +21147,7 @@ msgstr "logotipo de feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "feature_relation"
-msgstr "relación de features"
+msgstr "relación entre features"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "group"
@@ -21159,7 +21159,7 @@ msgstr "pertenencia a grupo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "group_relation"
-msgstr "relación de grupos"
+msgstr "relación entre grupos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "indicia_publisher"
@@ -21210,7 +21210,7 @@ msgstr "arco argumental"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "story_arc_relation"
-msgstr "relación de arcos argumentales"
+msgstr "relación entre arcos argumentales"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "universe"

@@ -1904,7 +1904,7 @@ msgstr "histoire en bande dessinée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "text story"
-msgstr "récit en texte"
+msgstr "récit en prose"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "text article"
@@ -2353,15 +2353,15 @@ msgstr "Diplôme d’auteur ajouté"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Non Comic Work added"
-msgstr "Œuvre hors bande dessinée d’auteur ajoutée"
+msgstr "Œuvre de l’auteur hors bande dessinée ajoutée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation added"
-msgstr "Relation d’auteur ajoutée"
+msgstr "Relation entre auteurs ajoutée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School added"
-msgstr "École d’auteur ajoutée"
+msgstr "École de l’auteur ajoutée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Signature added"
@@ -2465,15 +2465,15 @@ msgstr "Diplôme d’auteur supprimé"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Non Comic Work deleted"
-msgstr "Œuvre hors bande dessinée d’auteur supprimée"
+msgstr "Œuvre de l’auteur hors bande dessinée supprimée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation deleted"
-msgstr "Relation d’auteur supprimée"
+msgstr "Relation entre auteurs supprimée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School deleted"
-msgstr "École d’auteur supprimée"
+msgstr "École de l’auteur supprimée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Signature deleted"
@@ -3183,8 +3183,8 @@ msgstr[1] "affiliations d’auteurs"
 msgctxt "items of a list"
 msgid "creatornoncomicwork"
 msgid_plural "creatornoncomicworks"
-msgstr[0] "œuvre hors bande dessinée d’auteur"
-msgstr[1] "œuvres hors bande dessinée d’auteurs"
+msgstr[0] "œuvre d’auteur hors bande dessinée"
+msgstr[1] "œuvres d’auteurs hors bande dessinée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
@@ -3350,7 +3350,7 @@ msgstr "affiliation d’auteur"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "kind of record"
 msgid "creator non comic work"
-msgstr "œuvre hors bande dessinée d’auteur"
+msgstr "œuvre d’auteur hors bande dessinée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "kind of record"
@@ -7711,17 +7711,17 @@ msgstr "affiliation d’auteur"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "creator_non_comic_work"
-msgstr "œuvre hors bande dessinée d’auteur"
+msgstr "œuvre d’auteur hors bande dessinée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "creator_relation"
-msgstr "relation d’auteur"
+msgstr "relation entre auteurs"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "creator_school"
-msgstr "école d’auteur"
+msgstr "école de l’auteur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7967,15 +7967,15 @@ msgstr "Affiliations d’auteurs"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Non Comic Works"
-msgstr "Œuvres hors bande dessinée d’auteurs"
+msgstr "Œuvres des auteurs hors bande dessinée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relations"
-msgstr "Relations d’auteurs"
+msgstr "Relations entre auteurs"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Schools"
-msgstr "Écoles d’auteurs"
+msgstr "Écoles des auteurs"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc Relations"
@@ -9839,7 +9839,7 @@ msgstr "Année de fin :"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator NonComicWork"
-msgstr "Œuvre hors bande dessinée d’auteur"
+msgstr "Œuvre de l’auteur hors bande dessinée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publication Title:"
@@ -9867,7 +9867,7 @@ msgstr "URL de l’œuvre :"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation"
-msgstr "Relation d’auteur"
+msgstr "Relation entre auteurs"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator:"
@@ -9885,7 +9885,7 @@ msgstr[1] "Sous les noms d’auteur :"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School"
-msgstr "École d’auteur"
+msgstr "École de l’auteur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Signature"
@@ -12213,7 +12213,7 @@ msgstr "PRIX REÇU"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "CREATOR NONCOMICWORK"
-msgstr "ŒUVRE HORS BANDE DESSINÉE D’AUTEUR"
+msgstr "ŒUVRE DE L’AUTEUR HORS BANDE DESSINÉE"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13892,8 +13892,8 @@ msgstr "Choisissez Histoires pour utiliser les champs de crédits de l’aperçu
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Use one input per role. This role is already set in Essentials."
 msgstr ""
-"Utilisez une seule saisie par rôle. Ce rôle est déjà renseigné dans "
-"Essentiels."
+"Utilisez une seule saisie par rôle. Ce rôle est déjà renseigné dans « "
+"L’essentiel »."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants only"
@@ -15216,7 +15216,7 @@ msgstr "Vérifiez les champs mis en évidence et relancez la recherche."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(target_label)s · Essentials"
-msgstr "%(target_label)s · Essentiels"
+msgstr "%(target_label)s · L’essentiel"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue numbers can include text or ranges, such as Annual 2 or 1-12."
@@ -15251,8 +15251,8 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add other roles to the credit in Essentials. Use one input per role."
 msgstr ""
-"Ajoutez d’autres rôles au crédit dans Essentiels. Utilisez une seule saisie "
-"par rôle."
+"Ajoutez d’autres rôles au crédit dans « L’essentiel ». Utilisez une seule "
+"saisie par rôle."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "What you can search"
@@ -15267,7 +15267,7 @@ msgid ""
 msgstr ""
 "Choisissez <strong>Numéros</strong> pour trouver des numéros précis d’une "
 "publication ou <strong>Histoires</strong> pour trouver des contenus précis à "
-"l’intérieur des numéros. Commencez par les Essentiels et ouvrez Plus de "
+"l’intérieur des numéros. Commencez par « L’essentiel » et ouvrez Plus de "
 "filtres au besoin. Passer de Numéros à Histoires, ou l’inverse, lance une "
 "nouvelle recherche."
 
@@ -21347,15 +21347,15 @@ msgstr "affiliation d’auteur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_non_comic_work"
-msgstr "œuvre hors bande dessinée d’auteur"
+msgstr "œuvre d’auteur hors bande dessinée"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_relation"
-msgstr "relation d’auteur"
+msgstr "relation entre auteurs"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_school"
-msgstr "école d’auteur"
+msgstr "école de l’auteur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_signature"

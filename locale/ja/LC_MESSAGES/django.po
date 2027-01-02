@@ -2089,42 +2089,42 @@ msgstr "番号は%(series)sで継続"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues with %(number)s from %(issue)s"
-msgstr "枝番号は%(issue)sから%(number)sとして継続"
+msgstr "副番号は%(issue)sから%(number)sとして継続"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues with %(number)s from %(series)s"
-msgstr "枝番号は%(series)sから%(number)sとして継続"
+msgstr "副番号は%(series)sから%(number)sとして継続"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues from %(issue)s"
-msgstr "枝番号は%(issue)sから継続"
+msgstr "副番号は%(issue)sから継続"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues from %(series)s"
-msgstr "枝番号は%(series)sから継続"
+msgstr "副番号は%(series)sから継続"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues after %(number)s with %(issue)s"
-msgstr "枝番号は%(number)sの後、%(issue)sで継続"
+msgstr "副番号は%(number)sの後、%(issue)sで継続"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues after %(number)s in %(series)s"
-msgstr "枝番号は%(number)sの後、%(series)sで継続"
+msgstr "副番号は%(number)sの後、%(series)sで継続"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues with %(issue)s"
-msgstr "枝番号は%(issue)sで継続"
+msgstr "副番号は%(issue)sで継続"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues in %(series)s"
-msgstr "枝番号は%(series)sで継続"
+msgstr "副番号は%(series)sで継続"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

@@ -1555,7 +1555,7 @@ msgstr "Μητρικός εκδότης"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate"
-msgstr "Υποκατάστατο"
+msgstr "Υποκατάστατος εκδότης"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's Brand Group"
@@ -1630,8 +1630,8 @@ msgstr[1] "%(counter)s τεύχη"
 #, python-format
 msgid "%(counter)s indexed"
 msgid_plural "%(counter)s indexed"
-msgstr[0] "%(counter)s με καταχώριση"
-msgstr[1] "%(counter)s με καταχώριση"
+msgstr[0] "%(counter)s καταχωρισμένο"
+msgstr[1] "%(counter)s καταχωρισμένα"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First Appearance"
@@ -2005,7 +2005,7 @@ msgstr "[ΠΡΟΣΤΕΘΗΚΕ]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[not printed on item]"
-msgstr "[δεν τυπώνεται στο τεύχος]"
+msgstr "[δεν αναγράφεται στο τεύχος]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue added"
@@ -2473,7 +2473,7 @@ msgstr "Σύστημα γραφής"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Printer Not Printed"
-msgstr "Τυπογραφείο κατά την ταυτότητα δεν τυπώνεται"
+msgstr "Τυπογραφείο κατά την ταυτότητα δεν αναγράφεται"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Printer Sourced By"
@@ -2481,7 +2481,7 @@ msgstr "Πηγή του τυπογραφείου κατά την ταυτότη�
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Publisher Not Printed"
-msgstr "Εκδότης κατά την ταυτότητα δεν τυπώνεται"
+msgstr "Εκδότης κατά την ταυτότητα δεν αναγράφεται"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence Link"
@@ -2789,7 +2789,7 @@ msgstr "Πολυσύμπαν"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Volume Not Printed"
-msgstr "Ο τόμος δεν τυπώνεται"
+msgstr "Ο τόμος δεν αναγράφεται"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Whos Who"
@@ -6292,7 +6292,7 @@ msgstr "Χωρίς τόμο"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Volume not printed"
-msgstr "Ο τόμος δεν τυπώνεται"
+msgstr "Ο τόμος δεν αναγράφεται"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Display volume with number"
@@ -6304,7 +6304,7 @@ msgstr "Εκδότης κατά την ταυτότητα/τον κολοφών�
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia/colophon pub. not printed"
-msgstr "Ο εκδότης κατά την ταυτότητα/τον κολοφώνα δεν τυπώνεται"
+msgstr "Ο εκδότης κατά την ταυτότητα/τον κολοφώνα δεν αναγράφεται"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year on sale"
@@ -6344,7 +6344,7 @@ msgstr "Χωρίς επιμέλεια"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia printer not printed"
-msgstr "Τυπογραφείο κατά την ταυτότητα δεν τυπώνεται"
+msgstr "Τυπογραφείο κατά την ταυτότητα δεν αναγράφεται"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia printer sourced by"
@@ -10367,7 +10367,7 @@ msgstr "Εκδότης κατά την ταυτότητα"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate?"
-msgstr "Υποκατάστατο;"
+msgstr "Υποκατάστατος εκδότης;"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Yes,-"
@@ -11080,11 +11080,11 @@ msgstr "Καμία διαθέσιμη ενέργεια"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign And Mentor"
-msgstr "Ανάθεση και καθοδήγηση"
+msgstr "Ανάληψη και καθοδήγηση"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign"
-msgstr "Ανάθεση"
+msgstr "Ανάληψη"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12230,7 +12230,7 @@ msgstr "Ομάδα σφραγίδων"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Surrogate?"
-msgstr "Είναι υποκατάστατο;"
+msgstr "Είναι υποκατάστατος εκδότης;"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "yes"
@@ -13175,11 +13175,11 @@ msgstr "άγνωστη χώρα"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which is reprinted"
-msgstr "η οποία ανατυπώνεται"
+msgstr "το οποίο ανατυπώνεται"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which are reprinted"
-msgstr "οι οποίες ανατυπώνονται"
+msgstr "τα οποία ανατυπώνονται"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -15555,11 +15555,11 @@ msgstr "Who's Who"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Birth province or state"
-msgstr "Νομός ή πολιτεία γέννησης"
+msgstr "Επαρχία ή πολιτεία γέννησης"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Death province or state"
-msgstr "Νομός ή πολιτεία θανάτου"
+msgstr "Επαρχία ή πολιτεία θανάτου"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Biography source description"
@@ -16316,7 +16316,7 @@ msgstr "Αβέβαιη χώρα γέννησης"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Birth province uncertain"
-msgstr "Αβέβαιος νομός γέννησης"
+msgstr "Αβέβαιη επαρχία γέννησης"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Bond type"
@@ -16348,7 +16348,7 @@ msgstr "Αβέβαιη χώρα θανάτου"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Death province uncertain"
-msgstr "Αβέβαιος νομός θανάτου"
+msgstr "Αβέβαιη επαρχία θανάτου"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Degree year"
@@ -18029,7 +18029,7 @@ msgid ""
 "button to return to the Pending queue."
 msgstr ""
 "Ο καταχωρητής ανακάλεσε αυτή την αλλαγή αφού φορτώσατε την προηγούμενη "
-"σελίδα. Γι' αυτό βλέπετε το κουμπί «Ανάθεση». Χρησιμοποιήστε το κουμπί πίσω "
+"σελίδα. Γι' αυτό βλέπετε το κουμπί «Ανάληψη». Χρησιμοποιήστε το κουμπί πίσω "
 "για να επιστρέψετε στην ουρά Σε αναμονή."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -18042,7 +18042,7 @@ msgid ""
 msgstr ""
 "Αυτή την αλλαγή την ελέγχει ήδη ο χρήστης %(indexer)s, που μπορεί να την "
 "ανέλαβε αφού φορτώσατε την προηγούμενη σελίδα.  Γι' αυτό βλέπετε το κουμπί "
-"«Ανάθεση» παρότι η αλλαγή βρίσκεται σε έλεγχο. Χρησιμοποιήστε το κουμπί πίσω "
+"«Ανάληψη» παρότι η αλλαγή βρίσκεται σε έλεγχο. Χρησιμοποιήστε το κουμπί πίσω "
 "για να επιστρέψετε στην ουρά Σε αναμονή."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19288,7 +19288,7 @@ msgstr "Απόρριψη όλων των αλλαγών"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign and mentor"
-msgstr "Ανάθεση και καθοδήγηση"
+msgstr "Ανάληψη και καθοδήγηση"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Retract and edit further"

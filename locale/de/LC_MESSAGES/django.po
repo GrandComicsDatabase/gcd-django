@@ -2378,7 +2378,7 @@ msgstr "Werk außerhalb von Comics hinzugefügt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation added"
-msgstr "Beziehung des Comicschaffenden hinzugefügt"
+msgstr "Beziehung zwischen Comicschaffenden hinzugefügt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School added"
@@ -2490,7 +2490,7 @@ msgstr "Werk außerhalb von Comics gelöscht"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation deleted"
-msgstr "Beziehung des Comicschaffenden gelöscht"
+msgstr "Beziehung zwischen Comicschaffenden gelöscht"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School deleted"
@@ -4538,10 +4538,10 @@ msgid ""
 "the <a class=\"font-bold\" href=\"https://docs.comics.org/wiki/Email_Lists_FA"
 "Q#International_mailing_lists\"> international ones</a>."
 msgstr ""
-"Bitte überlege, dich in unserem <a class=\"font-bold\" "
+"Bitte überlege, dich für unseren <a class=\"font-bold\" "
 "href=\"http://groups.google.com/group/gcd-main\">E-Mail-Verteiler</a> oder "
-"in einem der <a class=\"font-bold\" href=\"https://docs.comics.org/wiki/Email"
-"_Lists_FAQ#International_mailing_lists\"> internationalen</a> anzumelden."
+"einen der <a class=\"font-bold\" href=\"https://docs.comics.org/wiki/Email_Li"
+"sts_FAQ#International_mailing_lists\"> internationalen</a> anzumelden."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4631,7 +4631,7 @@ msgid ""
 "information given at our Email Lists FAQ, where you also find at list of our "
 "international mailing lists."
 msgstr ""
-"Bitte überlege, dich in unserem E-Mail-Verteiler "
+"Bitte überlege, dich für unseren E-Mail-Verteiler "
 "http://groups.google.com/group/gcd-main anzumelden. Mehr Informationen zu "
 "den E-Mail-Verteilern findest du in unserer FAQ zu den E-Mail-Verteilern, "
 "dort gibt es auch eine Liste unserer internationalen Verteiler."
@@ -7695,7 +7695,7 @@ msgstr "Werk außerhalb von Comics"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "creator_relation"
-msgstr "Beziehung des Comicschaffenden"
+msgstr "Beziehung zwischen Comicschaffenden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7950,7 +7950,7 @@ msgstr "Werke außerhalb von Comics"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relations"
-msgstr "Beziehungen von Comicschaffenden"
+msgstr "Beziehungen zwischen Comicschaffenden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Schools"
@@ -9832,7 +9832,7 @@ msgstr "Werk-URLs:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation"
-msgstr "Beziehung des Comicschaffenden"
+msgstr "Beziehung zwischen Comicschaffenden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator:"
@@ -10257,7 +10257,8 @@ msgstr "Kommende Ausgaben reservieren"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "The ongoing issue reservation for this series is held by %(indexer)s."
-msgstr "Die Dauerreservierung der Ausgaben dieser Serie hält %(indexer)s."
+msgstr ""
+"Die Dauerreservierung für die Ausgaben dieser Serie liegt bei %(indexer)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Free ongoing reservation"
@@ -10579,7 +10580,7 @@ msgstr "Zu <a href=\"%(other_url)s\">meinen Änderungen</a> wechseln."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator"
-msgstr "Comicschaffende"
+msgstr "Comicschaffende(r)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Brand Group"
@@ -13427,11 +13428,11 @@ msgstr "unbekanntes Land"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which is reprinted"
-msgstr "die nachgedruckt ist"
+msgstr "die nachgedruckt wurde"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which are reprinted"
-msgstr "die nachgedruckt sind"
+msgstr "die nachgedruckt wurden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13525,7 +13526,7 @@ msgstr "Anzahl Verwendungen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tagged Objects"
-msgstr "Getaggte Objekte"
+msgstr "Verschlagwortete Objekte"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "There is no change history for this type of object."
@@ -13833,7 +13834,7 @@ msgstr "Wähle „Geschichten“, um die Mitwirkendenfelder der Vorschau zu nutz
 msgid "Use one input per role. This role is already set in Essentials."
 msgstr ""
 "Verwende je Rolle nur ein Eingabefeld. Diese Rolle ist bereits unter "
-"„Grundlagen“ gesetzt."
+"„Basisangaben“ gesetzt."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants only"
@@ -15146,7 +15147,7 @@ msgstr "Prüfe die markierten Felder und suche erneut."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(target_label)s · Essentials"
-msgstr "%(target_label)s · Grundlagen"
+msgstr "%(target_label)s · Basisangaben"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue numbers can include text or ranges, such as Annual 2 or 1-12."
@@ -15182,7 +15183,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add other roles to the credit in Essentials. Use one input per role."
 msgstr ""
-"Füge unter „Grundlagen“ der Angabe weitere Rollen hinzu. Verwende je Rolle "
+"Füge unter „Basisangaben“ der Angabe weitere Rollen hinzu. Verwende je Rolle "
 "nur ein Eingabefeld."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15198,9 +15199,9 @@ msgid ""
 msgstr ""
 "Wähle <strong>Ausgaben</strong>, um einzelne Ausgaben einer Publikation zu "
 "finden, oder <strong>Geschichten</strong>, um einzelne Inhalte innerhalb von "
-"Ausgaben zu finden. Beginne unter „Grundlagen“ und öffne bei Bedarf „Weitere "
-"Filter“. Ein Wechsel zwischen Ausgaben und Geschichten beginnt eine neue "
-"Suche."
+"Ausgaben zu finden. Beginne unter „Basisangaben“ und öffne bei Bedarf "
+"„Weitere Filter“. Ein Wechsel zwischen Ausgaben und Geschichten beginnt eine "
+"neue Suche."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16502,7 +16503,7 @@ msgid ""
 "with a number, then a forward slash, then a year, with no spaces: 1/1975"
 msgstr ""
 "Wird auf Grundlage der Nummer einer vorherigen Ausgabe hinzugefügt, muss die "
-"Ausgabe mit einer Zahl beginnen, dann folgen ein Schrägstrich und ein Jahr "
+"Nummer mit einer Zahl beginnen, dann folgen ein Schrägstrich und ein Jahr "
 "ohne Leerzeichen: 1/1975"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17604,9 +17605,9 @@ msgid ""
 msgstr ""
 "Textangaben können für Comicschaffende verwendet werden, die noch nicht in "
 "der Datenbank sind, oder für besondere Angaben. Andernfalls verwende bitte "
-"die Autovervollständigung oben, um auf die Datensätze der Comicschaffenden "
-"zu verknüpfen. Bei Bedarf kannst du die betreffenden Angaben in den "
-"folgenden Feldern eingeben; mehrere Angaben werden durch Semikolons getrennt."
+"die Autovervollständigung oben, um die Datensätze der Comicschaffenden zu "
+"verknüpfen. Bei Bedarf kannst du die betreffenden Angaben in den folgenden "
+"Feldern eingeben; mehrere Angaben werden durch Semikolons getrennt."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20468,7 +20469,7 @@ msgid ""
 "%(source_issue)s ?"
 msgstr ""
 "Möchtest du in %(issue)s eine neue Sequenz anlegen, die aus %(source_issue)s "
-"nachgedruckt ist?"
+"nachgedruckt wurde?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20477,7 +20478,7 @@ msgid ""
 "%(source_issue)s ?"
 msgstr ""
 "Möchtest du in %(issue)s eine neue Sequenz anlegen, die in %(source_issue)s "
-"nachgedruckt ist?"
+"nachgedruckt wurde?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The new sequence will have a copy of the following sequence data:"
@@ -21283,7 +21284,7 @@ msgstr "Werk außerhalb von Comics"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_relation"
-msgstr "Beziehung des Comicschaffenden"
+msgstr "Beziehung zwischen Comicschaffenden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_school"
@@ -21632,7 +21633,7 @@ msgstr[1] "Kopieren von %(number)s Geschichten bestätigen"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<h3>is reprinted in</h3> <h2>%(target_name)s</h2>"
-msgstr "<h3>ist nachgedruckt in</h3> <h2>%(target_name)s</h2>"
+msgstr "<h3>wurde nachgedruckt in</h3> <h2>%(target_name)s</h2>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

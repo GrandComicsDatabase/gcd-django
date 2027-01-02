@@ -984,7 +984,7 @@ msgstr "Prenumerera"
 #: templates/mycomics/bits/series_control.html:31
 #: templates/mycomics/bits/tw_series_control.html:42
 msgid "subscribed for"
-msgstr "prenumereras till"
+msgstr "prenumeration i samlingen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/bits/tw_series_control.html:30
@@ -7133,7 +7133,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Publisher"
-msgstr "Lägger till förlag"
+msgstr "Lägg till förlag"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Publisher"
@@ -7141,7 +7141,7 @@ msgstr "Skicka in nytt förlag"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Indicia / Colophon Publisher"
-msgstr "Lägger till förlag enligt redaktionsruta / kolofon"
+msgstr "Lägg till förlag enligt redaktionsruta / kolofon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Indicia / Colophon Publisher"
@@ -7149,7 +7149,7 @@ msgstr "Skicka in nytt förlag enligt redaktionsruta / kolofon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Brand Group"
-msgstr "Lägger till förlagsmärke"
+msgstr "Lägg till förlagsmärke"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Brand Group"
@@ -7157,7 +7157,7 @@ msgstr "Skicka in nytt förlagsmärke"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Brand Emblem"
-msgstr "Lägger till förlagslogo"
+msgstr "Lägg till förlagslogo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Brand Emblem"
@@ -7165,7 +7165,7 @@ msgstr "Skicka in ny förlagslogo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Printer"
-msgstr "Lägger till tryckeri"
+msgstr "Lägg till tryckeri"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Printer"
@@ -7173,7 +7173,7 @@ msgstr "Skicka in nytt tryckeri"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Indicia Printer"
-msgstr "Lägger till tryckeri enligt redaktionsrutan"
+msgstr "Lägg till tryckeri enligt redaktionsrutan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Indicia Printer"
@@ -7181,7 +7181,7 @@ msgstr "Skicka in nytt tryckeri enligt redaktionsrutan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Series"
-msgstr "Lägger till serie"
+msgstr "Lägg till serie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Series"
@@ -7189,7 +7189,7 @@ msgstr "Skicka in ny serie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Issue"
-msgstr "Lägger till nummer"
+msgstr "Lägg till nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Issue"
@@ -7197,7 +7197,7 @@ msgstr "Skicka in nytt nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Issues"
-msgstr "Lägger till nummer"
+msgstr "Lägg till nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Issues"
@@ -7205,7 +7205,7 @@ msgstr "Skicka in nya nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Variant Issue"
-msgstr "Lägger till variantnummer"
+msgstr "Lägg till variantnummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Variant Issue"
@@ -7213,7 +7213,7 @@ msgstr "Skicka in nytt variantnummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Story"
-msgstr "Lägger till berättelse"
+msgstr "Lägg till berättelse"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Story"
@@ -7221,7 +7221,7 @@ msgstr "Skicka in ny berättelse"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Feature"
-msgstr "Lägger till feature"
+msgstr "Lägg till feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Feature"
@@ -7229,7 +7229,7 @@ msgstr "Skicka in ny feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Feature Logo"
-msgstr "Lägger till featurelogotyp"
+msgstr "Lägg till featurelogotyp"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Feature Logo"
@@ -7237,7 +7237,7 @@ msgstr "Skicka in ny featurelogotyp"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Relation with Feature"
-msgstr "Lägger till relation med feature"
+msgstr "Lägg till relation med feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Relation with Feature"
@@ -7245,7 +7245,7 @@ msgstr "Skicka in ny relation med feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding StoryArc"
-msgstr "Lägger till berättelsebåge"
+msgstr "Lägg till berättelsebåge"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New StoryArc"
@@ -7253,7 +7253,7 @@ msgstr "Skicka in ny berättelsebåge"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Relation with Story Arc"
-msgstr "Lägger till relation med berättelsebåge"
+msgstr "Lägg till relation med berättelsebåge"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Relation with Story Arc"
@@ -7261,7 +7261,7 @@ msgstr "Skicka in ny relation med berättelsebåge"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Universe"
-msgstr "Lägger till universum"
+msgstr "Lägg till universum"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Universe"
@@ -7269,7 +7269,7 @@ msgstr "Skicka in nytt universum"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Character"
-msgstr "Lägger till figur"
+msgstr "Lägg till figur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Character"
@@ -7277,7 +7277,7 @@ msgstr "Skicka in ny figur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Relation with Character"
-msgstr "Lägger till relation med figur"
+msgstr "Lägg till relation med figur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Relation with Character"
@@ -7285,7 +7285,7 @@ msgstr "Skicka in ny relation med figur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Group"
-msgstr "Lägger till grupp"
+msgstr "Lägg till grupp"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Group"
@@ -7293,7 +7293,7 @@ msgstr "Skicka in ny grupp"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Relation with Group"
-msgstr "Lägger till relation med grupp"
+msgstr "Lägg till relation med grupp"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Relation with Group"
@@ -7301,7 +7301,7 @@ msgstr "Skicka in ny relation med grupp"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Group Membership for a Character"
-msgstr "Lägger till gruppmedlemskap för en figur"
+msgstr "Lägg till gruppmedlemskap för en figur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Group Membership for a Character"
@@ -7309,7 +7309,7 @@ msgstr "Skicka in nytt gruppmedlemskap för en figur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Group Member"
-msgstr "Lägger till gruppmedlem"
+msgstr "Lägg till gruppmedlem"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Group Member"
@@ -7317,7 +7317,7 @@ msgstr "Skicka in ny gruppmedlem"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Award"
-msgstr "Lägger till utmärkelse"
+msgstr "Lägg till utmärkelse"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Award"
@@ -7325,7 +7325,7 @@ msgstr "Skicka in ny utmärkelse"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Award of a Creator"
-msgstr "Lägger till en serieskapares utmärkelse"
+msgstr "Lägg till en serieskapares utmärkelse"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Award of a Creator"
@@ -7333,7 +7333,7 @@ msgstr "Skicka in en serieskapares nya utmärkelse"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Creator"
-msgstr "Lägger till serieskapare"
+msgstr "Lägg till serieskapare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Creator"
@@ -7341,7 +7341,7 @@ msgstr "Skicka in ny serieskapare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Signature of a Creator"
-msgstr "Lägger till en serieskapares signatur"
+msgstr "Lägg till en serieskapares signatur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Signature of a Creator"
@@ -7349,7 +7349,7 @@ msgstr "Skicka in en serieskapares nya signatur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Relation with Creator"
-msgstr "Lägger till relation med serieskapare"
+msgstr "Lägg till relation med serieskapare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Relation with Creator"
@@ -7357,7 +7357,7 @@ msgstr "Skicka in ny relation med serieskapare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding School of a Creator"
-msgstr "Lägger till en serieskapares skola"
+msgstr "Lägg till en serieskapares skola"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New School of a Creator"
@@ -7365,7 +7365,7 @@ msgstr "Skicka in en serieskapares nya skola"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding School Degree of a Creator"
-msgstr "Lägger till en serieskapares examen"
+msgstr "Lägg till en serieskapares examen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New School Degree of a Creator"
@@ -7373,7 +7373,7 @@ msgstr "Skicka in en serieskapares nya examen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Membership of a Creator"
-msgstr "Lägger till en serieskapares medlemskap"
+msgstr "Lägg till en serieskapares medlemskap"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Membership of a Creator"
@@ -7381,7 +7381,7 @@ msgstr "Skicka in en serieskapares nya medlemskap"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Art Influence of a Creator"
-msgstr "Lägger till en serieskapares konstnärliga influens"
+msgstr "Lägg till en serieskapares konstnärliga influens"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Art Influence of a Creator"
@@ -7389,7 +7389,7 @@ msgstr "Skicka in en serieskapares nya konstnärliga influens"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Non Comic Work of a Creator"
-msgstr "Lägger till en serieskapares verk utanför serier"
+msgstr "Lägg till en serieskapares verk utanför serier"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Non Comic Work of a Creator"
@@ -7398,7 +7398,7 @@ msgstr "Skicka in en serieskapares nya verk utanför serier"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding BrandUse for %(brand)s at %(publisher)s"
-msgstr "Lägger till logoanvändning för %(brand)s hos %(publisher)s"
+msgstr "Lägg till logoanvändning för %(brand)s hos %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7408,22 +7408,22 @@ msgstr "Skicka in ny logoanvändning för %(brand)s hos %(publisher)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Issue to %(series)s"
-msgstr "Lägger till nummer i %(series)s"
+msgstr "Lägg till nummer i %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Issues to %(series)s"
-msgstr "Lägger till nummer i %(series)s"
+msgstr "Lägg till nummer i %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Variant Issue of %(issue)s and edit both"
-msgstr "Lägger till variantnummer av %(issue)s och redigerar båda"
+msgstr "Lägg till variantnummer av %(issue)s och redigera båda"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Variant Issue of %(issue)s"
-msgstr "Lägger till variantnummer av %(issue)s"
+msgstr "Lägg till variantnummer av %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Save New Variant Issue"
@@ -7447,7 +7447,7 @@ msgstr "Skanning av ägarförklaringen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding"
-msgstr "Lägger till"
+msgstr "Lägg till"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Issue And Copy From Predecessor"
@@ -11183,11 +11183,11 @@ msgstr "Inga åtgärder tillgängliga"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign And Mentor"
-msgstr "Tilldela och var mentor"
+msgstr "Ta för granskning och var mentor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign"
-msgstr "Tilldela"
+msgstr "Ta för granskning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11268,7 +11268,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changing Issues"
-msgstr "Ändrar nummer"
+msgstr "Ändra nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -15602,11 +15602,11 @@ msgstr "Who's Who"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Birth province or state"
-msgstr "Födelseprovins eller delstat"
+msgstr "Födelseprovins eller -delstat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Death province or state"
-msgstr "Dödsprovins eller delstat"
+msgstr "Dödsprovins eller -delstat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Biography source description"
@@ -16290,7 +16290,7 @@ msgid ""
 "with a number, then a forward slash, then a year, with no spaces: 1/1975"
 msgstr ""
 "När tillägget bygger på numreringen i ett tidigare nummer måste numret börja "
-"med en siffra, följd av ett snedstreck och ett årtal, utan mellanslag: 1/1975"
+"med ett tal, följt av ett snedstreck och ett årtal, utan mellanslag: 1/1975"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of issues in each year/volume"
@@ -18033,8 +18033,8 @@ msgid ""
 "button to return to the Pending queue."
 msgstr ""
 "Indexeraren har dragit tillbaka den här ändringen efter att du laddade "
-"föregående sida. Därför ser du knappen ”Tilldela”. Använd bakåtknappen för "
-"att gå tillbaka till kön med väntande ändringar."
+"föregående sida. Därför ser du knappen ”Ta för granskning”. Använd "
+"bakåtknappen för att gå tillbaka till kön med väntande ändringar."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18045,9 +18045,9 @@ msgid ""
 "back button to return to the Pending queue."
 msgstr ""
 "Den här ändringen granskas redan av %(indexer)s, som kan ha tilldelat sig "
-"den efter att du laddade föregående sida.  Därför ser du knappen ”Tilldela” "
-"trots att ändringen granskas. Använd bakåtknappen för att gå tillbaka till "
-"kön med väntande ändringar."
+"den efter att du laddade föregående sida.  Därför ser du knappen ”Ta för "
+"granskning” trots att ändringen granskas. Använd bakåtknappen för att gå "
+"tillbaka till kön med väntande ändringar."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
@@ -18603,8 +18603,8 @@ msgid ""
 "A sequence was moved to this variant. Please use Move To Other Issue to move "
 "it back before removing the variant."
 msgstr ""
-"En sekvens har flyttats till den här varianten. Använd Flytta till annat "
-"nummer för att flytta tillbaka den innan du tar bort varianten."
+"En sekvens har flyttats till den här varianten. Använd ”Flytta till annat "
+"nummer” för att flytta tillbaka den innan du tar bort varianten."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may delete or restore stories."
@@ -19268,7 +19268,7 @@ msgstr "Kasta alla ändringar"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign and mentor"
-msgstr "Tilldela och var mentor"
+msgstr "Ta för granskning och var mentor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Retract and edit further"
@@ -20342,7 +20342,7 @@ msgstr "%(story)s – figurernas ordning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reordering Characters"
-msgstr "Ändrar ordningen på figurer"
+msgstr "Ändra ordningen på figurer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20506,7 +20506,7 @@ msgstr "%(issue)s – berättelsernas ordning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reordering Stories"
-msgstr "Ändrar ordningen på berättelser"
+msgstr "Ändra ordningen på berättelser"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20784,11 +20784,11 @@ msgstr "(utan varianter) till"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Switch to Monthly"
-msgstr "Byt till månadsvis"
+msgstr "Byt till månadsvisning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Switch to Weekly"
-msgstr "Byt till veckovis"
+msgstr "Byt till veckovisning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21728,7 +21728,7 @@ msgstr "Följande tecken är inte tillåtna i ett nyckelord: "
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding the Award: %(award)s for %(kind)s: %(recipient)s"
-msgstr "Lägger till utmärkelsen: %(award)s för %(kind)s: %(recipient)s"
+msgstr "Lägg till utmärkelsen: %(award)s för %(kind)s: %(recipient)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(Variant)"

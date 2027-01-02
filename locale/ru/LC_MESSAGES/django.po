@@ -549,12 +549,12 @@ msgstr "число страниц не указано"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "numbering continues with %(number)s from %(issue)s"
-msgstr "нумерация продолжается номером %(number)s из %(issue)s"
+msgstr "нумерация продолжается после %(issue)s с номера %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "numbering continues with %(number)s from %(series)s"
-msgstr "нумерация продолжается номером %(number)s из серии %(series)s"
+msgstr "нумерация продолжает нумерацию серии %(series)s с номера %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -564,7 +564,7 @@ msgstr "нумерация продолжается после %(issue)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "numbering continues from %(series)s"
-msgstr "нумерация продолжается из серии %(series)s"
+msgstr "нумерация продолжает нумерацию серии %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -589,13 +589,15 @@ msgstr "нумерация продолжается в серии %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues with %(number)s from %(issue)s"
-msgstr "дополнительная нумерация продолжается номером %(number)s из %(issue)s"
+msgstr ""
+"дополнительная нумерация продолжается после %(issue)s с номера %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues with %(number)s from %(series)s"
 msgstr ""
-"дополнительная нумерация продолжается номером %(number)s из серии %(series)s"
+"дополнительная нумерация продолжает нумерацию серии %(series)s с номера "
+"%(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -605,7 +607,7 @@ msgstr "дополнительная нумерация продолжается
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues from %(series)s"
-msgstr "дополнительная нумерация продолжается из серии %(series)s"
+msgstr "дополнительная нумерация продолжает нумерацию серии %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -673,12 +675,12 @@ msgstr "вливается в серию %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "reboots with %(number)s from %(issue)s"
-msgstr "перезапуск с номером %(number)s из %(issue)s"
+msgstr "перезапуск после %(issue)s с номера %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "reboots with %(number)s from %(series)s"
-msgstr "перезапуск с номером %(number)s из серии %(series)s"
+msgstr "перезапуск после серии %(series)s с номера %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -688,7 +690,7 @@ msgstr "перезапуск после %(issue)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "reboots from %(series)s"
-msgstr "перезапуск из серии %(series)s"
+msgstr "перезапуск после серии %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -6354,22 +6356,23 @@ msgstr "Отправить новое использование марки %(br
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Issue to %(series)s"
-msgstr "Добавление выпуска в %(series)s"
+msgstr "Добавление выпуска в серию %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Issues to %(series)s"
-msgstr "Добавление выпусков в %(series)s"
+msgstr "Добавление выпусков в серию %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Variant Issue of %(issue)s and edit both"
-msgstr "Добавление альтернативного выпуска %(issue)s и редактирование обоих"
+msgstr ""
+"Добавление альтернативного выпуска для %(issue)s и редактирование обоих"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding Variant Issue of %(issue)s"
-msgstr "Добавление альтернативного выпуска %(issue)s"
+msgstr "Добавление альтернативного выпуска для %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Save New Variant Issue"
@@ -8044,7 +8047,7 @@ msgstr "Поиск"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/front_page_search_box.html:17
 msgid "Sort by"
-msgstr "Сортировать по"
+msgstr "Сортировка:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/front_page_search_box.html:20
@@ -9086,7 +9089,7 @@ msgstr "Влияния, названные автором %(creator)s:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Influences by %(creator)s were stated by:"
-msgstr "Влияние %(creator)s назвали:"
+msgstr "Влияние автора %(creator)s на своё творчество отметили:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Memberships:"
@@ -12308,7 +12311,7 @@ msgstr "Подтверждение перемещения серии"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Do you want to move %(issue)s to %(series)s ?"
-msgstr "Переместить %(issue)s в %(series)s?"
+msgstr "Переместить %(issue)s в серию %(series)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13287,7 +13290,7 @@ msgstr "Страниц рекламы"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "\"?\" Credits"
-msgstr "Авторы под «?»"
+msgstr "Записи об авторах с «?»"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover Sequence"
@@ -13600,9 +13603,9 @@ msgid ""
 "Indexed pages add up the page counts of all sequences; \"?\" credits count "
 "the credit fields that start with \"?\" and the uncertain credits."
 msgstr ""
-"«Описано страниц» — это сумма числа страниц всех разделов; «Авторы под „?“» "
-"— число полей авторов, начинающихся с «?», и неподтверждённых записей об "
-"авторах."
+"«Описано страниц» — это сумма числа страниц всех разделов; «Записи об "
+"авторах с „?“» — число полей авторов, начинающихся с «?», и неподтверждённых "
+"записей об авторах."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show Without Variants"
@@ -16050,7 +16053,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Gatefold cover"
-msgstr "Обложка с клапаном"
+msgstr "Раскладная обложка"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16058,7 +16061,7 @@ msgid ""
 "upload you will select the front cover part. The selection will not work if "
 "JavaScript is turned off."
 msgstr ""
-"Это нестандартная разворотная обложка или обложка с клапаном. После загрузки "
+"Это нестандартная разворотная обложка или раскладная обложка. После загрузки "
 "вы выберете лицевую часть. Выбор не будет работать, если отключён JavaScript."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16066,9 +16069,9 @@ msgid ""
 "Wraparound cover and gatefold cover cannot be both selected. A cover that is "
 "both wraparound and gatefold should be submitted as a gatefold cover."
 msgstr ""
-"Нельзя одновременно выбрать разворотную обложку и обложку с клапаном. "
-"Обложку, которая является и тем и другим, следует отправлять как обложку с "
-"клапаном."
+"Нельзя одновременно выбрать разворотную обложку и раскладную обложку. "
+"Обложку, которая является и тем и другим, следует отправлять как раскладную "
+"обложку."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16076,9 +16079,9 @@ msgid ""
 "cover image upload. Please first create the variant issue before uploading a "
 "gatefold cover."
 msgstr ""
-"Загрузка обложек с клапаном пока не поддерживается при создании варианта "
+"Загрузка раскладных обложек пока не поддерживается при создании варианта "
 "вместе с загрузкой изображения обложки. Сначала создайте вариантный выпуск, "
-"а затем загружайте обложку с клапаном."
+"а затем загружайте раскладную обложку."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17578,7 +17581,7 @@ msgstr ""
 "Текстовые записи об участии можно использовать для авторов, которых ещё нет "
 "в базе, или для особых случаев. В остальных случаях используйте "
 "автодополнение выше, чтобы связать с записями авторов. При необходимости "
-"можно ввести участие авторов в следующих полях, разделяя несколько записей "
+"можно указать участие авторов в следующих полях, разделяя несколько записей "
 "точкой с запятой."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19629,7 +19632,7 @@ msgid ""
 "part, so the full scan must be at least 800 pixels wide, or possibly wider "
 "in some instances."
 msgstr ""
-"Для разворотных обложек и обложек с клапаном ограничение по ширине относится "
+"Для разворотных обложек и раскладных обложек ограничение по ширине относится "
 "к лицевой части, поэтому полный скан должен быть шириной не менее 800 "
 "пикселей, а в некоторых случаях и больше."
 
@@ -20155,7 +20158,7 @@ msgid ""
 "class=\"changed p-1\">%(after)s</span> the following issues (links open in "
 "new windows):"
 msgstr ""
-"Это изменение добавляет в %(series)s издательства %(publisher)s после "
+"Это изменение добавляет в серию %(series)s издательства %(publisher)s после "
 "выпуска <span class=\"changed p-1\">%(after)s</span> следующие выпуски "
 "(ссылки открываются в новых окнах):"
 
@@ -20174,7 +20177,7 @@ msgid ""
 "class=\"changed p-1\">%(after)s</span> the following issue: <a "
 "class=\"new_window\" href=\"%(preview_url)s\" target=_blank>Preview</a>"
 msgstr ""
-"Это изменение добавляет в %(series)s издательства %(publisher)s после "
+"Это изменение добавляет в серию %(series)s издательства %(publisher)s после "
 "выпуска <span class=\"changed p-1\">%(after)s</span> следующий выпуск: <a "
 "class=\"new_window\" href=\"%(preview_url)s\" target=_blank>Предпросмотр</a>"
 
@@ -20916,7 +20919,7 @@ msgstr "Выберите лицевую обложку для %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Upload Gatefold Cover"
-msgstr "Загрузить обложку с клапаном"
+msgstr "Загрузить раскладную обложку"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

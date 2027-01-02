@@ -1804,7 +1804,7 @@ msgstr "Матични издавач"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate"
-msgstr "Сурогат"
+msgstr "Заменски издавач"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's Brand Group"
@@ -12410,7 +12410,7 @@ msgstr "Група издавачких знакова"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Surrogate?"
-msgstr "Да ли је сурогат?"
+msgstr "Да ли је заменски издавач?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "yes"
@@ -12458,7 +12458,7 @@ msgstr "Има варијанте"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Pages"
-msgstr "Стране броја"
+msgstr "Број страна у броју"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Notes"
@@ -16797,7 +16797,7 @@ msgid ""
 "Check if this was an independent company serving as a surrogate for the "
 "master publisher, rather than a company belonging to the master publisher."
 msgstr ""
-"Означите ако је ово била независна фирма која је служила као сурогат за "
+"Означите ако је ово била независна фирма која је служила као замена за "
 "главног издавача, а не фирма која припада главном издавачу."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17395,8 +17395,8 @@ msgid ""
 msgstr ""
 "Текстуални ауторски подаци могу се користити за ауторе који још нису у бази "
 "или за посебне уносе. У осталим случајевима користите аутоматско довршавање "
-"изнад да повежете записе аутора. По потреби унесите ауторе у следећа поља, "
-"раздвајајући више уноса тачком и зарезом."
+"изнад да унос повежете са записом аутора. По потреби унесите ауторе у "
+"следећа поља, раздвајајући више уноса тачком и зарезом."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20749,11 +20749,11 @@ msgstr "(без варијанти) у"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Switch to Monthly"
-msgstr "Пређи на месечни"
+msgstr "Пређи на месечни приказ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Switch to Weekly"
-msgstr "Пређи на недељни"
+msgstr "Пређи на недељни приказ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

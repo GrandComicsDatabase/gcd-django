@@ -2343,7 +2343,7 @@ msgstr "Niet-stripwerk van maker toegevoegd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation added"
-msgstr "Relatie van maker toegevoegd"
+msgstr "Relatie tussen makers toegevoegd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School added"
@@ -2455,7 +2455,7 @@ msgstr "Niet-stripwerk van maker verwijderd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation deleted"
-msgstr "Relatie van maker verwijderd"
+msgstr "Relatie tussen makers verwijderd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator School deleted"
@@ -6801,7 +6801,7 @@ msgid ""
 "Some comics do not have any identifiable brand marks. Check this box if "
 "there is no publisher's logo or tagline."
 msgstr ""
-"Sommige strips hebben geen herkenbare merktekens. Vink dit vakje aan als er "
+"Sommige strips hebben geen herkenbare beeldmerken. Vink dit vakje aan als er "
 "geen logo of slagzin van de uitgever is."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -7639,7 +7639,7 @@ msgstr "niet-stripwerk van maker"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "creator_relation"
-msgstr "relatie van maker"
+msgstr "relatie tussen makers"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7894,7 +7894,7 @@ msgstr "Niet-stripwerken van makers"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relations"
-msgstr "Relaties van makers"
+msgstr "Relaties tussen makers"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Schools"
@@ -8854,7 +8854,7 @@ msgstr "Datum van goedkeuring"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Approver"
-msgstr "Approver"
+msgstr "Goedkeurder"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changed Fields"
@@ -9778,7 +9778,7 @@ msgstr "Werk-URL's:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation"
-msgstr "Relatie van maker"
+msgstr "Relatie tussen makers"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator:"
@@ -12296,7 +12296,7 @@ msgstr "Alleen veranderingen IN AFWACHTING kunnen worden ingetrokken."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only changes with no approver may be retracted."
-msgstr "Alleen veranderingen zonder approver kunnen worden ingetrokken."
+msgstr "Alleen veranderingen zonder goedkeurder kunnen worden ingetrokken."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only OPEN, PENDING, DISCUSSED, or REVIEWING changes may be discarded."
@@ -12307,22 +12307,24 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only changes with an approver may be unassigned."
 msgstr ""
-"Alleen bij veranderingen met een approver kan de toewijzing worden opgeheven."
+"Alleen bij veranderingen met een goedkeurder kan de toewijzing worden "
+"opgeheven."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only changes with an approver may be discussed."
-msgstr "Alleen veranderingen met een approver kunnen worden besproken."
+msgstr "Alleen veranderingen met een goedkeurder kunnen worden besproken."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only REVIEWING changes with an approver can be approved."
 msgstr ""
-"Alleen veranderingen IN BEOORDELING met een approver kunnen worden "
+"Alleen veranderingen IN BEOORDELING met een goedkeurder kunnen worden "
 "goedgekeurd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only REVIEWING changes with an approver can be disapproved."
 msgstr ""
-"Alleen veranderingen IN BEOORDELING met een approver kunnen worden afgekeurd."
+"Alleen veranderingen IN BEOORDELING met een goedkeurder kunnen worden "
+"afgekeurd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only PENDING changes can be reviewed."
@@ -15605,7 +15607,7 @@ msgstr "te vervangen omslag"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The variant artwork status may only be changed by the approver."
 msgstr ""
-"De status ‘variant-artwork’ mag alleen door de approver worden gewijzigd."
+"De status ‘variant-artwork’ mag alleen door de goedkeurder worden gewijzigd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -16034,7 +16036,7 @@ msgid ""
 msgstr ""
 "Vermeld de bron van deze afbeelding als ze door een andere site of persoon "
 "is gescand of aangeleverd, samen met eventuele andere opmerkingen voor de "
-"approver van de upload."
+"goedkeurder van de upload."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot specify a volume and check \"no volume\" at the same time"
@@ -16419,7 +16421,7 @@ msgid ""
 "with a number, then a forward slash, then a year, with no spaces: 1/1975"
 msgstr ""
 "Bij toevoegen op basis van het nummer van een vorig deel moet het nummer van "
-"dat deel beginnen met een nummer, dan een schuine streep en dan een jaartal, "
+"dat deel beginnen met een getal, dan een schuine streep en dan een jaartal, "
 "zonder spaties: 1/1975"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17511,7 +17513,7 @@ msgid ""
 msgstr ""
 "Tekstcredits kunnen worden gebruikt voor makers die nog niet in de databank "
 "staan of voor bijzondere creditvermeldingen. Gebruik anders de automatische "
-"aanvulling hierboven om naar de makersrecords te koppelen. Indien nodig kun "
+"aanvulling hierboven om aan de makersrecords te koppelen. Indien nodig kun "
 "je de betreffende makerscredits in de volgende velden invoeren, waarbij "
 "meerdere credits door puntkomma's worden gescheiden."
 
@@ -18211,12 +18213,12 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
-msgstr "Alleen de approver van een verandering kan de toewijzing opheffen."
+msgstr "Alleen de goedkeurder van een verandering kan de toewijzing opheffen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be put into discussion by its indexer or approver."
 msgstr ""
-"Een verandering mag alleen door de indexeerder of approver ervan ter "
+"Een verandering mag alleen door de indexeerder of goedkeurder ervan ter "
 "discussie worden gesteld."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -18236,11 +18238,12 @@ msgstr "Om een verandering ter discussie te stellen is een opmerking vereist."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be approved by its approver."
-msgstr "Een verandering mag alleen door de approver ervan worden goedgekeurd."
+msgstr ""
+"Een verandering mag alleen door de goedkeurder ervan worden goedgekeurd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be rejected by its approver."
-msgstr "Een verandering mag alleen door de approver ervan worden afgewezen."
+msgstr "Een verandering mag alleen door de goedkeurder ervan worden afgewezen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19486,7 +19489,7 @@ msgid ""
 "After approval the <span class=\"comparison_highlight\">approver needs to "
 "check the sort order</span> of the series this issue is moved to."
 msgstr ""
-"Na goedkeuring moet de <span class=\"comparison_highlight\">approver de "
+"Na goedkeuring moet de <span class=\"comparison_highlight\">goedkeurder de "
 "sorteervolgorde controleren</span> van de serie waarnaar dit deel is "
 "verplaatst."
 
@@ -21172,7 +21175,7 @@ msgstr "niet-stripwerk van maker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_relation"
-msgstr "relatie van maker"
+msgstr "relatie tussen makers"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_school"
