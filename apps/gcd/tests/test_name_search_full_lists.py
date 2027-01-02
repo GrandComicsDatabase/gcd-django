@@ -172,6 +172,11 @@ def _read_stories(queries):
     return [sql for sql in queries if '`gcd_story`' in sql]
 
 
+def _read_creators(sql):
+    """Return the ids of the creators whose credits the statement reads."""
+    return re.search(r'`creator_id` IN \((.*?)\)', sql)[1].split(', ')
+
+
 def _headings(client, address, **query):
     """Return the headings of the list, and the address of each link."""
     response = client.get(address, query)
@@ -285,8 +290,9 @@ def test_a_page_reads_the_credits_of_its_creators_only(client, sort):
 
     assert len(queries) == 1
     # the ids of the creators are in the query, not only a subquery
-    assert str(Creator.objects.get(sort_name='A Creator').id) in queries[0]
-    assert str(last) not in queries[0]
+    read = _read_creators(queries[0])
+    assert str(Creator.objects.get(sort_name='A Creator').id) in read
+    assert str(last) not in read
 
 
 @pytest.mark.django_db
@@ -366,6 +372,22 @@ def test_creators_by_name_and_date_of_birth(client, sort, names):
     # the year of birth stands after the name: A Creator (b. 1903)
     assert [row[0].split(' (')[0]
             for row in _creators(client, sort=sort)] == names
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('sort', 'names'), (
+    ('year_first_published',
+     ['C Character', 'B Character', 'D Character', 'A Character']),
+    ('-year_first_published',
+     ['B Character', 'D Character', 'C Character', 'A Character'])))
+def test_characters_by_year(client, sort, names):
+    """Both ways of the sort; no year is last, equal years stand by name."""
+    for name, year in (('D Character', 1902), ('C Character', 1901),
+                       ('B Character', 1902), ('A Character', None)):
+        _character(name, year=year)
+
+    assert [row[0].split(' (')[0]
+            for row in _cells(client, CHARACTERS, sort=sort)] == names
 
 
 def test_a_creator_without_credits_has_no_issues(client,
@@ -654,6 +676,50 @@ def test_the_file_of_many_characters(client, member, file_limit, sort,
     assert _reads_whole_tables(reads) is (file_limit == 1)
 
 
+@pytest.mark.parametrize('sort', ('name', '-year_first_published'))
+def test_a_page_of_many_characters(client, db, file_limit, sort):
+    """
+    A page with more rows than the limit reads the tables whole too.
+
+    The number of rows comes from the address; the rows are equal.
+    """
+    one = _character('Same Name', issues=1, year=1950)
+    two = _character('Same Name', issues=2, year=1950)
+    query = {'sort': sort, 'per_page': 50}
+
+    rows = _cells(client, CHARACTERS, **query)
+    reads = _read_stories(_queries(client, CHARACTERS, **query))
+
+    assert [(row[-1], row[-2]) for row in rows] == [
+        (two.id, '2'), (one.id, '1')]
+    assert _reads_whole_tables(reads) is (file_limit == 1)
+
+
+def test_a_short_page_of_many_characters(client, db, monkeypatch):
+    """The rows of the page count for the limit, not those of the list."""
+    monkeypatch.setattr('apps.gcd.models.support_tables.MAX_ROWS_BY_ID', 2)
+    for name in ('A Character', 'B Character', 'C Character'):
+        _character(name, issues=1)
+    query = {'sort': 'name', 'per_page': 1}
+
+    assert [row[-2] for row in _cells(client, CHARACTERS, **query)] == ['1']
+    assert not _reads_whole_tables(
+        _read_stories(_queries(client, CHARACTERS, **query)))
+
+
+def test_the_names_of_many_creators_are_not_sorted(client, member, two_names,
+                                                   monkeypatch):
+    """Their ids say which credits count, in any order."""
+    monkeypatch.setattr('apps.gcd.models.support_tables.MAX_ROWS_BY_ID', 1)
+
+    names = [sql for sql in _queries(client, CREATORS + 'editor some/',
+                                     _export='csv')
+             if sql.startswith('SELECT `gcd_creator_name_detail`.`id`')]
+
+    assert names
+    assert not [sql for sql in names if 'ORDER BY' in sql]
+
+
 def test_the_files_of_the_records_follow_the_id(client, member):
     """The raw records of each list stand by id, not by name."""
     language = _language()
@@ -844,7 +910,7 @@ def test_an_old_link_reads_the_credits_of_its_page(client, sort,
                                      per_page=2))
 
     assert len(queries) == 1
-    read = re.search(r'`creator_id` IN \((.*?)\)', queries[0])[1].split(', ')
+    read = _read_creators(queries[0])
     assert first in read
     assert last not in read
 
@@ -902,6 +968,44 @@ def test_a_sort_by_credits_reads_them_once(client, credits_of_all_kinds,
                                            sort):
     """The query that sorts the creators also fills the rows."""
     assert len(_read_stories(_queries(client, CREATORS, sort=sort))) == 1
+
+
+@pytest.mark.parametrize('sort', (['issue_count'] * 3,
+                                  ['first_credit', 'issue_count'],
+                                  ['-issue_count', 'creator']))
+def test_only_the_last_sort_of_a_link_reads(client, credits_of_all_kinds,
+                                            sort):
+    """Each sort of a link replaces the one before it, which reads nothing."""
+    assert _creators(client, sort=sort) == _creators(client, sort=sort[-1])
+    assert len(_queries(client, CREATORS, sort=sort)) == len(
+        _queries(client, CREATORS, sort=sort[-1]))
+
+
+def test_the_file_of_a_sort_by_credits_reads_them_once(
+        client, member, credits_of_all_kinds):
+    """The page, read before the file, gives its credits to the file."""
+    assert len(_read_stories(_queries(client, CREATORS, sort='issue_count',
+                                      _export='csv'))) == 1
+
+
+@pytest.mark.parametrize(('address', 'typed'), (
+    (CREATORS, '/creator/search/'), (CHARACTERS, '/character/search/')))
+def test_the_search_as_you_type_offers_no_sort(client, four_creators,
+                                               four_characters,
+                                               limit_of_three, address,
+                                               typed):
+    """It does not ask if the list is too long for the sorts."""
+    with CaptureQueriesContext(connection) as context:
+        response = client.post(typed, {'search': ''})
+
+    def asks(queries):
+        return [sql for sql in queries if ' OFFSET 3' in sql]
+
+    assert asks(_queries(client, address))
+    assert not asks(entry['sql'] for entry in context.captured_queries)
+    assert [row[-1] for row in _read_cells(response)] == _ids(client,
+                                                              address)
+    assert 'sort=' not in response.content.decode()
 
 
 @pytest.mark.parametrize('address', (CREATORS, CHARACTERS))
