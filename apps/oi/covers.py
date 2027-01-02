@@ -1130,12 +1130,16 @@ def _display_image_upload_form(request, form, display_obj, model_name,
     if image_type == 'CreatorPortrait':
         kwargs['header'] = 'Upload a %s portrait of the creator' \
                            % kwargs['upload_type']
-        kwargs['guidelines'] = ['Please only upload an image of the creator']
+        kwargs['guidelines'] = ['Please only upload an image of the creator',
+                                'Enter the origin of the image in the '
+                                'Portrait source fields of the creator.']
     if image_type == 'SampleScan':
         kwargs['header'] = 'Upload a %s scan of a sample for the work of ' \
                            'creator' % kwargs['upload_type']
         kwargs['guidelines'] = ['Please upload a representative example for '
-                                'the work of the creator']
+                                'the work of the creator',
+                                'Enter the origin of the image in the '
+                                'Sample scan source fields of the creator.']
     if image_type == 'FeatureLogo':
         kwargs['header'] = 'Upload a %s scan of the feature logo' \
                            % kwargs['upload_type']
