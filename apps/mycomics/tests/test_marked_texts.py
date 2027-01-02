@@ -89,6 +89,15 @@ GERMAN = {
     'Only the owner of a collection can unsubscribe series.':
         'Nur der Besitzer der Sammlung kann Serien abbestellen.',
 }
+# The help of the page to edit items, with "item" or "items" to fill in.
+EDIT_ITEMS_HELP = (
+    '<h3>This is new functionality being <b>TESTED</b>.</h3>You can edit the '
+    'selected %%(count)d %s from the collection %%(collection)s. You can '
+    'change the values of the fields and save them. </p><p>Values already '
+    'set for an item will not be changed. <br><b>Only</b> if all items have '
+    'the <b>same value</b> for a field, the value of that field is '
+    'pre-filled, and changing it will <b>override</b> the value for all '
+    'selected items.')
 # Singular and plural msgids, then the singular and plural translations.
 GERMAN_PLURAL = [
     ('I own %(count)d copy of this comic.',
@@ -109,6 +118,9 @@ GERMAN_PLURAL = [
      'import.',
      'Zum Import: 1 bis %(count)d von %(count)d gefundenen Heft.',
      'Zum Import: 1 bis %(count)d von %(count)d gefundenen Heften.'),
+    (EDIT_ITEMS_HELP % 'item', EDIT_ITEMS_HELP % 'items',
+     '%(count)d Heft der Sammlung %(collection)s bearbeiten.',
+     '%(count)d Hefte der Sammlung %(collection)s bearbeiten.'),
 ]
 
 # The other marked texts as their msgids. The German message file holds each
@@ -160,14 +172,6 @@ READING_LIST_HELP = 'If checked, other users will be able to view this ' \
 FILTER_LABELS = {'Year Acquired': 'legend', 'Publication Date': 'legend',
                  'Publisher': 'label', 'Series': 'label'}
 FILTER_CHOICES = ['I own', 'I want', 'Yes', 'No']
-EDIT_ITEMS_HELP = (
-    '<h3>This is new functionality being <b>TESTED</b>.</h3>You can edit the '
-    'selected %(count)d items from the collection %(collection)s. You can '
-    'change the values of the fields and save them. </p><p>Values already '
-    'set for an item will not be changed. <br><b>Only</b> if all items have '
-    'the <b>same value</b> for a field, the value of that field is '
-    'pre-filled, and changing it will <b>override</b> the value for all '
-    'selected items.')
 STATUS_LEGEND = ['Owned', 'Wanted', 'Owned and Wanted', 'In a Collection',
                  'Not in a Collection']
 SERIES_BOX_BUTTONS = ['Select Issues From This Series', 'Add All Issues',
@@ -262,7 +266,7 @@ OTHER_TEXTS = [
     'public collection', 'provided by %(name)s', 'Issues',
     'Editing Collection Items', 'Editing Reading List Item: %(issue)s',
     'Add This Issue To Reading List', 'Issue at my.comics.org',
-    'Series at my.comics.org', READING_LIST_HELP, EDIT_ITEMS_HELP,
+    'Series at my.comics.org', READING_LIST_HELP,
     'Delete from reading order', REMOVE_FROM_LIST,
 ]
 ALL_TEXTS = {
@@ -667,15 +671,45 @@ def test_edit_item_choices(client, data, lang):
 
 @both_languages
 def test_edit_shown_items(client, data, lang):
-    """Edit Shown Items has its heading, its help and own or want."""
+    """Edit Shown Items has its heading and own or want."""
     content = _open(client, lang, 'edit_collection_items', _have(data))
 
     assert _text(lang, 'Editing Collection Items') in content
-    assert '<p>%s</p>' % _text(
-      lang, EDIT_ITEMS_HELP, count=1,
-      collection='Default have collection') in content
     for choice in OWN_OR_WANT:
         assert '>%s</option>' % _text(lang, choice) in content
+
+
+@pytest.mark.parametrize('lang, one, two', [
+    ('en', EDIT_ITEMS_HELP % 'item', EDIT_ITEMS_HELP % 'items'),
+    ('de', *GERMAN_PLURAL[-1][2:]),
+])
+def test_edit_shown_items_help(client, data, lang, one, two):
+    """The help of Edit Shown Items counts one item and two items."""
+    for count, text in ((1, one), (2, two)):
+        content = _open(client, lang, 'edit_collection_items', _have(data))
+        assert '<p>%s</p>' % (text % {
+          'count': count, 'collection': 'Default have collection'}) in content
+        CollectionItem.objects.create(
+          issue=data['issue'], own=True).collections.add(data['have'])
+
+
+@both_languages
+def test_export_columns_keep_their_names(client, data, lang):
+    """The file of a collection has the same column names in every
+    language, with all the settings of the collection on."""
+    _set_have(data, **{field.name: True for field in Collection._meta.fields
+                       if field.name.endswith('_used')})
+
+    response = client.get(reverse('export_collection', kwargs=_have(data)) +
+                          '?lang=' + lang)
+    header = b''.join(response.streaming_content).decode('utf-8-sig')\
+        .splitlines()[0]
+
+    assert header.split(',') == [
+      'series', 'publisher', 'series year', 'issue', 'grade', 'ownership',
+      'acquisition date', 'sell date', 'location', 'purchase location',
+      'was read', 'for sale', 'signed', 'price paid', '', 'market value', '',
+      'sell price', '', 'description', 'tags', 'isbn', 'barcode']
 
 
 @both_languages
