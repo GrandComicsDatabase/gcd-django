@@ -21552,3 +21552,232 @@ msgstr ""
 "<h1 class=\"item_id search_id\"><div class=\"left\">Enviar um scan de uma "
 "amostra do trabalho do criador</div></h1> <div class=\"item_id\"><div "
 "class=\"left\">%(name)s</div></div>"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "marked for replacement"
+msgstr "marcadas para substituição"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "marked for replacement for series starting with %(letter)s"
+msgstr "marcadas para substituição, de séries que começam com %(letter)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Statistics by language, ordered by number of"
+msgstr "Estatísticas por idioma, ordenadas por número de"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Statistics by country, ordered by number of"
+msgstr "Estatísticas por país, ordenadas por número de"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"1 to %(count)d of %(count)d issue found that can be selected for import."
+msgid_plural ""
+"1 to %(count)d of %(count)d issues found that can be selected for import."
+msgstr[0] ""
+"1 a %(count)d de %(count)d edição encontrada que pode ser selecionada para "
+"importação."
+msgstr[1] ""
+"1 a %(count)d de %(count)d edições encontradas que podem ser selecionadas "
+"para importação."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"Do you want to remove the issue %(issue)s from the reading list %(name)s?"
+msgstr "Deseja remover a edição %(issue)s da lista de leitura %(name)s?"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(button)s %(which_issues)s to add."
+msgstr "%(button)s %(which_issues)s a adicionar."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"%(button)s <span class=\"ms-1\">(without variants) to</span> %(collections)s"
+msgstr ""
+"%(button)s <span class=\"ms-1\">(sem variantes) a</span> %(collections)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "for creator %(creator)s"
+msgstr "do criador %(creator)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "of current series for %(publisher)s"
+msgstr "das séries atuais de %(publisher)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with character %(name)s with origin %(universe)s"
+msgstr "com o personagem %(name)s com origem em %(universe)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with character %s"
+msgstr "com o personagem %s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with character %s with origin without a universe"
+msgstr "com o personagem %s com origem sem universo"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with group %(name)s with origin %(universe)s"
+msgstr "com o grupo %(name)s com origem em %(universe)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with group %s"
+msgstr "com o grupo %s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with group %s with origin without a universe"
+msgstr "com o grupo %s com origem sem universo"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "See series monthly timeline"
+msgstr "Ver a linha do tempo mensal da série"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "(depends on key dates being set correctly)."
+msgstr "(depende de datas-chave preenchidas corretamente)."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "See series details by issue"
+msgstr "Ver os detalhes da série por edição"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid ""
+"(displays one row per issue with no gaps, by the regular issue sort order)"
+msgstr ""
+"(exibe uma linha por edição, sem lacunas, na ordenação normal das edições)"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with covers and longest comic story for series %(series)s"
+msgstr "com capas e a história em quadrinhos mais longa da série %(series)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "using the name:"
+msgid_plural "using the names:"
+msgstr[0] "usando o nome:"
+msgstr[1] "usando os nomes:"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "to"
+msgstr "a"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "in %(year)s"
+msgstr "em %(year)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "used at %(publisher)s"
+msgstr "usados em %(publisher)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "using on-sale date"
+msgstr "pela data de lançamento"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "or"
+msgstr "ou"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "using publication date"
+msgstr "pela data de publicação"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Please"
+msgstr "Clique em"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "before registering a new account."
+msgstr "antes de registrar uma nova conta."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s'"
+msgstr "correspondentes à sua busca por '%(query)s'"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(name)s Search Results"
+msgstr "Resultados da busca: %(name)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in %(field)s"
+msgstr "correspondentes à sua busca por '%(query)s' em %(field)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in editing"
+msgstr "correspondentes à sua busca por '%(query)s' em edição"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in any credit"
+msgstr "correspondentes à sua busca por '%(query)s' em qualquer crédito"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in characters"
+msgstr "correspondentes à sua busca por '%(query)s' em personagens"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "matching your <a href=\"#search_terms\">query</a>"
+msgstr "correspondentes à sua <a href=\"#search_terms\">busca</a>"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(start)s to %(end)s of %(total)s %(noun)s"
+msgstr "%(start)s a %(end)s de %(total)s %(noun)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"Note that for a bulk change the number of %(noun)s cannot be larger than 100."
+msgstr "Uma mudança em massa não pode passar de 100 %(noun)s."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "from"
+msgstr "de"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Story Arc at www.comics.org"
+msgstr "Arco de história em www.comics.org"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Story Arc at my.comics.org"
+msgstr "Arco de história em my.comics.org"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Available Series"
+msgstr "Séries disponíveis"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "The following characters are not allowed in a keyword: "
+msgstr "Os seguintes caracteres não são permitidos em uma palavra-chave: "
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "Adding the Award: %(award)s for %(kind)s: %(recipient)s"
+msgstr "Adicionando o prêmio: %(award)s para %(kind)s: %(recipient)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "(Variant)"
+msgstr "(Variante)"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "in the group {group}"
+msgstr "no grupo {group}"

@@ -21505,3 +21505,230 @@ msgstr ""
 "<h1 class=\"item_id search_id\"><div class=\"left\">Ladda upp en skanning av "
 "ett exempel på serieskaparens arbete</div></h1> <div class=\"item_id\"><div "
 "class=\"left\">%(name)s</div></div>"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "marked for replacement"
+msgstr "markerade för utbyte"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "marked for replacement for series starting with %(letter)s"
+msgstr "markerade för utbyte, för serier som börjar med %(letter)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Statistics by language, ordered by number of"
+msgstr "Statistik per språk, ordnad efter antal"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Statistics by country, ordered by number of"
+msgstr "Statistik per land, ordnad efter antal"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"1 to %(count)d of %(count)d issue found that can be selected for import."
+msgid_plural ""
+"1 to %(count)d of %(count)d issues found that can be selected for import."
+msgstr[0] ""
+"1 till %(count)d av %(count)d hittat nummer som kan väljas för import."
+msgstr[1] ""
+"1 till %(count)d av %(count)d hittade nummer som kan väljas för import."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"Do you want to remove the issue %(issue)s from the reading list %(name)s?"
+msgstr "Vill du ta bort numret %(issue)s från läslistan %(name)s?"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(button)s %(which_issues)s to add."
+msgstr "%(button)s %(which_issues)s att lägga till."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"%(button)s <span class=\"ms-1\">(without variants) to</span> %(collections)s"
+msgstr ""
+"%(button)s <span class=\"ms-1\">(utan varianter) till</span> %(collections)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "for creator %(creator)s"
+msgstr "för serieskaparen %(creator)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "of current series for %(publisher)s"
+msgstr "av aktuella serier från %(publisher)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with character %(name)s with origin %(universe)s"
+msgstr "med figuren %(name)s med ursprung %(universe)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with character %s"
+msgstr "med figuren %s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with character %s with origin without a universe"
+msgstr "med figuren %s med ursprung utan universum"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with group %(name)s with origin %(universe)s"
+msgstr "med gruppen %(name)s med ursprung %(universe)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with group %s"
+msgstr "med gruppen %s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with group %s with origin without a universe"
+msgstr "med gruppen %s med ursprung utan universum"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "See series monthly timeline"
+msgstr "Se seriens månadstidslinje"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "(depends on key dates being set correctly)."
+msgstr "(kräver att nyckeldatumen är rätt angivna)."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "See series details by issue"
+msgstr "Se seriens detaljer per nummer"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid ""
+"(displays one row per issue with no gaps, by the regular issue sort order)"
+msgstr ""
+"(visar en rad per nummer utan luckor, i numrens vanliga sorteringsordning)"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with covers and longest comic story for series %(series)s"
+msgstr "med omslag och längsta serieberättelse för serien %(series)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "using the name:"
+msgid_plural "using the names:"
+msgstr[0] "under namnet:"
+msgstr[1] "under namnen:"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "to"
+msgstr "till"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "in %(year)s"
+msgstr "år %(year)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "used at %(publisher)s"
+msgstr "använda hos %(publisher)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "using on-sale date"
+msgstr "efter säljstartsdatum"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "or"
+msgstr "eller"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "using publication date"
+msgstr "efter utgivningsdatum"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Please"
+msgstr "Klicka på"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "before registering a new account."
+msgstr "innan du registrerar ett nytt konto."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s'"
+msgstr "för din sökning på '%(query)s'"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(name)s Search Results"
+msgstr "Sökresultat: %(name)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in %(field)s"
+msgstr "för din sökning på '%(query)s' i %(field)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in editing"
+msgstr "för din sökning på '%(query)s' i redigering"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in any credit"
+msgstr "för din sökning på '%(query)s' i valfri kreditering"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in characters"
+msgstr "för din sökning på '%(query)s' i figurer"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "matching your <a href=\"#search_terms\">query</a>"
+msgstr "för din <a href=\"#search_terms\">sökning</a>"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(start)s to %(end)s of %(total)s %(noun)s"
+msgstr "%(start)s till %(end)s av %(total)s %(noun)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"Note that for a bulk change the number of %(noun)s cannot be larger than 100."
+msgstr "Observera att en massändring kan omfatta högst 100 %(noun)s."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "from"
+msgstr "från"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Story Arc at www.comics.org"
+msgstr "Berättelsebågen på www.comics.org"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Story Arc at my.comics.org"
+msgstr "Berättelsebågen på my.comics.org"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Available Series"
+msgstr "Tillgängliga serier"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "The following characters are not allowed in a keyword: "
+msgstr "Följande tecken är inte tillåtna i ett nyckelord: "
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "Adding the Award: %(award)s for %(kind)s: %(recipient)s"
+msgstr "Lägger till utmärkelsen: %(award)s för %(kind)s: %(recipient)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "(Variant)"
+msgstr "(Variant)"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "in the group {group}"
+msgstr "i gruppen {group}"

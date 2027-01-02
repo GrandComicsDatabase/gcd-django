@@ -20310,6 +20310,228 @@ msgstr ""
 "class=\"left\">%(name)s</div></div>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "marked for replacement"
+msgstr "標記待更換"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "marked for replacement for series starting with %(letter)s"
+msgstr "標記待更換，系列名稱以 %(letter)s 開頭"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Statistics by language, ordered by number of"
+msgstr "依語言統計，排序依據為數量："
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Statistics by country, ordered by number of"
+msgstr "依國家統計，排序依據為數量："
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"1 to %(count)d of %(count)d issue found that can be selected for import."
+msgid_plural ""
+"1 to %(count)d of %(count)d issues found that can be selected for import."
+msgstr[0] "找到 %(count)d 期可供選取匯入，顯示第 1 至 %(count)d 期。"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"Do you want to remove the issue %(issue)s from the reading list %(name)s?"
+msgstr "要將單期 %(issue)s 從閱讀清單 %(name)s 中移除嗎？"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(button)s %(which_issues)s to add."
+msgstr "%(button)s 要新增的單期：%(which_issues)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"%(button)s <span class=\"ms-1\">(without variants) to</span> %(collections)s"
+msgstr ""
+"%(button)s <span class=\"ms-1\">（不含變體版）到</span> %(collections)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "for creator %(creator)s"
+msgstr "創作者：%(creator)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "of current series for %(publisher)s"
+msgstr "%(publisher)s 連載中的系列"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with character %(name)s with origin %(universe)s"
+msgstr "有起源於 %(universe)s 的角色 %(name)s 登場"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with character %s"
+msgstr "有角色 %s 登場"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with character %s with origin without a universe"
+msgstr "有起源無宇宙的角色 %s 登場"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with group %(name)s with origin %(universe)s"
+msgstr "有起源於 %(universe)s 的團隊 %(name)s 登場"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with group %s"
+msgstr "有團隊 %s 登場"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with group %s with origin without a universe"
+msgstr "有起源無宇宙的團隊 %s 登場"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "See series monthly timeline"
+msgstr "檢視系列的每月時間軸"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "(depends on key dates being set correctly)."
+msgstr "（需正確設定排序日期）。"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "See series details by issue"
+msgstr "檢視系列的各期詳細資料"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid ""
+"(displays one row per issue with no gaps, by the regular issue sort order)"
+msgstr "（每期顯示一列，不留空缺，依各期的一般排序順序）"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "with covers and longest comic story for series %(series)s"
+msgstr "系列 %(series)s 的封面與最長漫畫故事"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "using the name:"
+msgid_plural "using the names:"
+msgstr[0] "使用名稱："
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "to"
+msgstr "至"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "in %(year)s"
+msgstr "%(year)s 年"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "used at %(publisher)s"
+msgstr "由 %(publisher)s 使用"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "using on-sale date"
+msgstr "依上市日期"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "or"
+msgstr "或"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "using publication date"
+msgstr "依出版日期"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Please"
+msgstr "請先"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "before registering a new account."
+msgstr "再註冊新帳號。"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s'"
+msgstr "符合您的查詢「%(query)s」"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(name)s Search Results"
+msgstr "搜尋結果：%(name)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in %(field)s"
+msgstr "在 %(field)s 中符合您的查詢「%(query)s」"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in editing"
+msgstr "在編輯中符合您的查詢「%(query)s」"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in any credit"
+msgstr "在任何署名中符合您的查詢「%(query)s」"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "matching your query for '%(query)s' in characters"
+msgstr "在角色中符合您的查詢「%(query)s」"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "matching your <a href=\"#search_terms\">query</a>"
+msgstr "符合您的<a href=\"#search_terms\">查詢</a>"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(start)s to %(end)s of %(total)s %(noun)s"
+msgstr "第 %(start)s 至 %(end)s 筆，共 %(total)s 筆%(noun)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"Note that for a bulk change the number of %(noun)s cannot be larger than 100."
+msgstr "請注意，批次變更的%(noun)s不可超過 100。"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "from"
+msgstr "出自"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Story Arc at www.comics.org"
+msgstr "在 www.comics.org 檢視此故事線"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Story Arc at my.comics.org"
+msgstr "在 my.comics.org 檢視此故事線"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Available Series"
+msgstr "可用的系列"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "The following characters are not allowed in a keyword: "
+msgstr "關鍵字中不可使用下列字元： "
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "Adding the Award: %(award)s for %(kind)s: %(recipient)s"
+msgstr "新增獎項：%(award)s（%(kind)s：%(recipient)s）"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "(Variant)"
+msgstr "（變體版）"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "in the group {group}"
+msgstr "屬於團隊 {group}"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:53
 #: templates/mycomics/reading_order_item.html:71
 msgid "Also in:"
