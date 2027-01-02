@@ -21,6 +21,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey, \
 from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext as _
 from django.core.validators import RegexValidator, URLValidator
 from django.core.exceptions import ValidationError, FieldDoesNotExist
 
@@ -234,6 +235,27 @@ def remove_leading_article(name):
         return article_match.group(1)
     else:
         return name
+
+
+def publisher_year_side(publisher, year, uncertain):
+    '''
+    Returns on which side of the years of a publisher a year is, as
+    ('before', first year) or ('after', last year), or None when it is
+    inside. A missing (blank or 0) or uncertain year cannot show a
+    problem, so that side is not compared. Used by the notes on the
+    compare page (publisher_years_note in templatetags/compare.py) and by
+    the question on submit (SeriesRevision.submit_warnings), which each
+    word their own whole phrase around it.
+    '''
+    if not publisher or not year or uncertain:
+        return None
+    if publisher.year_began and not publisher.year_began_uncertain \
+       and year < publisher.year_began:
+        return 'before', publisher.year_began
+    if publisher.year_ended and not publisher.year_ended_uncertain \
+       and year > publisher.year_ended:
+        return 'after', publisher.year_ended
+    return None
 
 
 def on_sale_date_as_string(issue):
@@ -2016,6 +2038,15 @@ class Revision(models.Model):
         """
         pass
 
+    def submit_warnings(self):
+        """
+        Returns the texts the indexer confirms before the submit view
+        submits the change, for data the site cannot refuse because it may
+        be right. Empty by default; a revision type with such a check
+        overrides it.
+        """
+        return []
+
     def edit_heading(self):
         """
         Return the heading that the tabbed edit form shows above its tabs.
@@ -3708,6 +3739,55 @@ class SeriesRevision(Revision):
         if self.is_singleton:
             self.year_ended = self.year_began
             self.year_ended_uncertain = self.year_began_uncertain
+
+    def submit_warnings(self):
+        """
+        Returns the question on submit when the years of the series are
+        outside the years of its publisher. Only an added series, or a
+        change of the years, their uncertain flags, the publisher or
+        is_comics_publication is checked: the indexer is asked about the
+        data they entered. An added series has no series record yet. The
+        years of a publisher are those of its comics, so a non-comics
+        series is not checked.
+        """
+        if not self.is_comics_publication:
+            return []
+        fields = ('year_began', 'year_ended', 'year_began_uncertain',
+                  'year_ended_uncertain', 'publisher_id',
+                  'is_comics_publication')
+        series = self.series
+        if series and all(getattr(self, field) == getattr(series, field)
+                          for field in fields):
+            return []
+        phrases = {
+          ('year_began', 'before'): _(
+            'Year Began %(year)d is before the first year %(limit)d of the '
+            'publisher'),
+          ('year_began', 'after'): _(
+            'Year Began %(year)d is after the last year %(limit)d of the '
+            'publisher'),
+          ('year_ended', 'before'): _(
+            'Year Ended %(year)d is before the first year %(limit)d of the '
+            'publisher'),
+          ('year_ended', 'after'): _(
+            'Year Ended %(year)d is after the last year %(limit)d of the '
+            'publisher')}
+        reasons = []
+        for field in ('year_began', 'year_ended'):
+            year = getattr(self, field)
+            side = publisher_year_side(self.publisher, year,
+                                       getattr(self, field + '_uncertain'))
+            if side:
+                where, limit = side
+                reasons.append(phrases[field, where] % {'year': year,
+                                                        'limit': limit})
+        if not reasons:
+            return []
+        text = _('The years of the series are outside the years of the '
+                 'publisher %(publisher)s: %(years)s. The years of the '
+                 'publisher may be wrong: you can still submit the change.')
+        return [text % {'publisher': self.publisher,
+                        'years': '; '.join(reasons)}]
 
     def _TODO_handle_prerequisites(self, changes):
         # Handle deletion of the singleton issue before getting the

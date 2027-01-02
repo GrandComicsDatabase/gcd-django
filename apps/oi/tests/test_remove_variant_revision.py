@@ -216,6 +216,14 @@ def test_get_names_the_sequences_and_changes_nothing(client, variant):
 
 
 @pytest.mark.django_db
+def test_confirmation_page_keeps_its_title(client, variant):
+    """The tab of the removal page names what it confirms."""
+    content = client.get(_url(variant)).content.decode()
+    title = content.split('<title>')[1].split('</title>')[0]
+    assert 'Confirm Variant Removal' in ' '.join(title.split())
+
+
+@pytest.mark.django_db
 def test_cancel_returns_to_the_changeset_and_changes_nothing(client, variant):
     """Cancel goes back to the edit page and nothing is removed."""
     _add_sequence(variant)

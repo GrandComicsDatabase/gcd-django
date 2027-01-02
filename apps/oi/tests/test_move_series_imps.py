@@ -63,7 +63,8 @@ def _move_series(client, revision, target):
     client.post(reverse('move_series',
                         kwargs={'series_revision_id': revision.id,
                                 'publisher_id': target.id}),
-                {'comments': ''})
+                # what the confirmation page sends with its button
+                {'comments': '', 'confirm': ''})
     return Changeset.objects.get(id=revision.changeset_id)
 
 

@@ -831,8 +831,19 @@ def _has_changed_revision(changeset):
 def submit(request, id):
     """
     Submit a change and go to the reservations queue.
+
+    When the revision of an inline change gives submit_warnings, a page
+    asks the indexer to confirm the submission first. Confirm of that page,
+    and of the move page of a series, sends 'confirm'.
+
+    The page has its own GET request, with the typed comment kept in the
+    session: loaded again, it does not repeat the POST, which may have
+    added data, e.g. the series of add_series. It asks only while the
+    change is open and still has a warning: with the years corrected, the
+    change opens again, as after Cancel.
     """
-    if request.method != 'POST':
+    comments_key = 'submit_comments_%d' % id
+    if request.method != 'POST' and comments_key not in request.session:
         return _cant_get(request)
 
     changeset = get_object_or_404(Changeset.objects.select_for_update(),
@@ -841,6 +852,41 @@ def submit(request, id):
         return oi_render(
           request, 'indexer/error.html',
           {'error_text': 'A change may only be submitted by its author.'})
+
+    if request.method != 'POST':
+        comments = request.session[comments_key]
+        warnings = changeset.state == states.OPEN and \
+            changeset.inline_revision().submit_warnings()
+        if warnings:
+            return oi_render(
+              request, 'oi/edit/confirm.html',
+              {'title_text': _('Confirm Submission'),
+               'header_text': _('Are you sure you want to submit the change '
+                                'for %s?') % changeset,
+               'warning': ' '.join(warnings),
+               'url': request.path,
+               'comments': comments,
+               'confirm_label': _('Confirm Submission'),
+               'cancel_button': _('Cancel')})
+    else:
+        comments = request.POST['comments']
+
+    if changeset.inline():
+        # only an inline change gets the question, and this answers it
+        request.session.pop(comments_key, None)
+    if request.method != 'POST' and changeset.state != states.OPEN:
+        return _cant_get(request)
+    comment_text = comments.strip()
+    if request.method != 'POST' or 'cancel' in request.POST:
+        # from the confirmation page, or nothing left to ask there: the
+        # change stays open and keeps the typed comment, as Save does
+        if comment_text:
+            changeset.comments.create(commenter=request.user,
+                                      text=comment_text,
+                                      old_state=changeset.state,
+                                      new_state=changeset.state)
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'edit', kwargs={'id': changeset.id}))
 
     # Revalidate saved values because migrations and other non-form code paths
     # can modify a revision after its edit form was last submitted.
@@ -854,7 +900,6 @@ def submit(request, id):
         return _invalid_revision_response(
           request, invalid_revisions, instruction, edit_url)
 
-    comment_text = request.POST['comments'].strip()
     check_empty = (not comment_text and changeset.approver is None and
                    changeset.comments.count() == 1)
     if check_empty:
@@ -867,6 +912,12 @@ def submit(request, id):
               {'error_text': 'A submission needs to consists of at least '
                              'one change to the data or have a comment.',
                'back_url': edit_url})
+
+    if changeset.inline() and 'confirm' not in request.POST and \
+       changeset.inline_revision().submit_warnings():
+        request.session[comments_key] = request.POST['comments']
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'submit', kwargs={'id': changeset.id}))
 
     changeset.submit(notes=comment_text, imps_calculated=check_empty)
     if changeset.approver is not None:
@@ -5912,24 +5963,29 @@ def move_series(request, series_revision_id, publisher_id):
     publisher = publisher[0]
 
     if request.method != 'POST':
-        header_text = 'Do you want to move %s to <a href="%s">%s</a> ?' % \
-          (esc(series_revision.series.full_name()),
-           publisher.get_absolute_url(),
-           esc(publisher))
+        header_text = _('Do you want to move %(series)s to '
+                        '<a href="%(url)s">%(publisher)s</a> ?') % {
+          'series': esc(series_revision.series.full_name()),
+          'url': publisher.get_absolute_url(),
+          'publisher': esc(publisher)}
         url = urlresolvers.reverse(
           'move_series',
           kwargs={'series_revision_id': series_revision_id,
                   'publisher_id': publisher_id})
-        cancel_button = "Cancel"
-        confirm_button = "move of series %s to publisher %s" % \
-                         (series_revision.series, publisher)
+        confirm_label = _('Confirm move of series %(series)s to publisher '
+                          '%(publisher)s') % {
+          'series': series_revision.series, 'publisher': publisher}
+        # the move submits the change: ask here what submit would ask
+        series_revision.publisher = publisher
         return oi_render(request, 'oi/edit/confirm.html',
                          {
-                              'type': 'Series Move',
+                              'title_text': _('Confirm Series Move'),
                               'header_text': mark_safe(header_text),
+                              'warning': ' '.join(
+                                series_revision.submit_warnings()),
                               'url': url,
-                              'cancel_button': cancel_button,
-                              'confirm_button': confirm_button,
+                              'cancel_button': _('Cancel'),
+                              'confirm_label': confirm_label,
                          })
     else:
         if 'cancel' in request.POST:
@@ -6049,15 +6105,15 @@ def move_issue(request, issue_revision_id, series_id):
                             'singleton series.', redirect=False)
 
     if request.method != 'POST':
-        header_text = "Do you want to move %s to %s ?" % \
-          (issue_revision.full_name(), series.full_name())
+        header_text = _('Do you want to move %(issue)s to %(series)s ?') % {
+          'issue': issue_revision.full_name(), 'series': series.full_name()}
         url = urlresolvers.reverse(
           'move_issue',
           kwargs={'issue_revision_id': issue_revision_id,
                   'series_id': series_id})
-        cancel_button = "Cancel"
-        confirm_button = "move of issue %s to series %s" % (
-          issue_revision, series)
+        confirm_label = _('Confirm move of issue %(issue)s to series '
+                          '%(series)s') % {
+          'issue': issue_revision, 'series': series}
         hidden_fields = _fields_hidden_by_series(
           issue_revision, issue_revision.series, series)
         if hidden_fields:
@@ -6067,12 +6123,12 @@ def move_issue(request, issue_revision_id, series_id):
             warning = ''
         return oi_render(request, 'oi/edit/confirm.html',
                                   {
-                                    'type': 'Issue Move',
+                                    'title_text': _('Confirm Issue Move'),
                                     'header_text': header_text,
                                     'warning': warning,
                                     'url': url,
-                                    'cancel_button': cancel_button,
-                                    'confirm_button': confirm_button,
+                                    'cancel_button': _('Cancel'),
+                                    'confirm_label': confirm_label,
                                   })
     else:
         if 'cancel' not in request.POST:

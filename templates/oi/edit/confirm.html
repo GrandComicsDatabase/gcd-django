@@ -2,7 +2,7 @@
 {% load static %}
 
 {% block title %}
-GCD :: Confirm {{ type }}
+GCD :: {{ title_text }}{% if type %}Confirm {{ type }}{% endif %}
 {% endblock %}
 
 {% block view_body %}
@@ -13,9 +13,12 @@ GCD :: Confirm {{ type }}
 {% endif %}
 <form method="POST" action="{{ url }}">
 {% csrf_token %}
-  <input type="hidden" name="comments">
-  <button><input class="btn-blue-editing" type="submit" value="Confirm {{ confirm_button }}"></input></button>
-  <button><input class="btn-blue-editing" type="submit" name="cancel" value="{{ cancel_button }}"></input></button>
+  <input type="hidden" name="comments" value="{{ comments }}">
+  <button class="btn-blue-editing inline" type="submit"
+          name="confirm">{{ confirm_label }}{% if confirm_button %}
+    Confirm {{ confirm_button }}{% endif %}</button>
+  <button class="btn-blue-editing inline" type="submit"
+          name="cancel">{{ cancel_button }}</button>
 </form>
 {% endblock %}
 
