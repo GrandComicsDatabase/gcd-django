@@ -17,6 +17,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
 from django.urls import reverse
+from django.utils.translation import gettext_lazy as _
 
 import hashlib
 import logging
@@ -403,6 +404,23 @@ class ProfileForm(AccountForm):
     cache_size = forms.IntegerField(
       initial=3, min_value=1, required=True,
       help_text=AccountForm.base_fields['cache_size'].help_text)
+
+    is_away = forms.BooleanField(
+      label=_('Away'), required=False,
+      help_text=_('If checked, the changes under your review go to the '
+                  'general queue, and so do those submitted to you while '
+                  'you are away, except those of indexers who are being '
+                  'mentored.'))
+
+    def __init__(self, *args, editor=False, **kwargs):
+        """
+        editor tells whether the user may approve changes; only then the
+        form has the away flag, which Changeset.submit reads to keep
+        changes out of the editor's Reviewing queue.
+        """
+        super(ProfileForm, self).__init__(*args, **kwargs)
+        if not editor:
+            del self.fields['is_away']
 
 
 class PasswordResetForm(SetPasswordForm):

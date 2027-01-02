@@ -34,7 +34,7 @@ from django_filters import ChoiceFilter, FilterSet, MultipleChoiceFilter
 
 from apps.stddata.models import Country
 
-from apps.indexer.models import Indexer
+from apps.indexer.models import AWAY_NOTE, Indexer
 from apps.indexer.views import ViewTerminationError, render_error
 
 from apps.gcd.models import (
@@ -1797,7 +1797,7 @@ thanks,
         excluding = [changeset.indexer, changeset.approver, request.user]
     else:
         excluding = [changeset.indexer, request.user]
-    commenters = set(changeset.comments.exclude(text='')
+    commenters = set(changeset.comments.exclude(text__in=['', AWAY_NOTE])
                      .exclude(commenter__in=excluding)
                      .values_list('commenter', flat=True))
     for commenter in commenters:
