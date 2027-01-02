@@ -405,6 +405,10 @@ urlpatterns = [
          gcd_views.search.story_arc_search_hx, name='story_arc_search_hx'),
     path('story_arc_relation/<int:story_arc_relation_id>/',
       gcd_views.details.story_arc_relation, name='show_story_arc_relation'),
+    path('story_arc/name/<path:story_arc_name>/sort/<str:sort>/',
+      gcd_views.search.story_arc_by_name, name='story_arc_by_name'),
+    path('story_arc/name/<path:story_arc_name>/',
+      gcd_views.search.story_arc_by_name, name='story_arc_by_name'),
     path('story_arc/name/',
      gcd_views.search.story_arc_by_name, name='story_arc_by_name'),
 

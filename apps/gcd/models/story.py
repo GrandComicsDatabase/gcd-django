@@ -1476,7 +1476,8 @@ class HaystackStoryTable(tables.Table):
         query_set = query_set.order_by(direction +
                                        'publisher',
                                        direction + 'sort_name',
-                                       direction + 'sort_code')
+                                       direction + 'sort_code',
+                                       'django_id')
         return (query_set, True)
 
     def order_issue(self, query_set, is_descending):
@@ -1484,14 +1485,16 @@ class HaystackStoryTable(tables.Table):
         query_set = query_set.order_by(direction + 'sort_name',
                                        direction + 'year',
                                        direction + 'sort_code',
-                                       'sequence_number')
+                                       'sequence_number',
+                                       'django_id')
         return (query_set, True)
 
     def order_publication_date(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'key_date',
                                        direction + 'sort_name',
-                                       direction + 'sort_code')
+                                       direction + 'sort_code',
+                                       'django_id')
         return (query_set, True)
 
     def order_story(self, query_set, is_descending):
@@ -1499,7 +1502,8 @@ class HaystackStoryTable(tables.Table):
         query_set = query_set.order_by(direction + 'sort_title',
                                        direction + 'sort_name',
                                        direction + 'sort_code',
-                                       direction + 'sequence_number')
+                                       direction + 'sequence_number',
+                                       'django_id')
         return (query_set, True)
 
     def render_country(self, record):

@@ -11,9 +11,11 @@ from stdnum import isbn as stdisbn
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
-                             OuterRef, prefetch_related_objects, \
+                             OuterRef, Prefetch, prefetch_related_objects, \
                              CharField, TextField, Lookup
+from django.db.models.functions import Coalesce, NullIf
 from django.conf import settings
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
@@ -22,7 +24,7 @@ from urllib.parse import quote, unquote_plus
 
 from djqscsv import render_to_csv_response
 from django_tables2.data import TableQuerysetData
-from haystack.query import SearchQuerySet
+from haystack.query import SearchQuerySet, RelatedSearchQuerySet
 
 from apps.gcd.views.search_haystack import GcdNameQuery, \
                                            SEARCH_DEFAULTS_COOKIE, \
@@ -48,7 +50,8 @@ from apps.gcd.models.creator import CreatorSearchTable
 from apps.gcd.models.feature import FeatureSearchTable
 from apps.gcd.models.issue import INDEXED, IssuePublisherTable, \
                                   BarcodePublisherIssueTable, \
-                                  ISBNPublisherIssueTable
+                                  ISBNPublisherIssueTable, \
+                                  PublisherCodeNumber
 from apps.gcd.models.publisher import PublisherSearchTable, \
                                       BrandGroupSearchTable, \
                                       BrandEmblemSearchTable, \
@@ -78,6 +81,52 @@ from functools import reduce
 
 class SearchError(Exception):
     pass
+
+
+# The fewest characters, hyphens and spaces removed, that the ISBN and
+# Barcode tabs of /search/name/ look for at the start of an ISBN or
+# barcode. A tab searches while the user types; on the catalog of
+# 2026-12-01 a 7-digit start finds up to 45004 issues, an 8-digit start
+# up to 14263 (barcode 07148602, 0.12-0.23 s of database time).
+ISBN_BARCODE_MIN_LENGTH = 8
+# The long texts of an issue, its series and publisher that the ISBN and
+# Barcode table (top search bar and the tabs of /search/name/) does not
+# show. generic_by_name leaves them out of its issue query: the page
+# query sorts every match before its LIMIT, and MySQL copies every
+# selected column of every match first (catalog 2026-12-01, barcode
+# 07148602, 14263 issues: page query 150-190 ms with them, 65-100 ms
+# without).
+ISSUE_LIST_LONG_TEXTS = ('notes', 'editing', 'series__notes',
+                         'series__tracking_notes',
+                         'series__publisher__notes')
+
+
+def _compact_number(text):
+    """
+    Return the ISBN or barcode `text` without hyphens and spaces.
+
+    valid_isbn and barcode store the number without them (wiki Barcode:
+    "enter them together with no spaces"), and users type or copy the
+    number as printed. The ISBN and Barcode tabs of /search/name/ search
+    for the returned text (issue_by_isbn, issue_by_barcode), and
+    generic_by_name counts its characters against ISBN_BARCODE_MIN_LENGTH.
+    """
+    return text.replace('-', '').replace(' ', '')
+
+
+def _issues_by_number(field, q_obj):
+    """
+    Return the condition for the issues whose `field`, valid_isbn or
+    barcode, matches `q_obj`: the pages /isbn/<text>/ and
+    /barcode/<text>/ of the top search bar, which find the text at any
+    place in the number (issue_by_isbn, issue_by_barcode).
+
+    The subquery reads only the field and the id, which the index of the
+    field holds, and only the issues with a number (field__gt=''). With
+    q_obj in the issue query itself the database reads the issue table.
+    """
+    matches = Issue.objects.filter(q_obj, **{'%s__gt' % field: ''})
+    return Q(id__in=matches.order_by().values('id'))
 
 
 @CharField.register_lookup
@@ -121,6 +170,9 @@ def generic_by_name(request, name, q_obj, sort,
     display_name = class_.__name__
     base_name = display_name.lower()
     item_name = display_name.lower()
+    if things is not None:
+        # the search index can still have the id of a deleted record
+        things = things.filter(deleted=False)
     if (class_ in (Series, BrandGroup, Brand, IndiciaPublisher, Publisher,
                    Printer)):
         if class_ is Brand:
@@ -169,6 +221,8 @@ def generic_by_name(request, name, q_obj, sort,
             elif class_ is Brand:
                 table_format = BrandEmblemSearchTable
                 context['selected'] = 'brand'
+                things = things.prefetch_related('group__parent__country',
+                                                 Brand.emblem_prefetch())
             elif class_ is BrandGroup:
                 table_format = BrandGroupSearchTable
                 things = things.select_related('parent__country')
@@ -223,17 +277,15 @@ def generic_by_name(request, name, q_obj, sort,
             query_val[base_name] = name
 
     elif class_ in [Award, StoryArc]:
-        if sqs is None:
-            if things is None:
-                things = class_.objects.exclude(deleted=True).filter(q_obj)
-            if class_ == Award:
-                things = things.order_by("name")
-            else:
-                things = things.order_by("sort_name")
-            things = things.distinct()
+        if things is None:
+            things = class_.objects.exclude(deleted=True).filter(q_obj)
+        # the id last, so that the order is unique
+        if class_ == Award:
+            things = things.order_by("name", "id")
         else:
-            things = sqs
-            things = things.order_by('sort_name')
+            things = things.select_related('language') \
+                           .order_by("sort_name", "id")
+        things = things.distinct()
         if class_ is StoryArc:
             item_name = 'story arc'
         selected = base_name
@@ -249,6 +301,16 @@ def generic_by_name(request, name, q_obj, sort,
         if related:
             things = things.select_related(*related)
         things = things.distinct()
+        known_count = None
+        if class_ in [Character, Group, Feature]:
+            # The language choices of the filter and the total are read
+            # from the records alone, before the issue counts: only the
+            # query of the rows of the page joins the stories.
+            filter = FilterForLanguage(request.GET, things,
+                                       language='language')
+            things = filter.qs
+            context['filter_form'] = filter.form
+            known_count = things.count()
         # the search loads the languages, types, birth dates and countries
         # that the rows show
         if class_ == Feature:
@@ -260,10 +322,6 @@ def generic_by_name(request, name, q_obj, sort,
             order_by = 'name'
             if sort == ORDER_CHRONO:
                 order_by = 'year_first_published'
-            filter = FilterForLanguage(request.GET, things,
-                                       language='language')
-            things = filter.qs
-            context['filter_form'] = filter.form
 
             table = FeatureSearchTable(
                 things,
@@ -279,10 +337,6 @@ def generic_by_name(request, name, q_obj, sort,
                 'character_names__storycharacter__story__issue',
                 filter=Q(character_names__storycharacter__deleted=False),
                 distinct=True))
-            filter = FilterForLanguage(request.GET, things,
-                                       language='language')
-            things = filter.qs
-            context['filter_form'] = filter.form
             table = CharacterSearchTable(
                 things,
                 template_name='gcd/bits/tw_sortable_table.html',
@@ -295,10 +349,6 @@ def generic_by_name(request, name, q_obj, sort,
             things = things.distinct()
             things = things.annotate(issue_count=Count(
                 'group_names__storycharacter__story__issue', distinct=True))
-            filter = FilterForLanguage(request.GET, things,
-                                       language='language')
-            things = filter.qs
-            context['filter_form'] = filter.form
 
             table = CharacterSearchTable(
                 things,
@@ -331,7 +381,7 @@ def generic_by_name(request, name, q_obj, sort,
             table.no_export = True
             table.orderable = False
         return generic_sortable_list(request, things, table, template,
-                                     context)
+                                     context, known_count=known_count)
     elif class_ in [Universe,]:
         if sqs is None:
             sort_name = "name"
@@ -340,20 +390,22 @@ def generic_by_name(request, name, q_obj, sort,
                 things = class_.objects.exclude(deleted=True).filter(q_obj)
             if related:
                 things = things.select_related(*related)
+            # the id last, so that the order is unique
             if sort == ORDER_CHRONO:
-                things = things.order_by(sort_year, sort_name)
+                things = things.order_by(F(sort_year).asc(nulls_last=True),
+                                         sort_name, 'id')
             else:
-                things = things.order_by(sort_name, sort_year)
+                things = things.order_by(sort_name, sort_year, 'id')
             things = things.distinct()
         else:
             sort_year = "year"
             things = sqs
             if sort == ORDER_CHRONO:
                 things = things.order_by(sort_year,
-                                         'sort_name')
+                                         'sort_name', 'django_id')
             else:
                 things = things.order_by('sort_name',
-                                         sort_year)
+                                         sort_year, 'django_id')
 
         display_name = class_.__name__
         base_name = display_name.lower()
@@ -363,53 +415,64 @@ def generic_by_name(request, name, q_obj, sort,
     elif (class_ in (CreatorMembership, ReceivedAward, CreatorArtInfluence,
                      CreatorNonComicWork)):
         if sqs is None:
-            sort_year = "creator__birth_date__year"
+            # an unknown birth year is an empty text
+            sort_year = NullIf("creator__birth_date__year", Value(""))
 
             if class_ is CreatorMembership:
                 sort_name = "organization_name"
             elif class_ is ReceivedAward:
                 sort_name = "award_name"
+                sort_year = F("award_year")
             elif class_ is CreatorArtInfluence:
-                sort_name = "influence_name"
+                # the name that the row shows: a linked influence has the
+                # name of its creator only
+                sort_name = Coalesce(
+                  NullIf("influence_name", Value("")),
+                  "influence_link__gcd_official_name")
             elif class_ is CreatorNonComicWork:
                 sort_name = "publication_title"
 
-            things = class_.objects.exclude(deleted=True).filter(q_obj)
+            if things is None:
+                things = class_.objects.exclude(deleted=True).filter(q_obj)
             if related:
                 things = things.select_related(*related)
+            if class_ is ReceivedAward:
+                things = things.prefetch_related(
+                  _received_award_recipients())
+            # the id last, so that the order is unique
             if (sort == ORDER_CHRONO):
-                things = things.order_by(sort_year, sort_name)
+                things = things.order_by(sort_year.asc(nulls_last=True),
+                                         sort_name, 'id')
             else:
-                things = things.order_by(sort_name, sort_year)
+                things = things.order_by(sort_name, sort_year, 'id')
             things = things.distinct()
         else:
-            sort_name = "name"
-            things = sqs
-            if class_ != ReceivedAward:
-                things = things.order_by('sort_name')
+            # only the received awards
+            if sort == ORDER_CHRONO:
+                things = sqs.order_by('year', 'sort_name', 'django_id')
             else:
-                sort_year = 'year'
-                if sort == ORDER_CHRONO:
-                    things = things.order_by(sort_year,
-                                             sort_name)
-                else:
-                    things = things.order_by(sort_name,
-                                             sort_year)
+                things = sqs.order_by('sort_name', 'year', 'django_id')
 
         display_name = class_.__name__
         base_name = display_name.lower()
-        item_name = display_name.lower()
+        item_name = class_._meta.verbose_name
 
-        heading = '%s Search Results' % display_name
         # query_string for the link to the advanced search
         query_val['target'] = base_name
         query_val[base_name] = name
 
     elif class_ is Issue:
         item_name = 'issue'
-        if things is None:
+        short_number = table_inline and credit in ('isbn', 'barcode') and \
+            len(_compact_number(name)) < ISBN_BARCODE_MIN_LENGTH
+        if short_number:
+            # too short a text in the ISBN or Barcode tab of
+            # /search/name/: no issue is read
+            things = Issue.objects.none()
+        elif things is None:
             things = Issue.objects.exclude(deleted=True).filter(q_obj) \
-                          .select_related('series__publisher')
+                          .select_related('series__publisher') \
+                          .defer(*ISSUE_LIST_LONG_TEXTS)
         heading = "matching your query for '%s' in %s" % (name, credit)
         # query_string for the link to the advanced search
         query_val['target'] = 'issue'
@@ -427,16 +490,30 @@ def generic_by_name(request, name, q_obj, sort,
             order_by = 'publication_date'
         else:
             order_by = 'issue'
-        if things:
+        # Check for matches without reading them all.
+        if things.exists():
             filter, things = filter_issues(request, things)
             filter_form = filter.form
         else:
             filter_form = None
+        # the rows show the flag of the publisher, the variant and the
+        # publisher code number of the issue: read for the page in a few
+        # queries, not in queries for each row
+        publisher_codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        things = things.prefetch_related(
+          'series__publisher__country', 'variant_of', Prefetch(
+            'code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = table_format(
           things,
           template_name='gcd/bits/tw_sortable_table.html',
           order_by=(order_by))
         template = 'gcd/search/tw_list_sortable.html'
+        if table_inline:
+            template = 'gcd/bits/tw_render_table.html'
+            table.no_export = True
+            table.orderable = False
         context = {'item_name': item_name,
                    'plural_suffix': plural_suffix,
                    'filter_form': filter_form,
@@ -590,6 +667,17 @@ def generic_by_name(request, name, q_obj, sort,
     return paginate_response(request, things, template, vars)
 
 
+def _search_ids(sqs):
+    """
+    Return the ids of all hits of the haystack search sqs, up to the 10000
+    Elasticsearch serves, for the id__in filter of the name searches below;
+    SQL still filters and sorts the table. One request reads them all
+    (search_ids of apps/gcd/elastic_backend_boosting.py): an iteration of
+    sqs asks for 10 hits per request.
+    """
+    return sqs.query.run_ids()
+
+
 def award_search_hx(request):
     if request.method == 'GET':
         return render(request, 'gcd/bits/active_search.html',
@@ -606,8 +694,9 @@ def award_by_name(request, award_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not award_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(award_name)) \
                               .models(Award)
+        things = Award.objects.filter(id__in=_search_ids(sqs))
         return generic_by_name(request, award_name, None, sort, Award,
-                               template, sqs=sqs,
+                               template, things=things,
                                include_template=include_template)
     else:
         q_obj = Q(name__icontains=award_name)
@@ -630,7 +719,7 @@ def publisher_by_name(request, publisher_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not publisher_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(publisher_name)) \
                               .models(Publisher)
-        publisher_ids = sqs.values_list('pk', flat=True)
+        publisher_ids = _search_ids(sqs)
         things = Publisher.objects.filter(id__in=publisher_ids)
         return generic_by_name(request, publisher_name, None, sort, Publisher,
                                things=things, table_inline=table_inline)
@@ -644,7 +733,7 @@ def brand_group_by_name(request, brand_group_name='', sort=ORDER_ALPHA):
     if settings.USE_ELASTICSEARCH and not brand_group_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(brand_group_name)) \
                               .models(BrandGroup)
-        brand_group_ids = sqs.values_list('pk', flat=True)
+        brand_group_ids = _search_ids(sqs)
         things = BrandGroup.objects.filter(id__in=brand_group_ids)
         return generic_by_name(request, brand_group_name, None, sort,
                                BrandGroup, things=things)
@@ -658,7 +747,7 @@ def brand_by_name(request, brand_name='', sort=ORDER_ALPHA):
     if settings.USE_ELASTICSEARCH and not brand_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(brand_name)) \
                               .models(Brand)
-        brand_ids = sqs.values_list('pk', flat=True)
+        brand_ids = _search_ids(sqs)
         things = Brand.objects.filter(id__in=brand_ids)
         return generic_by_name(request, brand_name, None, sort, Brand,
                                things=things)
@@ -671,7 +760,7 @@ def indicia_publisher_by_name(request, ind_pub_name='', sort=ORDER_ALPHA):
     if settings.USE_ELASTICSEARCH and not ind_pub_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(ind_pub_name)) \
                             .models(IndiciaPublisher)
-        ind_pub_ids = sqs.values_list('pk', flat=True)
+        ind_pub_ids = _search_ids(sqs)
         things = IndiciaPublisher.objects.filter(id__in=ind_pub_ids)
         return generic_by_name(request, ind_pub_name, None, sort,
                                IndiciaPublisher, things=things)
@@ -701,7 +790,7 @@ def printer_by_name(request, printer_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not printer_name == '':
         sqs = SearchQuerySet().filter(
           name=GcdNameQuery(printer_name)).models(Printer)
-        printer_ids = sqs.values_list('pk', flat=True)
+        printer_ids = _search_ids(sqs)
         things = Printer.objects.filter(id__in=printer_ids)
         return generic_by_name(request, printer_name, None, sort, Printer,
                                things=things, table_inline=table_inline)
@@ -728,7 +817,7 @@ def creator_by_name(request, creator_name='', sort=ORDER_ALPHA,
         # TODO use name instead ?
         sqs = SearchQuerySet().filter(
           gcd_official_name=GcdNameQuery(creator_name)).models(Creator)
-        creator_ids = sqs.values_list('pk', flat=True)
+        creator_ids = _search_ids(sqs)
         things = Creator.objects.filter(id__in=creator_ids)
         return generic_by_name(request, creator_name, None, sort, Creator,
                                things=things, template=template,
@@ -746,10 +835,13 @@ def creator_membership_by_name(request, creator_membership_name,
         sqs = SearchQuerySet().filter(
             name=GcdNameQuery(creator_membership_name)) \
             .models(CreatorMembership)
+        things = CreatorMembership.objects.filter(id__in=_search_ids(sqs))
         return generic_by_name(request, creator_membership_name, None, sort,
                                CreatorMembership,
                                'gcd/search/creator_membership_list.html',
-                               sqs=sqs)
+                               related=['creator__birth_date',
+                                        'membership_type'],
+                               things=things)
     else:
         q_obj = Q(organization_name__icontains=creator_membership_name)
         return generic_by_name(request, creator_membership_name, q_obj, sort,
@@ -759,59 +851,70 @@ def creator_membership_by_name(request, creator_membership_name,
                                         'membership_type'])
 
 
+def _received_award_recipients():
+    """
+    Return the prefetch of the recipients of received awards, with the
+    records that their names show: the birth date of a creator, the series
+    of an issue, the type and the features of a story. The received award
+    search by name uses it on the database and with Elasticsearch, so that
+    a page loads its recipients with a fixed number of queries.
+    """
+    stories = Story.objects.select_related('type') \
+                           .prefetch_related('feature_name')
+    return GenericPrefetch(
+      'recipient', [Creator.objects.select_related('birth_date'),
+                    Issue.objects.select_related('series'),
+                    stories])
+
+
 def received_award_by_name(request, received_award_name, sort=ORDER_ALPHA):
     if settings.USE_ELASTICSEARCH:
-        sqs = SearchQuerySet().filter(name=GcdNameQuery(received_award_name)) \
-            .models(ReceivedAward)
+        # load the awards of a page, with their recipients, together
+        awards = ReceivedAward.objects.filter(deleted=False) \
+                              .prefetch_related(_received_award_recipients())
+        sqs = RelatedSearchQuerySet() \
+            .filter(name=GcdNameQuery(received_award_name)) \
+            .models(ReceivedAward).load_all() \
+            .load_all_queryset(ReceivedAward, awards)
         return generic_by_name(request, received_award_name, None, sort,
                                ReceivedAward,
-                               'gcd/search/received_award_list.html',
+                               'gcd/search/creator_award_list.html',
                                sqs=sqs)
     else:
         q_obj = Q(award_name__icontains=received_award_name)
         return generic_by_name(request, received_award_name, q_obj, sort,
                                ReceivedAward,
-                               'gcd/search/received_award_list.html')
+                               'gcd/search/creator_award_list.html')
 
 
 def creator_art_influence_by_name(request, creator_art_influence_name,
                                   sort=ORDER_ALPHA):
-    if settings.USE_ELASTICSEARCH:
-        sqs = SearchQuerySet().filter(
-            name=GcdNameQuery(creator_art_influence_name)) \
-            .models(CreatorArtInfluence)
-        return generic_by_name(request, creator_art_influence_name, None, sort,
-                               CreatorArtInfluence,
-                               'gcd/search/creator_art_influence_list.html',
-                               sqs=sqs)
-    else:
-        q_obj = Q(influence_name__icontains=creator_art_influence_name) | \
-                Q(influence_link__gcd_official_name__icontains=
-                  creator_art_influence_name)
-        return generic_by_name(request, creator_art_influence_name, q_obj,
-                               sort, CreatorArtInfluence,
-                               'gcd/search/creator_art_influence_list.html',
-                               related=['creator__birth_date',
-                                        'influence_link'])
+    """
+    Search on the database also with Elasticsearch: the index of these
+    records has no name to search.
+    """
+    q_obj = Q(influence_name__icontains=creator_art_influence_name)
+    q_obj |= Q(
+      influence_link__gcd_official_name__icontains=creator_art_influence_name)
+    return generic_by_name(request, creator_art_influence_name, q_obj,
+                           sort, CreatorArtInfluence,
+                           'gcd/search/creator_art_influence_list.html',
+                           related=['creator__birth_date',
+                                    'influence_link'])
 
 
 def creator_non_comic_work_by_name(request, creator_non_comic_work_name,
                                    sort=ORDER_ALPHA):
-    if settings.USE_ELASTICSEARCH:
-        sqs = SearchQuerySet().filter(
-            name=GcdNameQuery(creator_non_comic_work_name)) \
-            .models(CreatorNonComicWork)
-        return generic_by_name(request, creator_non_comic_work_name, None,
-                               sort, CreatorNonComicWork,
-                               'gcd/search/creator_non_comic_work_list.html',
-                               sqs=sqs)
-    else:
-        q_obj = Q(publication_title__icontains=creator_non_comic_work_name)
-        return generic_by_name(request, creator_non_comic_work_name, q_obj,
-                               sort, CreatorNonComicWork,
-                               'gcd/search/creator_non_comic_work_list.html',
-                               related=['creator__birth_date', 'work_type',
-                                        'work_role'])
+    """
+    Search on the database also with Elasticsearch: the index of these
+    records has no name to search.
+    """
+    q_obj = Q(publication_title__icontains=creator_non_comic_work_name)
+    return generic_by_name(request, creator_non_comic_work_name, q_obj,
+                           sort, CreatorNonComicWork,
+                           'gcd/search/creator_non_comic_work_list.html',
+                           related=['creator__birth_date', 'work_type',
+                                    'work_role'])
 
 
 def story_by_character(request, character, sort=ORDER_ALPHA):
@@ -859,7 +962,7 @@ def character_by_name(request, character_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not character_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(character_name)) \
                               .models(Character)
-        character_ids = sqs.values_list('pk', flat=True)
+        character_ids = _search_ids(sqs)
         things = Character.objects.filter(id__in=character_ids)
         return generic_by_name(request, character_name, None, sort, Character,
                                things=things, table_inline=table_inline)
@@ -883,7 +986,7 @@ def group_by_name(request, group_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not group_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(group_name)) \
                               .models(Group)
-        group_ids = sqs.values_list('pk', flat=True)
+        group_ids = _search_ids(sqs)
         things = Group.objects.filter(id__in=group_ids)
         return generic_by_name(request, group_name, None, sort, Group,
                                things=things, table_inline=table_inline)
@@ -907,8 +1010,13 @@ def universe_by_name(request, universe_name='', sort=ORDER_ALPHA,
                      template='gcd/search/generic_include_list.html'):
     include_template = 'gcd/search/character_base_list.html'
     if settings.USE_ELASTICSEARCH and not universe_name == '':
-        sqs = SearchQuerySet().filter(name=GcdNameQuery(universe_name)) \
-                              .models(Universe)
+        # load the universes of a page, with their multiverses, together
+        universes = Universe.objects.filter(deleted=False) \
+                                    .select_related('verse')
+        sqs = RelatedSearchQuerySet() \
+            .filter(name=GcdNameQuery(universe_name)) \
+            .models(Universe).load_all() \
+            .load_all_queryset(Universe, universes)
         return generic_by_name(request, universe_name, None, sort, Universe,
                                template, sqs=sqs,
                                include_template=include_template)
@@ -935,7 +1043,7 @@ def feature_by_name(request, feature_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not feature_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(feature_name)) \
                               .models(Feature)
-        feature_ids = sqs.values_list('pk', flat=True)
+        feature_ids = _search_ids(sqs)
         things = Feature.objects.filter(id__in=feature_ids)
         return generic_by_name(request, feature_name, None, sort, Feature,
                                things=things, table_inline=table_inline)
@@ -962,7 +1070,7 @@ def story_arc_by_name(request, story_arc_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not story_arc_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(story_arc_name)) \
                               .models(StoryArc)
-        story_arc_ids = sqs.values_list('pk', flat=True)
+        story_arc_ids = _search_ids(sqs)
         things = StoryArc.objects.filter(id__in=story_arc_ids)
         return generic_by_name(request, story_arc_name, None, sort, StoryArc,
                                template=template, things=things,
@@ -1125,23 +1233,6 @@ def series_search_hx(request):
     return series_by_name(request, series_name, table_inline=True)
 
 
-_SERIES_SEARCH_ID_BATCH_SIZE = 500
-
-
-def _series_search_ids(series_name):
-    """Read matching IDs in batches; SQL still filters and sorts the table."""
-    matches = SearchQuerySet().filter(name=GcdNameQuery(series_name)) \
-                              .models(Series).values_list('pk', flat=True)
-    batch_size = _SERIES_SEARCH_ID_BATCH_SIZE
-    ids = matches[0:batch_size]
-    # The first slice also loads the backend's hit count. Bound the last
-    # slice by it rather than asking Elasticsearch past its result window.
-    total = matches.count()
-    for start in range(batch_size, total, batch_size):
-        ids.extend(matches[start:min(start + batch_size, total)])
-    return ids
-
-
 def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                    template='gcd/search/series_list.html', table_inline=False):
     table_relations = ('publisher__country', 'publication_type',
@@ -1149,7 +1240,9 @@ def series_by_name(request, series_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and series_name:
         # Do not add joins to the paginated SELECT: they can reorder rows
         # that tie on the table's existing sort keys.
-        things = Series.objects.filter(id__in=_series_search_ids(series_name)) \
+        sqs = SearchQuerySet().filter(name=GcdNameQuery(series_name)) \
+                              .models(Series)
+        things = Series.objects.filter(id__in=_search_ids(sqs)) \
                                .prefetch_related(*table_relations)
     else:
         things = Series.objects.exclude(deleted=True)
@@ -1177,8 +1270,8 @@ def series_and_issue(request, series_name, issue_nr, sort=ORDER_ALPHA):
         search_term = '"' + series_name + ' ' + issue_nr + '"'
         sqs = SearchQuerySet().filter(title=GcdNameQuery(search_term)) \
                               .models(Issue)
-        issue_ids = sqs.values_list('pk', flat=True)
-        things = Issue.objects.filter(id__in=issue_ids)
+        issue_ids = _search_ids(sqs)
+        things = Issue.objects.filter(id__in=issue_ids, deleted=False)
     else:
         things = Issue.objects.exclude(deleted=True) \
                     .filter(series__name__exact=series_name) \
@@ -1218,14 +1311,32 @@ def issue_by_isbn_hx(request):
                       {'object_name': 'ISBN',
                        'object_type': 'isbn'})
     isbn = request.POST['search']
-    return issue_by_isbn(request, isbn,
-                         template='gcd/search/issue_base_list.html')
+    return issue_by_isbn(request, isbn, table_inline=True)
 
 
-def issue_by_isbn(request, isbn, sort=ORDER_ALPHA):
-    q_obj = compute_isbn_qobj(isbn, '', 'icontains')
+def issue_by_isbn(request, isbn, sort=ORDER_ALPHA, table_inline=False):
+    """
+    List the issues of an ISBN, for the top search bar (/isbn/<isbn>/) and
+    the ISBN tab of /search/name/ (table_inline). A valid ISBN is matched
+    whole, as ISBN-10 and ISBN-13, and at the start of valid_isbn: 1 of 11
+    starts of an ISBN with 9 or 10 digits is by chance a valid SBN or
+    ISBN-10 (978-0-7851-9). The top search bar finds any other text at any
+    place in valid_isbn. The tab asks while the user types: it finds the
+    text, hyphens and spaces removed, only at the start of valid_isbn, and
+    generic_by_name reads no issue for fewer than ISBN_BARCODE_MIN_LENGTH
+    characters.
+    """
+    number = _compact_number(isbn)
+    if table_inline:
+        q_obj = compute_isbn_qobj(number, '', 'istartswith')
+    else:
+        q_obj = compute_isbn_qobj(isbn, '', 'icontains')
+    if stdisbn.is_valid(isbn):
+        q_obj |= Q(valid_isbn__istartswith=number)
+    if not table_inline:
+        q_obj = _issues_by_number('valid_isbn', q_obj)
     return generic_by_name(request, isbn, q_obj, sort, class_=Issue,
-                           credit="isbn")
+                           credit="isbn", table_inline=table_inline)
 
 
 def issue_by_isbn_name(request, isbn, sort=ORDER_ALPHA):
@@ -1243,14 +1354,25 @@ def issue_by_barcode_hx(request):
                       {'object_name': 'Barcode',
                        'object_type': 'barcode'})
     barcode = request.POST['search']
-    return issue_by_barcode(request, barcode,
-                            template='gcd/search/issue_base_list.html')
+    return issue_by_barcode(request, barcode, table_inline=True)
 
 
-def issue_by_barcode(request, barcode, sort=ORDER_ALPHA):
-    q_obj = Q(barcode__icontains=barcode)
+def issue_by_barcode(request, barcode, sort=ORDER_ALPHA, table_inline=False):
+    """
+    List the issues of a barcode, for the top search bar
+    (/barcode/<barcode>/) and the Barcode tab of /search/name/
+    (table_inline). The top search bar finds the text at any place in the
+    barcode, so also a second barcode after a semicolon. The tab asks
+    while the user types: it finds the text, hyphens and spaces removed,
+    only at the start of the barcode, and generic_by_name reads no issue
+    for fewer than ISBN_BARCODE_MIN_LENGTH characters.
+    """
+    if table_inline:
+        q_obj = Q(barcode__istartswith=_compact_number(barcode))
+    else:
+        q_obj = _issues_by_number('barcode', Q(barcode__icontains=barcode))
     return generic_by_name(request, barcode, q_obj, sort, class_=Issue,
-                           credit="barcode")
+                           credit="barcode", table_inline=table_inline)
 
 
 def issue_by_barcode_name(request, barcode, sort=ORDER_ALPHA):
