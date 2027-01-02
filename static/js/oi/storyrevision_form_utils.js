@@ -157,3 +157,53 @@ $(document).ready(function() {
     // rendered as selected <option>s.
     $(featureSelect).trigger('change');
 });
+
+// Hide the rows of the fields that do not apply to the sequence type, except
+// while one of their fields holds a value, so that old values can be removed.
+$(function() {
+    var type = $('#id_type'),
+        hiddenRows = type.data('hidden-rows');
+    if (!hiddenRows) {
+        return;
+    }
+    var form = type.closest('form'),
+        valueInputs = 'input[type=text], input[type=checkbox]:checked, ' +
+                      'select, textarea';
+
+    // a name is a form field or the data-field of a row
+    function rows(name) {
+        return form.find('[name="' + name + '"]').closest('tr')
+            .add(form.find('tr[data-field="' + name + '"]'));
+    }
+
+    function hasValue(name) {
+        return rows(name).find(valueInputs).filter(function() {
+            var value = $(this).val();
+            return value !== null && value.length > 0;
+        }).length > 0;
+    }
+
+    // only the rows hidden here are shown again, rows hidden by other parts
+    // of the form stay hidden
+    var hiddenForType = $();
+    function showRows() {
+        hiddenForType.show();
+        hiddenForType = $();
+        // the types not listed hide the rows of 'other', no type hides none
+        var groups = hiddenRows[type.val()] ||
+                     (type.val() ? hiddenRows.other : []);
+        $.each(groups, function(i, group) {
+            if (!group[1].some(hasValue)) {
+                $.each(group[0], function(j, name) {
+                    var shown = rows(name).filter(function() {
+                        return this.style.display !== 'none';
+                    });
+                    hiddenForType = hiddenForType.add(shown.hide());
+                });
+            }
+        });
+    }
+
+    type.on('change', showRows);
+    showRows();
+});
