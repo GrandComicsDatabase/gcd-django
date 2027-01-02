@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+from html import unescape
 from html.parser import HTMLParser
 
 import polib
@@ -70,6 +71,79 @@ console.log(JSON.stringify(searches.map((search) => {
   return anchors.map((link) => link.href)
 })))
 """
+
+
+# Opens both menus of the bar and the language menu, gives the event of stdin
+# to the listeners of the window; prints which of the three are still open.
+OUTSIDE = """
+const [script, type, pointerType, place] = JSON.parse(
+  require('fs').readFileSync(0, 'utf8'))
+const listeners = {}
+const menus = {}
+const target = {closest: (names) => names.split(', ').includes(place)}
+for (const name of ['.navigation-menu', '.dropdown-menu', '.language-menu']) {
+  const menu = {
+    open: true,
+    contains: () => place === name,
+    addEventListener: () => {},
+    classList: {
+      add: () => { menu.open = false },
+      toggle: () => { menu.open = !menu.open },
+    },
+  }
+  menus[name] = menu
+}
+global.window = {addEventListener: (name, listener) => {
+  listeners[name] = listener
+}}
+global.document = {
+  addEventListener: (name, listener) => listener(),
+  querySelectorAll: (name) => name in menus ? [menus[name]] : [],
+}
+require('vm').runInThisContext(script)
+if (listeners[type]) listeners[type]({type, pointerType, target})
+console.log(JSON.stringify(
+  Object.keys(menus).filter((name) => menus[name].open)))
+"""
+
+# Runs the script of the name search from the address of stdin; prints the
+# address after each step [tab, word], as htmx tells of it.
+NAME_SEARCH = """
+const [script, start, steps] = JSON.parse(
+  require('fs').readFileSync(0, 'utf8'))
+const listeners = {}
+let field = null
+global.location = {search: start}
+global.history = {state: null, replaceState: (state, title, address) => {
+  location.search = new URL(address, 'http://site/search/name/').search
+}}
+global.document = {getElementById: () => ({
+  addEventListener: (name, listener) => { listeners[name] = listener },
+  querySelector: () => field,
+})}
+require('vm').runInThisContext(script)
+listeners['htmx:beforeRequest']()
+console.log(JSON.stringify(steps.map(([event, tab, value]) => {
+  field = {value, getAttribute: () => `/${tab}/search/`}
+  listeners[event]()
+  return location.search
+})))
+"""
+
+
+def _node(program, *values):
+    """What the program prints for the values, run by node."""
+    result = subprocess.run(
+        [shutil.which('node'), '-e', program], capture_output=True,
+        input=json.dumps(values), text=True)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def _script(content):
+    """The first script inside the markup."""
+    return re.search(r'<script type="text/javascript">(.*?)</script>',
+                     content, re.S).group(1)
 
 
 class _MenuParser(HTMLParser):
@@ -259,31 +333,58 @@ def test_choice_keeps_the_address_changed_after_the_page_opened(client):
     the links follow the address of that moment.
     The links to the start page, on the page of a form, stay as they are.
     """
-    script = re.search(r'<script type="text/javascript">(.*?)</script>',
-                       render_to_string('gcd/bits/tw_search_bar.html',
-                                        request=client.get('/').wsgi_request),
-                       re.S).group(1)
-    links = {'it': '?lang=it', 'de': '/?lang=de'}
+    script = _script(render_to_string(
+        'gcd/bits/tw_search_bar.html', request=client.get('/').wsgi_request))
 
-    result = subprocess.run(
-        [shutil.which('node'), '-e', OPEN_MENU], capture_output=True,
-        input=json.dumps([script, ['', '?issue_number=1&lang=sv',
-                                   '?issue_number=2'], links]),
-        text=True)
-
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == [
+    assert _node(OPEN_MENU, script,
+                 ['', '?issue_number=1&lang=sv', '?issue_number=2'],
+                 {'it': '?lang=it', 'de': '/?lang=de'}) == [
         ['http://site/page/?lang=it', 'http://site/?lang=de'],
         ['http://site/page/?issue_number=1&lang=it', 'http://site/?lang=de'],
         ['http://site/page/?issue_number=2&lang=it', 'http://site/?lang=de']]
 
 
+ALL_OPEN = ['.navigation-menu', '.dropdown-menu', '.language-menu']
+
+
 @pytest.mark.django_db
-def test_name_search_is_in_the_language(client, settings, tmp_path):
-    """The tabs and the field of the name search have marked texts."""
-    texts = ['Barcode', 'Characters', 'Creators', 'Groups', 'ISBN',
-             'Printers', 'Publishers', 'Story Arcs', 'Search:', 'Search',
-             'Begin Typing To Search...', 'Searching...']
+@pytest.mark.parametrize('event, pointer, place, still_open', [
+    ('click', 'mouse', '', []),
+    ('click', 'mouse', '.language-menu', ['.language-menu']),
+    ('click', 'mouse', '.navigation-menu',
+     ['.navigation-menu', '.dropdown-menu']),
+    ('click', 'mouse', '.dropdown-toggle', []),
+    ('pointerup', 'touch', '', []),
+    ('pointerup', 'touch', '.language-menu', ['.language-menu']),
+    ('pointerup', 'touch', '.dropdown-toggle', ALL_OPEN),
+    ('pointerup', 'touch', '.mobile-menu-button-gcd-md', ALL_OPEN),
+    ('pointerup', 'mouse', '', ALL_OPEN),
+])
+def test_click_or_tap_outside_closes_the_menus(
+        client, event, pointer, place, still_open):
+    """
+    A tap on the plain page gives no click in Safari on a phone, only the
+    end of the touch. A button gets its click there too and turns its menu
+    by it; the mouse closes the menus by its click only.
+    """
+    script = _script(render_to_string(
+        'gcd/bits/tw_search_bar.html', request=client.get('/').wsgi_request))
+
+    assert _node(OUTSIDE, script, event, pointer, place) == still_open
+
+
+@pytest.fixture
+def italian(settings, tmp_path):
+    """Makes an Italian catalog of the texts, '[it] ' before each."""
+    def catalog(*texts):
+        """The catalog takes the place of the folder locale."""
+        _catalog(texts, tmp_path)
+        settings.LOCALE_PATHS = [str(tmp_path)]
+    return catalog
+
+
+def _catalog(texts, tmp_path):
+    """Compile the Italian catalog of the texts."""
     catalog = polib.POFile()
     catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
     for text in texts:
@@ -291,12 +392,140 @@ def test_name_search_is_in_the_language(client, settings, tmp_path):
     folder = tmp_path / 'it' / 'LC_MESSAGES'
     folder.mkdir(parents=True)
     catalog.save_as_mofile(str(folder / 'django.mo'))
-    settings.LOCALE_PATHS = [str(tmp_path)]
+
+
+@pytest.mark.django_db
+def test_name_search_is_in_the_language(client, italian):
+    """The tabs, the field and the title of the name search are marked."""
+    texts = ['Barcode', 'Characters', 'Creators', 'Groups', 'ISBN',
+             'Printers', 'Publishers', 'Story Arcs', 'Search:', 'Search',
+             'Begin Typing To Search...', 'Searching...']
+    italian(*texts)
 
     content = client.get('/creator/search/?lang=it').content.decode()
 
     shown = re.findall(r'\[it\] ([^<"\n]+)', content)
     assert sorted(shown) == sorted(texts)
+    page = client.get('/search/name/?lang=it').content.decode()
+    title = re.search(r'<title>(.*?)</title>', page, re.S).group(1)
+    assert title.split() == ['GCD', '::', '[it]', 'Search']
+
+
+@pytest.mark.django_db
+def test_heading_says_language_in_the_language(client, italian):
+    """A screen reader hears what the button is for, in Italian."""
+    italian('Language')
+
+    menu = _menu(client.get('/privacy/?lang=it').content)
+
+    assert menu.headings[0]['aria-label'] == '[it] Language: Italiano'
+
+
+NAME_SEARCHES = {
+    'barcode': 'Barcode', 'character': 'Characters', 'creator': 'Creators',
+    'group': 'Groups', 'isbn': 'ISBN', 'printer': 'Printers',
+    'publisher': 'Publishers', 'story_arc': 'Story Arcs'}
+
+
+def _first_request(content):
+    """The address that the name search asks for when it opens."""
+    return unescape(re.search(
+        r'id="tabs" hx-get="([^"]*)"', content.decode()).group(1))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('tab', NAME_SEARCHES)
+def test_name_search_opens_again_with_its_tab_and_word(client, tab):
+    """The address brings back the tab, the word and, once, the results."""
+    word = 'a&b "c"+/é'
+    page = client.get('/search/name/', {
+        'tab': tab, 'search': word, 'lang': 'it'})
+
+    address = _first_request(page.content)
+    assert address.split('?')[0] == '/%s/search/' % tab
+    response = client.get(address)
+    content = response.content.decode()
+
+    assert response.wsgi_request.GET['search'] == word
+    field = re.search(r'<input [^>]*name="search".*?>', content, re.S).group()
+    assert unescape(re.search(r'value="([^"]*)"', field).group(1)) == word
+    assert 'hx-post="/%s/search/"' % tab in field
+    assert 'hx-trigger="keyup changed delay:500ms, load"' in field
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('query', ['', '?tab=', '?tab=/evil/', '?tab=xx'])
+def test_name_search_opens_on_the_creators(client, query):
+    """Without a tab of the page it opens as before and asks no results."""
+    address = _first_request(client.get('/search/name/' + query).content)
+    assert address.split('?')[0] == '/creator/search/'
+
+    content = client.get(address).content.decode()
+
+    assert 'hx-trigger="keyup changed delay:500ms"' in content
+    assert 'value=""' in content
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('tab, name', NAME_SEARCHES.items())
+def test_open_tab_has_its_own_colour(client, tab, name):
+    """Only the tab in use is darker than the others."""
+    content = client.get('/%s/search/' % tab).content.decode()
+
+    dark = [link for link in re.findall(r'<a .*?</a>', content, re.S)
+            if re.search(r'[\s"]bg-blue-200', link)]
+    assert len(dark) == 1
+    assert '>%s<' % name in dark[0]
+
+
+@pytest.mark.django_db
+def test_address_follows_the_name_search(client):
+    """
+    The word is in the address when its results are asked for, the tab when
+    it opens: the links of the language menu keep both.
+    """
+    content = client.get('/search/name/').content.decode()
+    script = _script(content[content.index('id="tabs"'):])
+
+    asks, opens = 'htmx:beforeRequest', 'htmx:afterSwap'
+    assert _node(NAME_SEARCH, script, '?lang=it', [
+        [opens, 'creator', ''], [asks, 'creator', 'a&b'],
+        [opens, 'creator', 'a&b'], [asks, 'creator', ''],
+        [opens, 'story_arc', ''], [asks, 'story_arc', 'Zagor']]) == [
+        '?lang=it&tab=creator', '?lang=it&tab=creator&search=a%26b',
+        '?lang=it&tab=creator&search=a%26b', '?lang=it&tab=creator',
+        '?lang=it&tab=story_arc', '?lang=it&tab=story_arc&search=Zagor']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('language, name', [
+    ('fr', 'Français'), ('es', 'Español')])
+def test_page_in_a_language_outside_the_list(client, language, name):
+    """The heading names the language of the page, the list all the six."""
+    menu = _menu(client.get('/privacy/?lang=%s' % language).content)
+
+    assert menu.headings[0]['aria-label'].endswith(': ' + name)
+    assert list(menu.names.items()) == list(OWN_NAMES.items())
+
+
+@pytest.mark.django_db
+def test_page_in_an_unknown_language_is_in_english(client):
+    """No text has a translation into a language that does not exist."""
+    menu = _menu(client.get('/privacy/?lang=xx').content)
+
+    assert menu.headings[0]['aria-label'] == 'Language: English'
+    assert 'en' not in menu.names
+
+
+@pytest.mark.django_db
+def test_list_pushes_down_the_mobile_menu(client):
+    """In the mobile menu the list covers nothing, in the bar it floats."""
+    content = client.get('/').content.decode()
+
+    lists = re.findall(r'<details class="language-menu.*?</summary>\s*'
+                       r'<div([^>]*)>', content, re.S)
+
+    assert ['absolute' in attributes for attributes in lists] == [False, True]
 
 
 @pytest.mark.django_db
@@ -340,6 +569,15 @@ def test_search_engines_read_each_page_once():
     assert not left_out('/series/1/')
     assert not left_out('/series/1/?page=2')
     assert not left_out('/?lang=it')
+
+
+@pytest.mark.django_db
+def test_search_engines_find_the_start_pages(client):
+    """Only the menu links to them, and a robot may follow its links."""
+    content = client.get('/').content.decode()
+
+    assert 'href="?lang=it"' in content
+    assert 'nofollow' not in content
 
 
 @pytest.mark.django_db
