@@ -81,7 +81,7 @@ from apps.oi.models import (
     AwardRevision, ReceivedAwardRevision, IssueCreditRevision,
     StoryCreditRevision, StoryCharacterRevision, StoryGroupRevision,
     StoryArcRevision, StoryArcRelationRevision, CreatorRevision,
-    CreatorMembershipRevision,
+    CreatorMembershipRevision, get_keywords, on_sale_date_fields,
     CreatorArtInfluenceRevision, CreatorNonComicWorkRevision,
     CreatorSchoolRevision, CreatorDegreeRevision, CreatorRelationRevision,
     FeatureRevision, FeatureLogoRevision, UniverseRevision,
@@ -2679,6 +2679,13 @@ def init_added_variant(form_class, initial, issue, revision=False):
         initial['indicia_printer'] = issue.indicia_printer.all()
     if issue.indicia_publisher:
         initial['indicia_publisher'] = issue.indicia_publisher.id
+    if not revision:
+        # A revision holds the keywords as text and the date in its parts.
+        initial['keywords'] = get_keywords(issue)
+        on_sale_date = initial.pop('on_sale_date')
+        if on_sale_date:
+            (initial['year_on_sale'], initial['month_on_sale'],
+             initial['day_on_sale']) = on_sale_date_fields(on_sale_date)
     initial['variant_name'] = ''
     if revision:
         issue = issue.issue
@@ -3346,18 +3353,27 @@ def _display_bulk_issue_form(request, series, form, credits_formset,
 def compare_issues_copy(request, issue_revision_id, issue_id):
     revision = get_object_or_404(IssueRevision, id=issue_revision_id)
     issue = get_object_or_404(Issue, id=issue_id)
+    if request.user != revision.changeset.indexer:
+        return render_error(
+          request,
+          'Only the reservation holder may access this page.')
+    if revision.changeset.state != states.OPEN:
+        return render_error(
+          request, 'This changeset is no longer open for editing.')
     compare_revision = issue.revisions.filter(
       changeset__state=5,
       next_revision=None) | issue.revisions.filter(
       changeset__state=5,
       next_revision__changeset__state__lt=5)
     compare_revision = compare_revision.get()
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'edit', kwargs={'id': revision.changeset_id}))
+
+    field_list = [field for field in revision.field_list()
+                  if field not in ('after', 'number')]
     if request.method != 'POST':
         revision.compare_changes(compare_revision=compare_revision)
-        field_list = revision.field_list()
-        if 'after' in field_list:
-            field_list.remove('after')
-        field_list.remove('number')
         return oi_render(
           request, 'oi/edit/compare_and_copy.html',
           {
@@ -3366,29 +3382,11 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
            'field_list': field_list
           }
         )
-    if 'cancel' in request.POST:
-        return HttpResponseRedirect(urlresolvers.reverse(
-          'edit', kwargs={'id': revision.changeset_id}))
 
     selected_fields = request.POST.getlist('field_to_copy')
-    fields_to_copy = revision._get_single_value_fields().copy()
-    fields_to_copy.update(revision._get_meta_fields())
-    fields_to_set = revision._get_multi_value_fields()
-    for field in selected_fields:
-        # single value fields
-        if field in fields_to_copy:
-            setattr(revision, field, getattr(compare_revision, field))
-        # m2m fields
-        if field in fields_to_set:
-            getattr(revision, field).clear()
-            getattr(revision, field).add(*list(getattr(compare_revision,
-                                                       field).all()))
-    if 'year_on_sale' in selected_fields:
-        revision.year_on_sale = compare_revision.year_on_sale
-    if 'month_on_sale' in selected_fields:
-        revision.month_on_sale = compare_revision.month_on_sale
-    if 'day_on_sale' in selected_fields:
-        revision.day_on_sale = compare_revision.day_on_sale
+    revision.copy_fields_from(
+      compare_revision,
+      [field for field in field_list if field in selected_fields])
     revision.save()
 
     if 'editing' in selected_fields:
@@ -4158,7 +4156,8 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
         indexer.can_reserve
 
     Notes:
-        - Only the changeset indexer can access this page
+        - Only the changeset indexer can access this page, and only while
+          the changeset is open
         - Handles copying of:
             - Single-value fields
             - Multi-value (m2m) fields
@@ -4175,6 +4174,9 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
         return render_error(
           request,
           'Only the reservation holder may access this page.')
+    if revision.changeset.state != states.OPEN:
+        return render_error(
+          request, 'This changeset is no longer open for editing.')
     if story_id:
         story = get_object_or_404(Story, id=story_id)
         compare_revision = story.revisions.filter(
