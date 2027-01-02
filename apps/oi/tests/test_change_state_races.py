@@ -19,13 +19,14 @@ from django.utils import timezone
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (
-    Changeset, PublisherRevision, CTYPES, _get_revision_lock)
+    Changeset, IssueRevision, PublisherRevision, CTYPES, IMP_APPROVER_VALUE,
+    _get_revision_lock)
 from apps.oi.tests.lock_waits import wait_for_lock_waits
 
 
 @pytest.mark.django_db(transaction=True)
 def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
-                                          any_country):
+                                          any_added_issue, any_country):
     """
     Two submits of one change, a submit and the sweep of old
     reservations, then two sweeps reach the change at the same moment:
@@ -126,6 +127,130 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
     for change in changes:
         change.refresh_from_db()
         assert change.approver == winner
+
+    # An editor ticks the away box while the indexer submits a change that
+    # this editor sent back, then while an indexer discards one: both wait
+    # for the change and not for each other. Whichever comes first, the
+    # submitted change ends in the general queue with one comment of the
+    # editor, and the discarded one stays discarded.
+    assigned.refresh_from_db()
+    assigned.discard(mentor)
+    editor = _editor('away_editor', any_country)
+    change = _open_change(any_indexer, any_added_publisher)
+    Changeset.objects.filter(id=change.id).update(approver=editor)
+
+    responses = _behind_held_row(
+      change, _tick_away(editor),
+      lambda: first.post(reverse('submit', kwargs={'id': change.id}), data))
+
+    assert [response.status_code for response in responses] == [302, 302]
+    change.refresh_from_db()
+    assert (change.state, change.approver) == (states.PENDING, None)
+    assert change.comments.filter(commenter=editor).count() == 1
+
+    change.discard(any_indexer)
+    editor = _editor('other_away_editor', any_country)
+    change = _open_change(any_indexer, any_added_publisher)
+    Changeset.objects.filter(id=change.id).update(approver=editor)
+    results = [None]
+    thread = threading.Thread(target=_run,
+                              args=(results, 0, _tick_away(editor)))
+
+    with _held_then_discarded(change):
+        thread.start()
+        wait_for_lock_waits('oi_changeset')
+    thread.join(60)
+
+    assert results[0].status_code == 302
+    assert Indexer.objects.get(user=editor).is_away is True
+    change.refresh_from_db()
+    assert (change.state, change.approver) == (states.DISCARDED, editor)
+    assert not change.comments.filter(commenter=editor).exists()
+    assert Indexer.objects.get(user=editor).imps == IMP_APPROVER_VALUE
+
+    # The sweep of old reservations and then the tick of an editor reach
+    # an older issue change and a newer publisher change of this editor,
+    # while another request holds the newer one, then the older one: both
+    # take the older one first, so neither holds one while it waits for
+    # the other.
+    for name, held_one in (('third_away_editor', 1),
+                           ('fourth_away_editor', 0)):
+        editor = _editor(name, any_country)
+        old = timezone.now() - timedelta(weeks=52)
+        older = Changeset.objects.create(indexer=any_indexer,
+                                         state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+        IssueRevision.clone(data_object=any_added_issue, changeset=older)
+        newer = _open_change(any_indexer, any_added_publisher)
+        both = Changeset.objects.filter(id__in=(older.id, newer.id))
+        both.update(approver=editor, created=old)
+        older.issuerevisions.update(modified=old)
+
+        responses = _behind_held_row(
+          (older, newer)[held_one],
+          lambda: sweeper.get(reverse('clear_issues')), _tick_away(editor))
+
+        assert [response.status_code for response in responses] == [200, 302]
+        assert Indexer.objects.get(user=editor).is_away is True
+        assert set(both.values_list('state', flat=True)) == \
+            {states.DISCARDED}
+
+    # An editor unassigns a change and ticks the away box at the same
+    # moment: the tick finds the change no longer with this editor and
+    # leaves it as it is, with the one comment of the editor.
+    editor = _editor('fifth_away_editor', any_country)
+    change = _open_change(any_indexer, any_added_publisher)
+    Changeset.objects.filter(id=change.id).update(approver=editor,
+                                                  state=states.REVIEWING)
+    unassigning = _client(editor)
+
+    responses = _behind_held_row(
+      change,
+      lambda: unassigning.post(reverse('release', kwargs={'id': change.id}),
+                               {'comments': 'Unassigned.'}),
+      _tick_away(editor))
+
+    assert [response.status_code for response in responses] == [302, 302]
+    assert Indexer.objects.get(user=editor).is_away is True
+    change.refresh_from_db()
+    assert (change.state, change.approver) == (states.PENDING, None)
+    assert list(change.comments.values_list('text', flat=True)) == \
+        ['Unassigned.']
+
+    # The sweep writes the user of an older change, as its indexer or as
+    # the mentor who gets it, and then comes to a newer change, sent back
+    # by the same editor, who holds it while the tick writes that user:
+    # the sweep waits for the editor with no user row of its own.
+    change.discard(any_indexer)
+    for name, mentoring in (('sixth_away_editor', False),
+                            ('seventh_away_editor', True)):
+        editor = _editor(name, any_country)
+        indexer = editor
+        if mentoring:
+            indexer = User.objects.create_user('mentored')
+            Indexer.objects.create(user=indexer, country=any_country,
+                                   is_new=True, mentor=editor)
+        older = _open_change(indexer, any_added_publisher, weeks=52)
+        older.publisherrevisions.update(name='Changed')
+        newer = Changeset.objects.create(indexer=any_indexer,
+                                         state=states.OPEN, approver=editor,
+                                         change_type=CTYPES['issue'])
+        IssueRevision.clone(data_object=any_added_issue, changeset=newer)
+        Changeset.objects.filter(id=newer.id).update(created=old)
+        newer.issuerevisions.update(modified=old)
+
+        responses = _behind_held_row(
+          editor, _tick_away(editor),
+          lambda: sweeper.get(reverse('clear_issues')))
+
+        assert [response.status_code for response in responses] == [302, 200]
+        assert Indexer.objects.get(user=editor).is_away is True
+        older.refresh_from_db()
+        assert (older.state, older.approver) == (
+          (states.REVIEWING, editor) if mentoring else (states.PENDING, None))
+        newer.refresh_from_db()
+        assert (newer.state, newer.approver) == (states.DISCARDED, None)
+        older.discard(indexer)
 
 
 @pytest.mark.django_db
@@ -271,6 +396,18 @@ def _editor(name, country):
     return editor
 
 
+def _tick_away(editor):
+    """A call that sends the profile page of editor with the box ticked."""
+    client = _client(editor)
+    return lambda: client.post(
+      reverse('edit_profile', kwargs={'user_id': editor.id}),
+      {'email': 'editor@example.com', 'first_name': 'Some',
+       'last_name': 'Editor', 'country': editor.indexer.country_id,
+       'seen_privacy_policy': 'on', 'issue_detail': 1, 'cache_size': 3,
+       'variant_threshold': 6, 'reprint_threshold': 5, 'items_per_page': -1,
+       'is_away': 'on'})
+
+
 def _new_indexer_with_pending(name, country):
     """A new indexer without a mentor, and two pending changes of theirs."""
     mentee = User.objects.create_user(name, password=name)
@@ -318,8 +455,9 @@ def _assert_one_state_change(changeset, state):
 
 def _behind_held_row(row, *calls):
     """
-    Hold row, start calls in threads, release it once each of them waits
-    for it, and return their results.
+    Hold row, start calls in threads, each once the one before it waits,
+    release row once all of them wait, and return their results.  A call
+    waits for row, or for a change that another call holds.
     """
     held, release = threading.Event(), threading.Event()
     holder = threading.Thread(target=_hold, args=(row, held, release))
@@ -329,9 +467,11 @@ def _behind_held_row(row, *calls):
     threads = [threading.Thread(target=_run, args=(results, index, call))
                for index, call in enumerate(calls)]
     try:
-        for thread in threads:
+        for count, thread in enumerate(threads, 1):
             thread.start()
-        wait_for_lock_waits(type(row)._meta.db_table, len(calls))
+            wait_for_lock_waits(type(row)._meta.db_table, count,
+                                other=None if isinstance(row, Changeset)
+                                else Changeset._meta.db_table)
     finally:
         release.set()
         holder.join(30)

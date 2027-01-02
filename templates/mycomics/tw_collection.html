@@ -55,6 +55,9 @@
       <input type="hidden" name="sort" value="{{ request.GET.sort }}">
     {% endif %}
       {{ filter.form }}
+    {% if share_key %}
+      <input type="hidden" name="key" value="{{ share_key }}">
+    {% endif %}
       <input class="btn-blue-editing mx-0 w-full" type="submit"
              value="{% trans 'Submit' %}">
     </form>
@@ -79,6 +82,15 @@
       <a class="btn-blue-editing w-48" href="{{ needed_covers_url }}">
         {% trans "Needed Covers" %}</a>
     </div>
+    {% if share_url %}
+    <div class="mt-1">
+      <label for="share-url">
+        {% trans "Anyone with this secret link can view the collection:" %}
+      </label>
+      <input type="text" id="share-url" class="w-full" readonly
+             onclick="this.select()" value="{{ share_url }}">
+    </div>
+    {% endif %}
   {% endif %}
   </div>
 </div>

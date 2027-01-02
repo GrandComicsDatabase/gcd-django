@@ -1247,15 +1247,12 @@ def _located(site, field, user):
 
 
 @pytest.mark.parametrize('field', ['location', 'purchase_location'])
-@pytest.mark.parametrize('reader', ['owner', 'reader'])
-def test_arrows_step_through_the_items_of_a_location(client, site, reader,
-                                                     field):
+def test_arrows_step_through_the_items_of_a_location(client, site, field):
     """The items of a location of the owner are a list like those of any
-    other filter, for every reader of the collection."""
-    site.have.public = True
+    other filter. Only the owner sees locations; what another reader gets
+    is in test_share_link.py."""
     location = _located(site, field, site.owner)
-    client.force_login(getattr(site, reader))
-    _per_page(getattr(site, reader), 1)
+    _per_page(site.owner, 1)
     response = _filter(client, site.have, field, location)
     assert _shown(response) == ['Alpha']
     page = _to_item(client, response, site.items['Alpha'])

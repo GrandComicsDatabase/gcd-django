@@ -2,9 +2,13 @@
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
+from django.db.models import Exists, OuterRef, Prefetch, \
+                             prefetch_related_objects
+from django.db.models.functions import Coalesce
+from django.forms import DateInput
 import django.urls as urlresolvers
 from django.utils.html import conditional_escape as esc
-from django.utils.html import escape, format_html
+from django.utils.html import escape, format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
@@ -109,6 +113,10 @@ class Collection(models.Model):
     public = models.BooleanField(
       default=False,
       verbose_name="collection is public and can be viewed by all")
+    # Key of the secret link that lets anyone with it view the collection,
+    # empty without a link. The collection form creates and drops it.
+    share_key = models.CharField(max_length=64, blank=True, default='',
+                                 editable=False)
 
     # Configuration of fields used - notes and keywords are assumed to be
     # always 'on'.
@@ -205,6 +213,23 @@ class PurchaseLocation(models.Model):
         return str(self.name)
 
 
+def variant_label(issue):
+    """
+    Return what tells the issue apart from the others of the list: its
+    number and variant name, as its own page writes them after the
+    series; the series name for an issue that shows neither. A variant
+    kept in another series than its base issue also starts with its
+    series, so variants with the same number and variant name in two
+    series stay apart.
+    """
+    descriptor = issue.issue_page_descriptor
+    if not descriptor:
+        return issue.series.name
+    if issue.variant_of_id and issue.variant_of.series_id != issue.series_id:
+        return '%s %s' % (issue.series.name, descriptor)
+    return descriptor
+
+
 class CollectionItem(models.Model):
     """Class for keeping record of particular item in user's collection."""
 
@@ -282,6 +307,16 @@ class CollectionItem(models.Model):
     def get_absolute_url(self, collection):
         return urlresolvers.reverse('view_item', kwargs={'item_id': self.id,
                                     'collection_id': collection.id})
+
+    def added_variants(self):
+        """The variants that the "Variants Added Since" filter of the
+        collection page found for the issue of the item, each with its
+        label; none on a page without that filter, and never a query."""
+        if not hasattr(self.issue, 'added_variants'):
+            return []
+        base_issue = self.issue.variant_of or self.issue
+        return [(variant, variant_label(variant))
+                for variant in base_issue.added_variants]
 
 
 class ReadingOrder(models.Model):
@@ -365,6 +400,13 @@ class CollectionItemFilter(django_filters.FilterSet):
     publication_date = django_filters.DateTimeFromToRangeFilter(
       field_name='issue__key_date',
       label="Publication Date")
+    variants_since = django_filters.DateFilter(
+      method='filter_variants_since',
+      label=_("Variants Added Since"),
+      help_text=_("YYYY-MM-DD"),
+      input_formats=['%Y-%m-%d'],
+      # the browser's list of earlier dates would cover the Submit button
+      widget=DateInput(attrs={'autocomplete': 'off'}))
     own = django_filters.ChoiceFilter(choices=OWN_CHOICES)
     signed = django_filters.ChoiceFilter(choices=YES_NO_CHOICES)
     is_digital = django_filters.ChoiceFilter(choices=YES_NO_CHOICES)
@@ -380,7 +422,7 @@ class CollectionItemFilter(django_filters.FilterSet):
       queryset=Series.objects.all())
 
     def __init__(self, *args, **kwargs):
-        collection = kwargs.pop('collection')
+        collection = self.collection = kwargs.pop('collection')
         if 'publishers' in kwargs:
             publishers = kwargs.pop('publishers')
         else:
@@ -460,6 +502,39 @@ class CollectionItemFilter(django_filters.FilterSet):
                 if value and any(
                   not fields[name].widget.value_omitted_from_data(
                     {key: value}, {}, name) for name in used)}
+
+    def variants_added_since(self, day):
+        """The live variants added to the GCD on or after the day, without
+        those that the collection holds."""
+        return Issue.objects.filter(
+          deleted=False, created__date__gte=day).exclude(
+          id__in=self.collection.items.values('issue_id'))
+
+    def filter_variants_since(self, queryset, name, value):
+        """The items whose issue has a variant that variants_added_since
+        gives; the variants of an issue are those of its base issue.
+        load_added_variants reads the variants for the cards."""
+        variants = self.variants_added_since(value)
+        base_id = Coalesce(OuterRef('issue__variant_of_id'),
+                           OuterRef('issue_id'))
+        return queryset.filter(
+          Exists(variants.filter(variant_of_id=base_id)))
+
+    def load_added_variants(self, items):
+        """Loads the variants that the date of the filter finds for these
+        items, the rows of one page, for CollectionItem.added_variants;
+        nothing without a date."""
+        day = self.form.cleaned_data.get('variants_since')
+        if not day:
+            return
+        shown = self.variants_added_since(day).select_related(
+          'series').order_by('sort_code', 'id')
+        prefetch_related_objects(
+          items,
+          Prefetch('issue__variant_set', queryset=shown,
+                   to_attr='added_variants'),
+          Prefetch('issue__variant_of__variant_set', queryset=shown,
+                   to_attr='added_variants'))
 
     class Meta:
         model = CollectionItem
@@ -682,7 +757,8 @@ class CollectionItemCoverTable(IssueCoverTable):
     def item_url(self, record):
         """
         Returns the address of the page of the item in the collection, with
-        the sort and the filters of the shown list, which that page follows.
+        the sort and the filters of the shown list, which that page follows,
+        and the key of a reader with the secret link.
         """
         return urlresolvers.reverse(
           'view_item', kwargs={'item_id': record.id,
@@ -709,9 +785,22 @@ class CollectionItemCoverTable(IssueCoverTable):
                            image)
 
     def render_issue(self, record):
-        """Shows the name of the issue, linked to the item page."""
-        return format_html('<a href="{}">{}</a>', self.item_url(record),
+        """
+        Shows the name of the issue, linked to the item page. Below it come
+        the variants that the "Variants Added Since" filter of the page
+        found, each linked to its own page.
+        """
+        name = format_html('<a href="{}">{}</a>', self.item_url(record),
                            record.issue.full_name())
+        variants = record.added_variants()
+        if not variants:
+            return name
+        links = format_html_join(
+          '', '<br><a href="{}">{}</a>',
+          ((variant.get_absolute_url(), label)
+           for variant, label in variants))
+        return format_html('<div>{}<br>{}{}</div>', name,
+                           _('New variants:'), links)
 
     def render_added(self):
         """

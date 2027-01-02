@@ -1,4 +1,5 @@
 import os
+import secrets
 import tempfile
 import chardet
 
@@ -131,6 +132,29 @@ def display_message(request):
     return render(request, MESSAGE_TEMPLATE, {})
 
 
+def get_share_key(request, collection):
+    """
+    Returns the key given in the request when it opens the secret link of
+    the collection. A wrong or withdrawn key gives a 404.
+    """
+    key = request.GET['key']
+    if not collection.share_key or not secrets.compare_digest(
+      key.encode(), collection.share_key.encode()):
+        raise Http404
+    return key
+
+
+def address_without_key(request):
+    """
+    Returns the address of the page without the parameter key. The pages
+    of a collection and of its items send the owner, and the readers of a
+    public collection, there: they need no key, so no link may carry it.
+    """
+    query = request.GET.copy()
+    del query['key']
+    return request.path + ('?' + query.urlencode() if query else '')
+
+
 @login_required
 def collections_list(request):
     def_have = request.user.collector.default_have_collection
@@ -146,28 +170,48 @@ def filter_items(request, collection, items, **choices):
     """
     The filter of the items of a collection by the values of the request,
     for its page and the pages of its items, so that both read an address
-    in the same way. The owner may only filter by own locations.
+    in the same way. The owner may only filter by own locations. A reader
+    with the secret link has no own/want filter, since the item pages do
+    not show that status to this reader.
     """
-    if request.user.is_authenticated and \
-       collection.collector == request.user.collector:
+    is_owner = request.user.is_authenticated and \
+        collection.collector == request.user.collector
+    if is_owner:
         collector = request.user.collector
         choices['locations'] = collector.location_set.all()
         choices['purchase_locations'] = collector.purchaselocation_set.all()
-    return CollectionItemFilter(request.GET, queryset=items,
-                                collection=collection, **choices)
+    else:
+        # only the owner sees locations; None would list those of all users
+        choices['locations'] = Location.objects.none()
+        choices['purchase_locations'] = PurchaseLocation.objects.none()
+    found = CollectionItemFilter(request.GET, queryset=items,
+                                 collection=collection, **choices)
+    if not is_owner and collection.public is not True:
+        found.filters.pop('own', None)
+    return found
 
 
 def view_collection(request, collection_id):
     collection = get_object_or_404(Collection, id=collection_id)
+    share_key, share_url = '', ''
     if request.user.is_authenticated and \
        collection.collector == request.user.collector:
         collection_list = request.user.collector.ordered_collections()
+        if collection.share_key:
+            share_url = request.build_absolute_uri(
+              '%s?key=%s' % (collection.get_absolute_url(),
+                             collection.share_key))
     elif collection.public is True:
+        collection_list = Collection.objects.none()
+    elif 'key' in request.GET:
+        share_key = get_share_key(request, collection)
         collection_list = Collection.objects.none()
     elif not request.user.is_authenticated:
         return redirect('%s?next=%s' % (settings.LOGIN_URL, request.path))
     else:
         raise PermissionDenied
+    if 'key' in request.GET and not share_key:
+        return redirect(address_without_key(request))
 
     items = collection.items.all().select_related('issue__series')
     base_url = urlresolvers.reverse('view_collection',
@@ -207,6 +251,8 @@ def view_collection(request, collection_id):
     f = filter_items(request, collection, items, publishers=publishers,
                      series=series)
     vars['filter'] = f
+    vars['share_key'] = share_key
+    vars['share_url'] = share_url
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
                                   # the letters follow the order of names
@@ -222,7 +268,8 @@ def view_collection(request, collection_id):
     vars['extra_query_string'] = extra_query_string
     vars['query_string'] = get_copy.urlencode()
     # the links to the items keep the sort and the filters: the item page
-    # steps through the same list and finds the page of the item in it
+    # steps through the same list and finds the page of the item in it. A
+    # reader with the secret link keeps its key in the same way.
     vars['item_query'] = '?' + get_copy.urlencode() if get_copy else ''
     vars['search_inside_url'] = urlresolvers.reverse(
         "advanced_search") + \
@@ -235,6 +282,7 @@ def view_collection(request, collection_id):
                                      item_query=vars['item_query'],
                                      order_by=('issue'))
     configure_table(request, table, page)
+    f.load_added_variants([row.record for row in table.paginated_rows])
     vars['table'] = table
 
     return render(request, COLLECTION_TEMPLATE, vars)
@@ -462,7 +510,7 @@ def shown_collection_url(request, collection):
     return shown._replace(scheme='', netloc='', fragment='').geturl()
 
 
-def place_in_collection(request, item, collection):
+def place_in_collection(request, item, collection, share_key=''):
     """
     Returns the ids of the items before and after the item, None at the
     ends, and the address of the page of the collection that shows it: in
@@ -471,6 +519,7 @@ def place_in_collection(request, item, collection):
     Reads the ids alone. Used for the arrows and the way back of the page
     of the item. The last value says whether the address has a sort or a
     filter; other values of the request, and refused ones, are left out.
+    The address keeps the share_key of a reader with the secret link.
     """
     found = filter_items(request, collection, collection.items.all())
     items = collection.items.filter(
@@ -483,12 +532,15 @@ def place_in_collection(request, item, collection):
     query = found.used_values()
     if table.order_by:
         query['sort'] = table.order_by
+    in_list = bool(query)
     query['page'] = place // get_default_per_page(request) + 1
+    if share_key:
+        query['key'] = share_key
     return (ids[place - 1] if place else None,
             ids[place + 1] if place + 1 < len(ids) else None,
             urlresolvers.reverse('view_collection',
                                  kwargs={'collection_id': collection.id},
-                                 query=query), len(query) > 1)
+                                 query=query), in_list)
 
 
 @login_required
@@ -687,20 +739,25 @@ def move_or_delete_items(request, collection_id):
 def view_item(request, item_id, collection_id):
     collection = get_object_or_404(Collection, id=collection_id)
     collector = collection.collector
-    if request.user.is_authenticated and \
-       collector == request.user.collector:
-        item = get_item_for_collector(item_id, request.user.collector)
-    elif collection.public is True:
-        item = get_item_for_collector(item_id, collector)
-    elif not request.user.is_authenticated:
-        return redirect('%s?next=%s' % (settings.LOGIN_URL, request.path))
-    else:
-        raise PermissionDenied
+    is_owner = request.user.is_authenticated and \
+        collector == request.user.collector
+    share_key = ''
+    # the owner, a public collection and the secret link show the item
+    if not is_owner and collection.public is not True:
+        if 'key' in request.GET:
+            share_key = get_share_key(request, collection)
+        elif not request.user.is_authenticated:
+            return redirect('%s?next=%s' % (settings.LOGIN_URL,
+                                            request.path))
+        else:
+            raise PermissionDenied
+    if 'key' in request.GET and not share_key:
+        return redirect(address_without_key(request))
+    item = get_item_for_collector(item_id, collector)
 
     check_item_is_in_collection(request, item, collection)
 
-    if request.user.is_authenticated and \
-       collector == request.user.collector:
+    if is_owner:
         collection_form = CollectionSelectForm(
           collector, excluded_collections=item.collections.all())
         other_collections = item.collections.exclude(id=collection.id)
@@ -709,7 +766,7 @@ def view_item(request, item_id, collection_id):
         other_collections = ()
 
     item_before, item_after, collection_url = \
-        place_in_collection(request, item, collection)[:3]
+        place_in_collection(request, item, collection, share_key)[:3]
     # each link goes whole into the sentence that says where the item is
     link = '<a href="{}">{}</a>'
     collection_link = format_html(link, collection_url, collection.name)
