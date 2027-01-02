@@ -145,10 +145,12 @@ document.addEventListener("DOMContentLoaded", () => {
     })
   }
   window.addEventListener("click", closeMenus)
-  // A tap outside gives no click in Safari on a phone; a tap on a button does
+  // A tap outside gives no click in Safari on a phone. A tap on a button or in
+  // a menu does: to close a list before that click moves the entry under it
+  const menuParts = ".navigation-menu, .dropdown-menu, .language-menu, " +
+    ".dropdown-toggle, .mobile-menu-button-gcd-md"
   window.addEventListener("pointerup", (e) => {
-    if (e.pointerType === "touch" && !e.target.closest(
-      ".dropdown-toggle, .mobile-menu-button-gcd-md")) {
+    if (e.pointerType === "touch" && !e.target.closest(menuParts)) {
       closeMenus(e)
     }
   })
