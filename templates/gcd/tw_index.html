@@ -49,6 +49,7 @@
   {% if language.code != 'sv' %}
   <li><a class="link-no-visited" href="{% url 'home' %}?lang=sv">Svensk startsida</a></li>
   {% endif %}
+  {% include "gcd/bits/tw_start_page_links.html" %}
 </ul>
 {% endblock %}
 
@@ -81,6 +82,7 @@
           {% if language.code != 'sv' %}
           <li><a class="link-no-visited" href="{% url 'home' %}?lang=sv">Svensk startsida</a></li>
           {% endif %}
+          {% include "gcd/bits/tw_start_page_links.html" %}
           </ul>
         {% if language %}
         <div>

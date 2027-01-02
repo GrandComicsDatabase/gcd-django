@@ -13,6 +13,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.shortcuts import render
 from django.db.models import Count, Q
+from django.utils.translation import gettext_noop
 
 from .pagination import DiggPaginator
 from .alpha_pagination import AlphaPaginator
@@ -23,6 +24,12 @@ from apps.gcd.models import Creator
 
 ORDER_ALPHA = "alpha"
 ORDER_CHRONO = "chrono"
+
+# Names of statistics that no code creates: they are only rows of the
+# database, which the front page translates, so they are marked here
+# for the message files.
+STORED_STAT_NAMES = (gettext_noop('brands'),
+                     gettext_noop('indicia publishers'))
 
 
 def index(request):
@@ -55,6 +62,9 @@ def index(request):
     for template in ('front_page_title', 'front_page_main', 'front_page_lower',
                      'fb_feed'):
         template_vars[template] = '%s/%s.html' % (base_path, template)
+    # the language of these managed pages, which is not the one of the
+    # rest of the page when it has none of its own
+    template_vars['front_page_language'] = code
 
     creators = []
     # The timeline is only rendered when USE_TEMPLATESADMIN is enabled.

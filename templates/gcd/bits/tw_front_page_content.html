@@ -55,7 +55,9 @@ from various smaller templates that are managed via django-templatesadmin.
       <div class="clear-both"></div>
   {% endfor %}
     </div>
+    <div class="contents" lang="{{ front_page_language }}">
   {% include front_page_main %}
+    </div>
   </div>
   <div class="flex">
     <div class="max-sm:hidden w-64 min-w-64 me-1">
@@ -79,7 +81,7 @@ from various smaller templates that are managed via django-templatesadmin.
           {% trans "The Grand Comics Database Team" %}
         </div>
       </div>
-      <div>
+      <div lang="{{ front_page_language }}">
       {% include front_page_lower %}
       </div>
     </div>

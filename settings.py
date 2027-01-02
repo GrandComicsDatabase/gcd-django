@@ -100,7 +100,15 @@ STATICFILES_FINDERS = (
 )
 
 # Set up for translations.
-LOCALE_PATHS = [abspath(join(dirname(__file__), 'locale'))]
+# locale_django holds the texts of Django that a language of the site
+# has no file for in Django itself; it comes second, so that an entry
+# of locale wins.
+LOCALE_PATHS = [abspath(join(dirname(__file__), 'locale')),
+                abspath(join(dirname(__file__), 'locale_django'))]
+# Django has its date and number formats of Norwegian under 'nb' and
+# of traditional Chinese under 'zh_Hant'; the site's codes are 'no'
+# and 'zh'.
+FORMAT_MODULE_PATH = 'locale_formats'
 
 # Database settings. Override yours in a settings_local.py
 DATABASES = {
@@ -157,6 +165,8 @@ LANGUAGES = (
   ('ja', 'Japanese'),
   ('sr', 'Serbian'),
   ('el', 'Greek'),
+  ('ru', 'Russian'),
+  ('zh', 'Chinese'),
 )
 
 # The router where all our site URLs is defined.

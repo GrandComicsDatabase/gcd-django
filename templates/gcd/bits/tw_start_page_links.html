@@ -1,0 +1,48 @@
+{% comment %}
+Links to the start page in the languages added after Swedish, each
+written in its own language; part of both lists of start page links
+of gcd/tw_index.html.
+{% endcomment %}
+{% if language.code != 'es' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=es">Página de inicio en español</a></li>
+{% endif %}
+{% if language.code != 'fr' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=fr">Page d'accueil en français</a></li>
+{% endif %}
+{% if language.code != 'no' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=no">Norsk startside</a></li>
+{% endif %}
+{% if language.code != 'da' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=da">Dansk startside</a></li>
+{% endif %}
+{% if language.code != 'fi' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=fi">Suomenkielinen etusivu</a></li>
+{% endif %}
+{% if language.code != 'tl' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=tl">Unang pahina sa Tagalog</a></li>
+{% endif %}
+{% if language.code != 'ja' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=ja">日本語のトップページ</a></li>
+{% endif %}
+{% if language.code != 'sr' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=sr">Почетна страна на српском</a></li>
+{% endif %}
+{% if language.code != 'el' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=el">Αρχική σελίδα στα ελληνικά</a></li>
+{% endif %}
+{% if language.code != 'ru' %}
+<li><a class="link-no-visited"
+       href="{% url 'home' %}?lang=ru">Главная страница на русском</a></li>
+{% endif %}
+{% if language.code != 'zh' %}
+<li><a class="link-no-visited" href="{% url 'home' %}?lang=zh">中文首頁</a></li>
+{% endif %}

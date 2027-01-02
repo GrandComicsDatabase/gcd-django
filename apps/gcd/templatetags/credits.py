@@ -290,6 +290,10 @@ def __label(story, field):
         return 'DOI'
     elif field == 'show_awards':
         return 'Awards'
+    elif field == 'title':
+        return _('Title')
+    elif field == 'isbn':
+        return _('Isbn')
     if (field in ['reprint_notes', 'reprint_original_notes']):
         return _('Reprinted')
     else:

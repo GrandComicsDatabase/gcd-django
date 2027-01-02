@@ -1,0 +1,330 @@
+# Django's own texts that its Norwegian catalogue lacks.
+# This file is distributed under the same license as the project.
+#
+# Entries with the comment "Automatic translation (AI)" were translated by AI.
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2027-01-01 00:00+0000\n"
+"Language: no\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "%(delta)s ago"
+msgstr "%(delta)s siden"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "%(delta)s from now"
+msgstr "%(delta)s fra nå"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "%(num)d day"
+msgid_plural "%(num)d days"
+msgstr[0] "%(num)d dag"
+msgstr[1] "%(num)d dager"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "%(num)d hour"
+msgid_plural "%(num)d hours"
+msgstr[0] "%(num)d time"
+msgstr[1] "%(num)d timer"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "%(num)d minute"
+msgid_plural "%(num)d minutes"
+msgstr[0] "%(num)d minutt"
+msgstr[1] "%(num)d minutter"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "%(num)d month"
+msgid_plural "%(num)d months"
+msgstr[0] "%(num)d måned"
+msgstr[1] "%(num)d måneder"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "%(num)d week"
+msgid_plural "%(num)d weeks"
+msgstr[0] "%(num)d uke"
+msgstr[1] "%(num)d uker"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "%(num)d year"
+msgid_plural "%(num)d years"
+msgstr[0] "%(num)d år"
+msgstr[1] "%(num)d år"
+
+# Copied from Django's nb catalogue.
+msgid "A comma-separated list of tags."
+msgstr "En kommaseparert tagg-liste."
+
+# Copied from Django's nb catalogue.
+msgid "April"
+msgstr "april"
+
+# Copied from Django's nb catalogue.
+msgid "August"
+msgstr "august"
+
+# Copied from Django's nb catalogue.
+msgid "December"
+msgstr "desember"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "Ensure that there are no more than %(max)s decimal place."
+msgid_plural "Ensure that there are no more than %(max)s decimal places."
+msgstr[0] "Sørg for at det er kun %(max)s desimal."
+msgstr[1] "Sørg for at det er %(max)s eller færre desimaler."
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "Ensure that there are no more than %(max)s digit in total."
+msgid_plural "Ensure that there are no more than %(max)s digits in total."
+msgstr[0] "Sørg for at det er kun %(max)s tall."
+msgstr[1] "Sørg for at det er %(max)s eller færre tall totalt."
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid ""
+"Ensure this value has at least %(limit_value)d character (it has "
+"%(show_value)d)."
+msgid_plural ""
+"Ensure this value has at least %(limit_value)d characters (it has "
+"%(show_value)d)."
+msgstr[0] ""
+"Sørg for denne verdien har minst %(limit_value)d tegn (den har "
+"%(show_value)d)."
+msgstr[1] ""
+"Sørg for at denne verdien har minst %(limit_value)d tegn (den har "
+"%(show_value)d)."
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid ""
+"Ensure this value has at most %(limit_value)d character (it has "
+"%(show_value)d)."
+msgid_plural ""
+"Ensure this value has at most %(limit_value)d characters (it has "
+"%(show_value)d)."
+msgstr[0] ""
+"Sørg for denne verdien har %(limit_value)d tegn (den har nå %(show_value)d)."
+msgstr[1] ""
+"Sørg for at denne verdien har %(limit_value)d eller færre tegn (den har nå "
+"%(show_value)d)."
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "Ensure this value is greater than or equal to %(limit_value)s."
+msgstr "Verdien må være større enn eller lik %(limit_value)s."
+
+# Copied from Django's nb catalogue.
+msgid "Enter a list of values."
+msgstr "Oppgi en liste med verdier."
+
+# Copied from Django's nb catalogue.
+msgid "Enter a number."
+msgstr "Oppgi et tall."
+
+# Copied from Django's nb catalogue.
+msgid "Enter a valid URL."
+msgstr "Oppgi en gyldig nettadresse."
+
+# Copied from Django's nb catalogue.
+msgid "Enter a valid date."
+msgstr "Oppgi en gyldig dato."
+
+# Copied from Django's nb catalogue.
+msgid "Enter a valid email address."
+msgstr "Oppgi en gyldig e-postadresse"
+
+# Copied from Django's nb catalogue.
+msgid "Enter a whole number."
+msgstr "Oppgi et heltall."
+
+# Copied from Django's nb catalogue.
+msgid "February"
+msgstr "februar"
+
+# Copied from Django's nb catalogue.
+msgid "Friday"
+msgstr "fredag"
+
+# Copied from Django's nb catalogue.
+msgid "January"
+msgstr "januar"
+
+# Copied from Django's nb catalogue.
+msgid "July"
+msgstr "juli"
+
+# Copied from Django's nb catalogue.
+msgid "June"
+msgstr "juni"
+
+# Copied from Django's nb catalogue.
+msgid "March"
+msgstr "mars"
+
+# Copied from Django's nb catalogue.
+msgid "May"
+msgstr "mai"
+
+# Copied from Django's nb catalogue.
+msgid "Monday"
+msgstr "mandag"
+
+# Copied from Django's nb catalogue.
+msgid "New password"
+msgstr "Nytt passord"
+
+# Copied from Django's nb catalogue.
+msgid "New password confirmation"
+msgstr "Bekreft nytt passord"
+
+# Copied from Django's nb catalogue.
+msgid "No file was submitted."
+msgstr "Ingen fil ble sendt."
+
+# Copied from Django's nb catalogue.
+msgid "No file was submitted. Check the encoding type on the form."
+msgstr "Ingen fil ble sendt. Sjekk «encoding»-typen på skjemaet."
+
+# Copied from Django's nb catalogue.
+msgid "November"
+msgstr "november"
+
+# Copied from Django's nb catalogue.
+msgid "Null characters are not allowed."
+msgstr "Null-tegn er ikke tillatt."
+
+# Copied from Django's nb catalogue.
+msgid "October"
+msgstr "oktober"
+
+# Copied from Django's nb catalogue.
+msgid "Password"
+msgstr "Passord"
+
+# Copied from Django's nb catalogue.
+msgid "Please either submit a file or check the clear checkbox, not both."
+msgstr "Vennligst last opp en ny fil eller marker fjern-boksen, ikke begge."
+
+# Copied from Django's nb catalogue.
+msgid "Saturday"
+msgstr "lørdag"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "Select a valid choice. %(value)s is not one of the available choices."
+msgstr "Velg et gyldig valg. %(value)s er ikke et av de tilgjengelige valgene."
+
+# Copied from Django's nb catalogue.
+msgid "Select a valid choice. That choice is not one of the available choices."
+msgstr "Velg et gyldig valg. Valget er ikke av de tilgjengelige valgene."
+
+# Copied from Django's nb catalogue.
+msgid "September"
+msgstr "september"
+
+# Copied from Django's nb catalogue.
+msgid "Sunday"
+msgstr "søndag"
+
+# Copied from Django's nb catalogue.
+msgid "Tags"
+msgstr "Tagger"
+
+# Copied from Django's nb catalogue.
+msgid "The submitted file is empty."
+msgstr "Filen er tom."
+
+# Copied from Django's nb catalogue.
+msgid "The two password fields didn’t match."
+msgstr "De to passordfeltene er ikke like."
+
+# Copied from Django's nb catalogue.
+msgid "This account is inactive."
+msgstr "Denne kontoen er inaktiv."
+
+# Copied from Django's nb catalogue.
+msgid "This field is required."
+msgstr "Feltet er påkrevet."
+
+# Copied from Django's nb catalogue.
+msgid "Thursday"
+msgstr "torsdag"
+
+# Copied from Django's nb catalogue.
+msgid "Tuesday"
+msgstr "tirsdag"
+
+# Copied from Django's nb catalogue.
+msgid "Wednesday"
+msgstr "onsdag"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "a minute ago"
+msgid_plural "%(count)s minutes ago"
+msgstr[0] "et minutt siden"
+msgstr[1] "%(count)s minutter siden"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "a minute from now"
+msgid_plural "%(count)s minutes from now"
+msgstr[0] "et minutt fra nå"
+msgstr[1] "%(count)s minutter fra nå"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "a second ago"
+msgid_plural "%(count)s seconds ago"
+msgstr[0] "et sekund siden"
+msgstr[1] "%(count)s sekunder siden"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "a second from now"
+msgid_plural "%(count)s seconds from now"
+msgstr[0] "et sekund fra nå"
+msgstr[1] "%(count)s sekunder fra nå"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "an hour ago"
+msgid_plural "%(count)s hours ago"
+msgstr[0] "en time siden"
+msgstr[1] "%(count)s timer siden"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "an hour from now"
+msgid_plural "%(count)s hours from now"
+msgstr[0] "en time fra nå"
+msgstr[1] "%(count)s timer fra nå"
+
+# Copied from Django's nb catalogue.
+msgid "now"
+msgstr "nå"
+
+# Copied from Django's nb catalogue.
+msgid "yes,no,maybe"
+msgstr "ja,nei,kanskje"
+
+# Copied from Django's nb catalogue.
+#, python-format
+msgid "“%(pk)s” is not a valid value."
+msgstr "\"%(pk)s\" er ikke en gyldig verdi."

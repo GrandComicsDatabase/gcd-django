@@ -1,0 +1,332 @@
+# Django's own texts that its Tagalog catalogue lacks.
+# This file is distributed under the same license as the project.
+#
+# Entries with the comment "Automatic translation (AI)" were translated by AI.
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2027-01-01 00:00+0000\n"
+"Language: tl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(delta)s ago"
+msgstr "%(delta)s ang nakalipas"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(delta)s from now"
+msgstr "%(delta)s mula ngayon"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d day"
+msgid_plural "%(num)d days"
+msgstr[0] "%(num)d araw"
+msgstr[1] "%(num)d na araw"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d hour"
+msgid_plural "%(num)d hours"
+msgstr[0] "%(num)d oras"
+msgstr[1] "%(num)d na oras"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d minute"
+msgid_plural "%(num)d minutes"
+msgstr[0] "%(num)d minuto"
+msgstr[1] "%(num)d na minuto"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d month"
+msgid_plural "%(num)d months"
+msgstr[0] "%(num)d buwan"
+msgstr[1] "%(num)d na buwan"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d week"
+msgid_plural "%(num)d weeks"
+msgstr[0] "%(num)d linggo"
+msgstr[1] "%(num)d na linggo"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "%(num)d year"
+msgid_plural "%(num)d years"
+msgstr[0] "%(num)d taon"
+msgstr[1] "%(num)d na taon"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "A comma-separated list of tags."
+msgstr "Listahan ng mga tag na pinaghihiwalay ng kuwit."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "April"
+msgstr "Abril"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "August"
+msgstr "Agosto"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "December"
+msgstr "Disyembre"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "Ensure that there are no more than %(max)s decimal place."
+msgid_plural "Ensure that there are no more than %(max)s decimal places."
+msgstr[0] "Tiyaking hindi hihigit sa %(max)s ang decimal place."
+msgstr[1] "Tiyaking hindi hihigit sa %(max)s ang mga decimal place."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "Ensure that there are no more than %(max)s digit in total."
+msgid_plural "Ensure that there are no more than %(max)s digits in total."
+msgstr[0] "Tiyaking hindi hihigit sa %(max)s digit ang kabuuan."
+msgstr[1] "Tiyaking hindi hihigit sa %(max)s na digit ang kabuuan."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"Ensure this value has at least %(limit_value)d character (it has "
+"%(show_value)d)."
+msgid_plural ""
+"Ensure this value has at least %(limit_value)d characters (it has "
+"%(show_value)d)."
+msgstr[0] ""
+"Tiyaking may hindi bababa sa %(limit_value)d karakter ang value na ito "
+"(mayroon itong %(show_value)d)."
+msgstr[1] ""
+"Tiyaking may hindi bababa sa %(limit_value)d na karakter ang value na ito "
+"(mayroon itong %(show_value)d)."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid ""
+"Ensure this value has at most %(limit_value)d character (it has "
+"%(show_value)d)."
+msgid_plural ""
+"Ensure this value has at most %(limit_value)d characters (it has "
+"%(show_value)d)."
+msgstr[0] ""
+"Tiyaking may hindi hihigit sa %(limit_value)d karakter ang value na ito "
+"(mayroon itong %(show_value)d)."
+msgstr[1] ""
+"Tiyaking may hindi hihigit sa %(limit_value)d na karakter ang value na ito "
+"(mayroon itong %(show_value)d)."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "Ensure this value is greater than or equal to %(limit_value)s."
+msgstr "Tiyaking mas malaki o katumbas ng %(limit_value)s ang value na ito."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Enter a list of values."
+msgstr "Maglagay ng listahan ng mga value."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Enter a number."
+msgstr "Maglagay ng numero."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Enter a valid URL."
+msgstr "Maglagay ng wastong URL."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Enter a valid date."
+msgstr "Maglagay ng wastong petsa."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Enter a valid email address."
+msgstr "Maglagay ng wastong email address."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Enter a whole number."
+msgstr "Maglagay ng buong numero."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "February"
+msgstr "Pebrero"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Friday"
+msgstr "Biyernes"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "January"
+msgstr "Enero"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "July"
+msgstr "Hulyo"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "June"
+msgstr "Hunyo"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "March"
+msgstr "Marso"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "May"
+msgstr "Mayo"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Monday"
+msgstr "Lunes"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "New password"
+msgstr "Bagong password"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "New password confirmation"
+msgstr "Kumpirmasyon ng bagong password"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "No file was submitted."
+msgstr "Walang isinumiteng file."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "No file was submitted. Check the encoding type on the form."
+msgstr "Walang isinumiteng file. Suriin ang uri ng encoding sa form."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "November"
+msgstr "Nobyembre"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Null characters are not allowed."
+msgstr "Hindi pinapayagan ang mga null na karakter."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "October"
+msgstr "Oktubre"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Password"
+msgstr "Password"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Please either submit a file or check the clear checkbox, not both."
+msgstr ""
+"Magsumite ng file o lagyan ng tsek ang checkbox na pambura, hindi pareho."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Saturday"
+msgstr "Sabado"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "Select a valid choice. %(value)s is not one of the available choices."
+msgstr "Pumili ng wastong opsyon. Wala ang %(value)s sa mga mapagpipilian."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Select a valid choice. That choice is not one of the available choices."
+msgstr "Pumili ng wastong opsyon. Wala sa mga mapagpipilian ang opsyong iyon."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "September"
+msgstr "Setyembre"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Sunday"
+msgstr "Linggo"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Tags"
+msgstr "Mga Tag"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "The submitted file is empty."
+msgstr "Walang laman ang isinumiteng file."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "The two password fields didn’t match."
+msgstr "Hindi nagtugma ang dalawang field ng password."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "This account is inactive."
+msgstr "Hindi aktibo ang account na ito."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "This field is required."
+msgstr "Kailangan ang field na ito."
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Thursday"
+msgstr "Huwebes"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Tuesday"
+msgstr "Martes"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "Wednesday"
+msgstr "Miyerkules"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "a minute ago"
+msgid_plural "%(count)s minutes ago"
+msgstr[0] "%(count)s minuto ang nakalipas"
+msgstr[1] "%(count)s na minuto ang nakalipas"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "a minute from now"
+msgid_plural "%(count)s minutes from now"
+msgstr[0] "%(count)s minuto mula ngayon"
+msgstr[1] "%(count)s na minuto mula ngayon"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "a second ago"
+msgid_plural "%(count)s seconds ago"
+msgstr[0] "%(count)s segundo ang nakalipas"
+msgstr[1] "%(count)s na segundo ang nakalipas"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "a second from now"
+msgid_plural "%(count)s seconds from now"
+msgstr[0] "%(count)s segundo mula ngayon"
+msgstr[1] "%(count)s na segundo mula ngayon"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "an hour ago"
+msgid_plural "%(count)s hours ago"
+msgstr[0] "%(count)s oras ang nakalipas"
+msgstr[1] "%(count)s na oras ang nakalipas"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "an hour from now"
+msgid_plural "%(count)s hours from now"
+msgstr[0] "%(count)s oras mula ngayon"
+msgstr[1] "%(count)s na oras mula ngayon"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "now"
+msgstr "ngayon"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+msgid "yes,no,maybe"
+msgstr "oo,hindi,siguro"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "“%(pk)s” is not a valid value."
+msgstr "Ang “%(pk)s” ay hindi wastong value."

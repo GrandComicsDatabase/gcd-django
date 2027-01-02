@@ -17,6 +17,7 @@ from django.utils.cache import patch_vary_headers
 from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
 from django.views.decorators.vary import vary_on_headers
+from django.utils.translation import gettext_noop
 
 from djqscsv import render_to_csv_response
 import csv
@@ -444,8 +445,8 @@ def delete_item(request, item_id, collection_id):
                               {'item': item, 'collection': collection})
             patch_vary_headers(response, ['HX-Request'])
             return response
-        raise ErrorWithMessage("This page may only be accessed through the "
-                               "proper form.")
+        raise ErrorWithMessage(gettext_noop(
+            'This page may only be accessed through the proper form.'))
 
     collection = get_object_or_404(Collection, id=collection_id)
     item = get_item_for_collector(item_id, request.user.collector)
@@ -484,8 +485,8 @@ def move_item(request, item_id, collection_id):
     To other collection button of the item page asks it with htmx for the
     dialog that does it."""
     if request.method != 'POST' and not request.headers.get('HX-Request'):
-        raise ErrorWithMessage("This page may only be accessed through the "
-                               "proper form.")
+        raise ErrorWithMessage(gettext_noop(
+            'This page may only be accessed through the proper form.'))
     from_collection = get_object_or_404(Collection, id=collection_id)
     item = get_item_for_collector(item_id, request.user.collector)
     check_item_is_in_collection(request, item, from_collection)
@@ -570,8 +571,8 @@ def move_or_delete_items(request, collection_id):
     dialog = request.method != 'POST'
     if dialog and (not request.headers.get('HX-Request') or
                    request.GET.get('action') not in ('move', 'delete')):
-        raise ErrorWithMessage("This page may only be accessed through the "
-                               "proper form.")
+        raise ErrorWithMessage(gettext_noop(
+            'This page may only be accessed through the proper form.'))
     collection = get_object_or_404(Collection, id=collection_id,
                                    collector=request.user.collector)
     data = request.GET if dialog else request.POST
@@ -920,7 +921,7 @@ def add_selected_issues_to_collection(request, data):
         issues |= Issue.objects.filter(story__id__in=selections['story'])
     issues = issues.distinct()
     if not issues.count():
-        raise ErrorWithMessage("No issues were selected.")
+        raise ErrorWithMessage(gettext_noop('No issues were selected.'))
 
     post_process_selection = data.get('post_process_selection', None)
     if 'confirm_selection' in request.POST:
@@ -957,7 +958,7 @@ def select_issues_from_preselection(request, issues, cancel,
                                     collection_id_list=None,
                                     not_found=None):
     if not issues.exists():
-        raise ErrorWithMessage("No issues to select from.")
+        raise ErrorWithMessage(gettext_noop('No issues to select from.'))
     data = {'issue': True,
             'allowed_selects': ['issue', ],
             'return': 'add_selected_issues_to_collection',
@@ -1019,8 +1020,8 @@ def import_items(request):
                 if line[i] == 'Publisher':
                     publisher_col = i
             if publisher_col < 0:
-                raise ErrorWithMessage("We cannot find 'Publisher' in the "
-                                       "list of columns")
+                raise ErrorWithMessage(gettext_noop(
+                    "We cannot find 'Publisher' in the list of columns"))
         else:
             comicbookdb = False
             upload = csv.reader(tmpfile)
@@ -1032,12 +1033,13 @@ def import_items(request):
                 if line[0][-1] == ')' and line[0][-6] == '(':
                     series = line[0][:-6].strip()
                 else:
-                    raise ErrorWithMessage("Cannot find '(year)')")
+                    raise ErrorWithMessage(gettext_noop(
+                        "Cannot find '(year)'"))
                 try:
                     number = line[1].strip().lstrip('#')
                     publisher = line[publisher_col].strip()
                 except IndexError:
-                    raise ErrorWithMessage("Not enough columns")
+                    raise ErrorWithMessage(gettext_noop('Not enough columns'))
                 if publisher == "Image Comics Inc.":
                     publisher = "Image"
                 elif publisher == "DC Comics":
@@ -1385,15 +1387,15 @@ def get_reading_order_item_for_collector(item_id, collector):
 
 def check_item_is_in_reading_order(request, item, reading_order):
     if item not in reading_order.items.all():
-        raise ErrorWithMessage("This item doesn't belong to given "
-                               "reading order.")
+        raise ErrorWithMessage(gettext_noop(
+            "This item doesn't belong to given reading order."))
 
 
 @login_required
 def copy_reading_order(request, reading_order_id):
     reading_order = get_object_or_404(ReadingOrder, id=reading_order_id)
     if not reading_order.items.exists():
-        raise ErrorWithMessage("No items in this reading order.")
+        raise ErrorWithMessage(gettext_noop('No items in this reading order.'))
     new_reading_order = ReadingOrder.objects.create(
       name="Copy of %s" % reading_order.name,
       collector=request.user.collector,
@@ -1427,7 +1429,7 @@ def add_story_arc_to_reading_order(request, story_arc_id):
     story_arc = get_object_or_404(StoryArc, id=story_arc_id)
     stories, _ = story_arc.stories()
     if not stories.count():
-        raise ErrorWithMessage("No stories in this story arc.")
+        raise ErrorWithMessage(gettext_noop('No stories in this story arc.'))
     reading_order, error_return = get_reading_order_for_owner(
       request, reading_order_id=int(request.POST['reading_order_id']))
     if not reading_order:
@@ -1460,7 +1462,7 @@ def add_story_arc_to_reading_order(request, story_arc_id):
 @login_required
 def add_single_issue_to_reading_order(request, issue_id):
     if not request.POST:
-        raise ErrorWithMessage("No reading order was selected.")
+        raise ErrorWithMessage(gettext_noop('No reading order was selected.'))
     if 'reading_order_id' not in request.POST:
         raise ErrorWithMessage("No reading order was selected.")
     issue = get_object_or_404(Issue, id=issue_id)
@@ -1581,8 +1583,8 @@ def save_reading_order_item(request, item_id, reading_order_id):
 @login_required
 def delete_reading_order_item(request, item_id, reading_order_id):
     if request.method != 'POST':
-        raise ErrorWithMessage("This page may only be accessed through the "
-                               "proper form.")
+        raise ErrorWithMessage(gettext_noop(
+            'This page may only be accessed through the proper form.'))
 
     reading_order = get_object_or_404(ReadingOrder, id=reading_order_id)
     item = get_reading_order_item_for_collector(item_id,

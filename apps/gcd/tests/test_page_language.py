@@ -56,7 +56,7 @@ def test_start_page_states_its_language(client, language):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('language', ['fr', 'es', 'xx'])
+@pytest.mark.parametrize('language', ['pl', 'hu', 'xx'])
 def test_start_page_states_english_for_a_language_without_texts(
       client, language):
     """
@@ -95,7 +95,7 @@ def test_daily_creators_page_states_its_language(client, query, language):
 
 
 @pytest.mark.parametrize('active, language', [('en', 'en'), ('it', 'it'),
-                                              ('fr', 'en')])
+                                              ('pl', 'en')])
 def test_my_comics_base_states_its_language(rf, active, language):
     """The base page of my.comics.org states the active language."""
     with translation.override(active):
