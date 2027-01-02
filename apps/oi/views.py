@@ -20,11 +20,13 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Prefetch, Q
+from django.db.models import (Min, Max, Count, F, Prefetch, Q,
+                              prefetch_related_objects)
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
 from django.utils.translation import gettext as _, gettext_lazy
+from django.utils import timezone
 
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required, permission_required
@@ -4231,146 +4233,91 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
         exclude = {'is_credited', 'credited_as', 'is_signed', 'signed_as',
                    'signature', 'is_sourced', 'sourced_by', 'credit_name'}
 
-    for credit_type in CREDIT_TYPES:
-        if credit_type in selected_fields:
-            credit_type_id = CREDIT_TYPES[credit_type]
-            credits = compare_revision.story_credit_revisions\
-                                      .filter(credit_type_id=credit_type_id)\
-                                      .exclude(deleted=True)
-            existing_credits = revision.story_credit_revisions\
-                                       .filter(credit_type_id=credit_type_id)\
-                                       .exclude(deleted=True)
-            # following is similar to process_extra_forms
-            for credit in credits:
-                blank_values = credit._get_blank_values()
-                q_vals = {}
-                # match depends on copy_select_with_qualifiers
-                for field in credit._get_single_value_fields():
-                    if field in exclude:
-                        q_vals[field] = blank_values[field]
-                    else:
-                        q_vals[field] = getattr(credit, field)
-                credit_revision = revision.story_credit_revisions.filter(
-                                        Q(**q_vals), deleted=False)
-                if credit_revision:
-                    existing_credits = existing_credits.exclude(
-                      id=credit_revision[0].id)
-                else:
-                    new_credit = StoryCreditRevision.clone(
-                      credit,
-                      revision.changeset,
-                      fork=True,
-                      story_revision=revision,
-                      exclude=exclude)
-                    existing_credits = existing_credits.exclude(
-                      id=new_credit.id)
-            for existing_credit in existing_credits:
-                if existing_credit.story_credit:
-                    existing_credit.deleted = True
-                    existing_credit.save()
-                else:
-                    existing_credit.delete()
+    # each part reads the source and the target once and writes with one
+    # statement for each kind of change, whatever the number of items
+    credit_type_ids = [CREDIT_TYPES[credit_type]
+                       for credit_type in CREDIT_TYPES
+                       if credit_type in selected_fields]
+    if credit_type_ids:
+        StoryCreditRevision.copy_into(
+          compare_revision.story_credit_revisions.filter(
+            credit_type_id__in=credit_type_ids, deleted=False),
+          revision.story_credit_revisions.filter(
+            credit_type_id__in=credit_type_ids, deleted=False),
+          revision.changeset, exclude=exclude, story_revision=revision)
     same_language = compare_revision.language == revision.language
 
     if 'characters' in selected_fields:
         characters = compare_revision.story_character_revisions\
-                                     .exclude(deleted=True)
+                                     .filter(deleted=False)\
+                                     .select_related('character')\
+                                     .prefetch_related('group_name')
         existing_characters = revision.story_character_revisions\
-                                      .exclude(deleted=True)
+                                      .filter(deleted=False)
         kept = frozenset()
         if keep_characters:
             kept = frozenset(existing_characters.values_list(
               'character__character_id', 'universe_id'))
-            existing_characters = existing_characters.none()
-
-        for character in characters:
-            if kept and (character.character.character_id,
-                         character.universe_id) in kept:
-                continue
-            if same_language:
-                q_vals = {}
-                for field in character._get_single_value_fields():
-                    q_vals[field] = getattr(character, field)
-                character_revision = revision.story_character_revisions.filter(
-                                        Q(**q_vals), deleted=False)
-                if character_revision:
-                    existing_characters = existing_characters.exclude(
-                      id=character_revision[0].id)
-                    character_revision[0].group_name.set(character.group_name
-                                                                  .all())
-                else:
-                    new_character = StoryCharacterRevision.clone(
-                      character,
-                      revision.changeset,
-                      fork=True,
-                      story_revision=revision)
-                    existing_characters = existing_characters.exclude(
-                      id=new_character.id)
-            else:
-                new_character_revision = \
-                  StoryCharacterRevision.copied_translation(character,
-                                                            revision, kept)
-                if new_character_revision:
-                    existing_characters = existing_characters.exclude(
-                      id=new_character_revision.id)
-
-        for existing_character in existing_characters:
-            if existing_character.story_character:
-                existing_character.deleted = True
-                existing_character.save()
-            else:
-                existing_character.delete()
+        if same_language:
+            characters = characters.prefetch_related('group')
+        characters = [character for character in characters
+                      if not kept or (character.character.character_id,
+                                      character.universe_id) not in kept]
+        if same_language:
+            StoryCharacterRevision.copy_into(
+              characters, existing_characters, revision.changeset,
+              remove=not keep_characters, story_revision=revision)
+        else:
+            found = StoryCharacterRevision.translated_names(
+              characters, revision.language)
+            translated = []
+            group_names = []
+            for character in characters:
+                names = StoryCharacterRevision.translated_appearance(
+                  character, found, kept)
+                if names is not None:
+                    translated.append(character)
+                    group_names.append(names)
+            if not keep_characters:
+                StoryCharacterRevision.remove_uncopied(
+                  existing_characters.values_list('id', 'story_character_id'))
+            StoryCharacterRevision.clone_forks(
+              translated, revision.changeset,
+              exclude={'group', 'group_name'}, group_names=group_names,
+              story_revision=revision)
 
         groups = compare_revision.story_group_revisions\
-                                 .exclude(deleted=True)
+                                 .filter(deleted=False)\
+                                 .select_related('group_name')
         existing_groups = revision.story_group_revisions\
-                                  .exclude(deleted=True)
+                                  .filter(deleted=False)
         kept = frozenset()
         if keep_characters:
             kept = frozenset(existing_groups.values_list(
               'group_name__group_id', 'universe_id'))
-            existing_groups = existing_groups.none()
-        for group in groups:
-            if kept and (group.group_name.group_id, group.universe_id) in kept:
-                continue
-            if same_language:
-                q_vals = {}
-                for field in group._get_single_value_fields():
-                    q_vals[field] = getattr(group, field)
-                group_revision = revision.story_group_revisions.filter(
-                                          Q(**q_vals), deleted=False)
-                if group_revision:
-                    existing_groups = existing_groups.exclude(
-                      id=group_revision[0].id)
-                else:
-                    new_group = StoryGroupRevision.clone(
-                      group, revision.changeset, fork=True,
-                      story_revision=revision)
-                    existing_groups = existing_groups.exclude(
-                      id=new_group.id)
-            else:
-                language = revision.language
-
-                translations = group.group_name.group.translations(language)
-                if translations.count() == 0 and \
-                   group.group_name.group.translated_from():
-                    translations = group.group_name.group.translated_from()\
-                                                   .translations(language)
-                if translations.count() == 1 and \
-                   (translations.get().id, group.universe_id) not in kept:
-                    group.group_name = translations.get().official_name()
-                    new_group = StoryGroupRevision.clone(
-                      group, revision.changeset, fork=True,
-                      story_revision=revision)
-                    existing_groups = existing_groups.exclude(
-                      id=new_group.id)
-
-        for existing_group in existing_groups:
-            if existing_group.story_group:
-                existing_group.deleted = True
-                existing_group.save()
-            else:
-                existing_group.delete()
+        groups = [group for group in groups
+                  if not kept or (group.group_name.group_id,
+                                  group.universe_id) not in kept]
+        if same_language:
+            StoryGroupRevision.copy_into(
+              groups, existing_groups, revision.changeset,
+              remove=not keep_characters, story_revision=revision)
+        else:
+            found_groups = Group.translated_names_of(
+              {group.group_name.group_id for group in groups},
+              revision.language)
+            translated = []
+            for group in groups:
+                translation = found_groups.get(group.group_name.group_id)
+                if translation is not None and \
+                   (translation.group_id, group.universe_id) not in kept:
+                    group.group_name = translation
+                    translated.append(group)
+            if not keep_characters:
+                StoryGroupRevision.remove_uncopied(
+                  existing_groups.values_list('id', 'story_group_id'))
+            StoryGroupRevision.clone_forks(
+              translated, revision.changeset, story_revision=revision)
 
     return HttpResponseRedirect(
         urlresolvers.reverse('edit_revision',
@@ -5136,6 +5083,25 @@ def _about_comics_copy_error(request, stories, issue_revision):
     return None
 
 
+def _renumber_sequences(ordered):
+    """
+    Give the sequence revisions of ordered the sequence numbers 0, 1, ...
+    in that order, and the time of the change to those whose number
+    changes, with one UPDATE for all of them; their other columns are
+    left as they are.
+    """
+    changed = []
+    now = timezone.now()
+    for sequence, revision in enumerate(ordered):
+        if revision.sequence_number != sequence:
+            revision.sequence_number = sequence
+            revision.modified = now
+            changed.append(revision)
+    if changed:
+        StoryRevision.objects.bulk_update(changed,
+                                          ['sequence_number', 'modified'])
+
+
 @transaction.atomic
 def copy_cached_sequences(request, data, select_key):
     """Preview or atomically copy selected covers and stories."""
@@ -5314,6 +5280,13 @@ def copy_cached_sequences(request, data, select_key):
             cache.set(batch_key, 'ready', timeout=3600)
         payload['placement'] = placement
         payload['main_cover_id'] = main_id
+        # what the preview shows of the sequences, read for all of them
+        prefetch_related_objects(
+          stories, 'type', 'credits__creator__type', 'feature_name__feature',
+          'story_arc', 'universe',
+          FeatureLogo.logo_prefetch('feature_logo__'), 'credits__signature',
+          CreatorSignature.image_prefetch('credits__signature__'),
+          Creator.official_name_prefetch('credits__creator__creator__'))
         preview_rows = []
         for index, story in enumerate(stories):
             is_main = story.id == main_id
@@ -5348,18 +5321,14 @@ def copy_cached_sequences(request, data, select_key):
         return HttpResponseBadRequest(
             'The copy confirmation expired. Select the objects again.')
     insertion = placement['insertion']
-    copied = [StoryRevision.copied_revision(
-        story, changeset, issue_revision=issue_revision,
-        **copy_options[story.id]) for story in stories]
+    copied = StoryRevision.copied_revisions(stories, changeset,
+                                            issue_revision, copy_options)
     if placement['cover_mode'] == 'main':
         ordered = [copied[0]] + existing[:insertion] + copied[1:] + \
                   existing[insertion:]
     else:
         ordered = existing[:insertion] + copied + existing[insertion:]
-    for sequence, revision in enumerate(ordered):
-        if revision.sequence_number != sequence:
-            revision.sequence_number = sequence
-            revision.save()
+    _renumber_sequences(ordered)
     transaction.on_commit(lambda: cache.set(batch_key, 'done', timeout=3600))
     if len(copied) == 1:
         return HttpResponseRedirect(urlresolvers.reverse(
@@ -5466,10 +5435,7 @@ def copy_sequence(request, issue_revision_id, story_id=None,
                          else placement['insertion'])
             ordered = existing[:insertion] + [story_revision] + \
                 existing[insertion:]
-            for sequence, revision in enumerate(ordered):
-                if revision.sequence_number != sequence:
-                    revision.sequence_number = sequence
-                    revision.save()
+            _renumber_sequences(ordered)
         elif sequence_number is not None:
             story_revision.sequence_number = sequence_number
             story_revision.save()
