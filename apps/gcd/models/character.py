@@ -913,9 +913,15 @@ class CharacterNameSearchTable(CostlySorts, CharacterSearchTable):
         super().__init__(data.annotate(issue_count=Value(0)), **kwargs)
 
     def read_to_sort(self, rows):
-        """Return the characters, each once for every appearance."""
+        """
+        Return the appearances of the characters.
+
+        A chosen language makes the rows distinct, so a row names the
+        appearance: else each character would count once.
+        """
         return rows.order_by().filter(
-          character_names__storycharacter__isnull=False)
+          character_names__storycharacter__isnull=False).values(
+          'character_names__storycharacter')
 
     def order_name(self, query_set, is_descending):
         """Sort by name, disambiguation and year, then most issues."""

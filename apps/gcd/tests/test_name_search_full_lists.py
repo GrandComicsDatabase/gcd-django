@@ -695,16 +695,30 @@ def test_a_page_of_many_characters(client, db, file_limit, sort):
     assert _reads_whole_tables(reads) is (file_limit == 1)
 
 
-def test_a_short_page_of_many_characters(client, db, monkeypatch):
-    """The rows of the page count for the limit, not those of the list."""
-    monkeypatch.setattr('apps.gcd.models.support_tables.MAX_ROWS_BY_ID', 2)
-    for name in ('A Character', 'B Character', 'C Character'):
-        _character(name, issues=1)
-    query = {'sort': 'name', 'per_page': 1}
+@pytest.mark.parametrize(('number', 'page', 'per_page', 'whole'), (
+    (150, 1, 60, True), (150, 2, 60, True),
+    # the last page has 41 rows
+    (101, 2, 60, False),
+    (101, 2, 40, False)))
+def test_the_rows_of_the_page_count_for_the_limit(
+        client, db, monkeypatch, number, page, per_page, whole):
+    """
+    The limit is 50 rows, those of the page and the one that follows it.
 
-    assert [row[-2] for row in _cells(client, CHARACTERS, **query)] == ['1']
-    assert not _reads_whole_tables(
-        _read_stories(_queries(client, CHARACTERS, **query)))
+    Only the paginator asks for the number of rows of a short page.
+    """
+    monkeypatch.setattr('apps.gcd.models.support_tables.MAX_ROWS_BY_ID', 50)
+    ids = _characters('Same Name', number)
+    query = {'sort': 'name', 'page': page, 'per_page': per_page}
+
+    rows = _ids(client, CHARACTERS, **query)
+    queries = _queries(client, CHARACTERS, **query)
+    counts = [sql for sql in queries if sql.startswith('SELECT COUNT(*)') and
+              'FROM `gcd_character`' in sql]
+
+    assert rows == ids[(page - 1) * per_page:page * per_page]
+    assert _reads_whole_tables(_read_stories(queries)) is whole
+    assert len(counts) == (1 if per_page < 50 else 2)
 
 
 def test_the_names_of_many_creators_are_not_sorted(client, member, two_names,
@@ -957,9 +971,16 @@ def test_the_limit_of_a_chosen_language(client, db, limit_of_three):
     _character('A Character', issues=3)
     other = _character('B Character', issues=1, language='zo')
 
+    query = {'language': other.language_id}
+
     assert 'Issues' not in _links(client, CHARACTERS)
-    assert 'Issues' in _links(client, CHARACTERS,
-                              language=other.language_id)
+    assert 'Issues' in _links(client, CHARACTERS, **query)
+
+    # three more appearances of the same character are four of the list
+    name = CharacterNameDetail.objects.get(character=other)
+    for _ in range(3):
+        StoryCharacter.objects.create(character=name, story=_story())
+    assert 'Issues' not in _links(client, CHARACTERS, **query)
 
 
 @pytest.mark.parametrize('sort', ('first_credit', '-first_credit',
