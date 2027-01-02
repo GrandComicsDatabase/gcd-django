@@ -53,6 +53,7 @@ from apps.gcd.views import paginate_response
 # need this for preview-call
 from apps.gcd.views.details import (  # noqa: F401
     show_publisher, show_indicia_publisher,
+    load_index_status_issues,
     show_brand_group, show_brand, show_series, show_issue, show_creator,
     show_creator_membership, show_received_award, show_creator_art_influence,
     show_creator_non_comic_work, show_creator_school, show_creator_degree,
@@ -7237,6 +7238,7 @@ def compare(request, id):
     sourced_fields = None
     group_sourced_fields = None
     moved_issues = None
+    index_status_issues = None
     revisions_before = []
     revisions_after = []
     # eliminate fields that shouldn't appear in the compare
@@ -7254,6 +7256,8 @@ def compare(request, id):
         field_list.remove('parent')
     elif model_name == 'issue':
         moved_issues = _moved_issues(revision)
+        if template == 'oi/edit/compare_issue_skeletons.html':
+            index_status_issues = load_index_status_issues(revision.series)
         if changeset.change_type == CTYPES['issue_bulk'] or \
            changeset.change_type == CTYPES['issue_add'] and \
            changeset.issuerevisions.count() > 1:
@@ -7320,6 +7324,7 @@ def compare(request, id):
                           'post_rev': post_rev,
                           'changeset_type': model_name.replace('_', ' '),
                           'model_name': model_name,
+                          'index_status_issues': index_status_issues,
                           'states': states,
                           'field_list': field_list,
                           'sourced_fields': sourced_fields,
