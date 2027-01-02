@@ -6,6 +6,7 @@ import re
 from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
+from itertools import groupby
 from operator import attrgetter
 from random import randint, choice
 
@@ -27,10 +28,11 @@ from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.template.defaultfilters import pluralize
 from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
+from django.utils.translation import gettext_lazy, ngettext
 
 from django_tables2 import RequestConfig
 from django_tables2.paginators import LazyPaginator
@@ -128,7 +130,8 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
                            RevisionLock, CTYPES
-from apps.select.views import KeywordUsedFilter, filter_series, \
+from apps.select.views import KeywordUsedFilter, CreditTypeFilter, \
+                              filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
                               process_story_type_filter_from_request, \
@@ -2420,6 +2423,18 @@ def series_covers(request, series_id):
                                  context, 50)
 
 
+def _longest_comic_story():
+    """
+    The id of the longest comic story of an issue, its main story; of a
+    variant, that of its base issue, as Issue.shown_stories has it. For
+    the series overview and the runs page of a series.
+    """
+    stories = Story.objects.filter(
+      issue_id=Coalesce(OuterRef('variant_of_id'), OuterRef('pk')),
+      type_id=19, deleted=False).order_by('-page_count', 'sequence_number')
+    return Subquery(stories.values('pk')[:1])
+
+
 def series_overview(request, series_id):
     """
     Display the cover gallery for a series with core sequence info.
@@ -2428,13 +2443,7 @@ def series_overview(request, series_id):
     series = get_gcd_object(Series, series_id)
 
     issues = series.active_issues().filter(variant_of=None)\
-                   .annotate(longest_story_id=Subquery(Story.objects.filter(
-                                              issue_id=OuterRef('pk'),
-                                              type_id=19, deleted=False)
-                                              .values('pk')
-                                              .order_by('-page_count',
-                                                        'sequence_number')[:1])
-                             )
+                   .annotate(longest_story_id=_longest_comic_story())
 
     heading = 'with covers and longest comic story for series %s' % (series)
 
@@ -2726,6 +2735,129 @@ def series_creators(request, series_id, creator_names=False):
                                              resolve_name='series',
                                              object=series)
     return generic_sortable_list(request, creators, table, template, context)
+
+
+# The heading of the runs page for each credit type, one whole sentence
+# each, so that a translation is free in its order and its grammar.
+_RUNS_HEADINGS = {
+  CREDIT_TYPES['script']: gettext_lazy(
+    'of the script credits on the main stories of %(series)s'),
+  CREDIT_TYPES['pencils']: gettext_lazy(
+    'of the pencils credits on the main stories of %(series)s'),
+  CREDIT_TYPES['inks']: gettext_lazy(
+    'of the inks credits on the main stories of %(series)s'),
+  CREDIT_TYPES['colors']: gettext_lazy(
+    'of the colors credits on the main stories of %(series)s'),
+  CREDIT_TYPES['letters']: gettext_lazy(
+    'of the letters credits on the main stories of %(series)s'),
+}
+
+
+class SeriesRunsTable(tables.Table):
+    """Runs of a series: consecutive issues with the same creators."""
+    issues = tables.Column(verbose_name=gettext_lazy('Issues'),
+                           orderable=False)
+    no_export = True
+
+    def __init__(self, *args, credit_name, **kwargs):
+        """Name the column of the creators after their credit type."""
+        creators = tables.Column(verbose_name=credit_name, empty_values=(),
+                                 orderable=False)
+        super().__init__(*args, extra_columns=[('creators', creators)],
+                         **kwargs)
+
+    def render_issues(self, value):
+        """Link the first and the last issue of the run."""
+        return format_html_join(' - ', '<a href="{}">{}</a>', (
+          (issue.get_absolute_url(), issue.display_number or issue.number)
+          for issue in dict.fromkeys((value[0], value[-1]))))
+
+    def render_creators(self, value):
+        """Link the creators of the run, or say why there are none."""
+        if value is None:
+            return _('no main story')
+        return format_html_join(', ', '<a href="{}">{}</a>', (
+          (urlresolvers.reverse('show_creator', args=[creator]), name)
+          for creator, name in value.items())) or _('no linked credit')
+
+
+def _creator_runs(issues, credits, uncertain):
+    """
+    Group consecutive issues by the creators of their main story, for the
+    runs page of a series. A creator with an uncertain credit in the run,
+    a (story, creator) pair in uncertain, gets the question mark of the
+    issue page; an uncertain credit does not end a run.
+    """
+    def creators(issue):
+        """The creators of the main story, None without a main story."""
+        if issue.longest_story_id is None:
+            return None
+        return credits.get(issue.longest_story_id, {})
+    runs = []
+    for names, run in groupby(issues, key=creators):
+        run = list(run)
+        if names:
+            doubtful = {creator for creator in names for issue in run
+                        if (issue.longest_story_id, creator) in uncertain}
+            names = {creator: name + ' ?' if creator in doubtful else name
+                     for creator, name in names.items()}
+        runs.append({'creators': names, 'issues': run})
+    return runs
+
+
+def series_runs(request, series_id):
+    """
+    Display the runs of the creators of one credit type on the main story,
+    the longest comic story, of the issues of a series, 100 runs per page.
+    The credit type is chosen on the page, script by default, from the
+    five credit types of the series Creator List (CreditTypeFilter).
+    """
+    series = get_gcd_object(Series, series_id)
+    # only the fields of the link and the number of an issue, and
+    # variant_name, which its name (Issue.__str__) reads
+    issues = list(series.active_base_issues()
+                  .order_by('sort_code')
+                  .only('number', 'title', 'volume', 'volume_not_printed',
+                        'display_volume_with_number', 'series_id',
+                        'variant_name')
+                  .annotate(longest_story_id=_longest_comic_story()))
+    filter = CreditTypeFilter(request.GET, queryset=StoryCredit.objects
+                              .filter(story_id__in=[issue.longest_story_id
+                                                    for issue in issues],
+                                      deleted=False))
+    # the form is checked before its value is read
+    filter.is_valid()
+    credit_type = int(filter.form.cleaned_data['credit_type'])
+    credit_name = dict(filter.form.fields['credit_type'].choices)[credit_type]
+    story_credits = filter.qs.order_by(
+      'creator__creator__sort_name', 'creator__creator_id').values_list(
+      'story_id', 'creator__creator_id', 'creator__creator__gcd_official_name',
+      'uncertain')
+    credits, uncertain = {}, set()
+    for story, creator, name, is_uncertain in story_credits:
+        credits.setdefault(story, {})[creator] = name
+        if is_uncertain:
+            uncertain.add((story, creator))
+    runs = _creator_runs(issues, credits, uncertain)
+    context = {
+        # the plural is in the word itself, by the rule of the language
+        'item_name': ngettext('run', 'runs', len(runs)),
+        'plural_suffix': '',
+        'heading': mark_safe(_RUNS_HEADINGS[credit_type] % {
+          'series': series.full_name_with_link(publisher=True)}),
+        'result_disclaimer': _(
+          'A run is a sequence of issues with the same creators on the '
+          'longest comic story. Variants are left out, except a variant of '
+          'an issue of another series: it counts with the longest comic '
+          'story of that issue. A question mark after a name means that at '
+          'least one credit of this creator in the run is uncertain.'
+          ) + MIGRATE_DISCLAIMER,
+        'filter': filter,
+    }
+    table = SeriesRunsTable(runs, credit_name=credit_name,
+                            template_name=TW_SORT_TABLE_TEMPLATE)
+    return generic_sortable_list(request, runs, table,
+                                 'gcd/search/tw_list_sortable.html', context)
 
 
 def series_characters(request, series_id):
