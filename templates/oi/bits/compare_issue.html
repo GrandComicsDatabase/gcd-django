@@ -32,20 +32,7 @@ After approval the <span class="comparison_highlight">approver needs to check th
   {% endwith %}
 {% endif %}
 
-{% if revision.code_number_revisions %}
-  {% for code_number_revision in revision.code_number_revisions %}
-    {% with code_number_revision as story_revision %}
-      {% include 'oi/bits/compare_story.html' %}
-    {% endwith %}
-  {% endfor %}
-{% endif %}
-{% if revision.external_link_revisions %}
-  {% for external_link_revision in revision.external_link_revisions.all %}
-    {% with external_link_revision as story_revision %}
-      {% include 'oi/bits/compare_story.html' %}
-    {% endwith %}
-  {% endfor %}
-{% endif %}
+{% include 'oi/bits/compare_codes_and_links.html' %}
 
   {% if not revision.series.is_comics_publication %}
 <div>The individual issues of this series are each less than 50% comics.</div>
