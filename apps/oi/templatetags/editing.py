@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext as _
 
 from django import template
 
@@ -56,9 +57,10 @@ def header_link(changeset):
         header_link = header_link[:-2]
         return mark_safe('%s : %s' % (header_link, absolute_url(revision)))
     elif changeset.change_type == CTYPES['brand_use']:
-        return mark_safe('%s at %s (%s)' % (absolute_url(revision.emblem),
-                                            absolute_url(revision.publisher),
-                                            revision.year_began))
+        return mark_safe(_('%(emblem)s at %(publisher)s (%(year)s)') % {
+          'emblem': absolute_url(revision.emblem),
+          'publisher': absolute_url(revision.publisher),
+          'year': revision.year_began})
     elif changeset.change_type == CTYPES['series']:
         if revision.previous() and (revision.previous().publisher !=
                                     revision.publisher):
@@ -91,10 +93,10 @@ def header_link(changeset):
             pub_url = absolute_url(revision.issue.series.publisher)
             issue_url = revision.issue.get_absolute_url()
             issue_num = revision.issue.display_number
-            header_link += mark_safe(' and %s (%s) <a href="%s">%s</a>' %
-                                     (series_url, pub_url,
-                                      issue_url, issue_num)
-                                     )
+            other_link = '%s (%s) <a href="%s">%s</a>' % (
+              series_url, pub_url, issue_url, issue_num)
+            header_link = mark_safe(_('%(first)s and %(second)s') % {
+              'first': header_link, 'second': other_link})
         if changeset.change_type == CTYPES['cover']:
             if revision.issue.variant_name:
                 header_link += mark_safe(' [%s]' %
