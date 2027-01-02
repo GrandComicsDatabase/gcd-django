@@ -149,6 +149,20 @@ def _has_modified_delta_filter(query_params):
     )
 
 
+def _is_catalog_wide_text_search(query_params):
+    """Return whether the list is a title or genre search of all stories.
+
+    Each query of such a search can read the whole story table. A search
+    within one issue or one series reads only the stories of that one.
+    """
+
+    def given(*params):
+        """Return whether a param has a value the filter set would use."""
+        return any(query_params.get(param, '').strip() for param in params)
+
+    return given('title', 'genre') and not given('issue', 'issue__series')
+
+
 class StoryViewSet(GCDBaseViewSet):
     """Read-only story endpoints for the public v2 API surface."""
 
@@ -181,8 +195,10 @@ class StoryViewSet(GCDBaseViewSet):
         return queryset
 
     def should_skip_exact_count(self, request):
-        """Skip exact pagination counts for broad modified delta requests."""
-        return _has_modified_delta_filter(request.query_params)
+        """Skip exact counts for modified deltas and wide text searches."""
+        return _has_modified_delta_filter(
+            request.query_params,
+        ) or _is_catalog_wide_text_search(request.query_params)
 
     def get_serializer_class(self):
         """Switch to the detail serializer for retrieve requests."""
@@ -190,12 +206,20 @@ class StoryViewSet(GCDBaseViewSet):
             return StorySerializer
         return StoryListSerializer
 
+    def list(self, request, *args, **kwargs):
+        """Return a filtered, paginated story collection."""
+        # Without a Last-Modified the ETag of a list would never change,
+        # so a wide text search has neither and is always answered in full.
+        if _is_catalog_wide_text_search(request.query_params):
+            return super().list(request, *args, **kwargs)
+        return self._conditional_list(request, *args, **kwargs)
+
     @condition(
         etag_func=story_etag,
         last_modified_func=story_last_modified,
     )
-    def list(self, request, *args, **kwargs):
-        """Return a filtered, paginated story collection."""
+    def _conditional_list(self, request, *args, **kwargs):
+        """Return the list with the ETag and Last-Modified headers."""
         return super().list(request, *args, **kwargs)
 
     @condition(
