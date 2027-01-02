@@ -1758,10 +1758,10 @@ class CreditTypeFilter(FilterSet):
         model = StoryCredit
         fields = ['credit_type']
 
-    def __init__(self, data=None, *args, **kwargs):
+    def __init__(self, data, *args, **kwargs):
         """Choose script when the request chooses no credit type."""
-        if not (data or {}).get('credit_type'):
-            data = data.copy() if data is not None else {}
+        if not data.get('credit_type'):
+            data = data.copy()
             data['credit_type'] = str(CREDIT_TYPES['script'])
         super().__init__(data, *args, **kwargs)
 
