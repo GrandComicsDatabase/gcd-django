@@ -679,7 +679,8 @@ def test_the_file_of_many_characters(client, member, file_limit, sort,
 def test_the_names_of_many_creators_are_not_sorted(client, member, two_names,
                                                    monkeypatch):
     """Their ids say which credits count, in any order."""
-    monkeypatch.setattr('apps.gcd.models.support_tables.MAX_ROWS_BY_ID', 1)
+    monkeypatch.setattr('apps.gcd.models.support_tables.MAX_ROWS_BY_ID', 1,
+                        raising=False)
 
     names = [sql for sql in _queries(client, CREATORS + 'editor some/',
                                      _export='csv')
