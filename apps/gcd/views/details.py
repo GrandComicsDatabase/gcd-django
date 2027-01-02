@@ -2164,8 +2164,7 @@ def publisher_brand_uses(request, publisher_id):
       order_by=(order_by))
     template = 'gcd/search/tw_list_sortable.html'
     return generic_sortable_list(request, brand_uses, table, template,
-                                 context,
-                                 known_count=publisher.branduse_set.count())
+                                 context)
 
 
 def publisher_indicia_publishers(request, publisher_id):
