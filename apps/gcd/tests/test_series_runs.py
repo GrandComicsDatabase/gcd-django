@@ -503,26 +503,6 @@ def test_runs_mark_uncertain_credits(client, credit):
       '#1 - #3', '#4', '#5', '#6']
 
 
-@pytest.mark.django_db
-@pytest.mark.parametrize('export', ['db_csv', 'db_json'])
-def test_runs_have_no_raw_export(client, export):
-    """
-    A run is no record of the database. A user who has logged in and asks
-    for the raw database fields reads that there are none, as on the
-    series list of a creator.
-    """
-    series = _series(1)
-    creator = _name('Some Writer').creator
-    client.force_login(User.objects.create_user('runs_exporter'))
-
-    for url in (reverse('creator_series', args=[creator.id]), _url(series)):
-        response = client.get(url, {'_export': export})
-
-        assert response.status_code == 200
-        assert 'There is no raw export for these objects.' \
-            in response.content.decode()
-
-
 # the texts of the runs page, and of the link to it, that the translators
 # of the site get; the headings have the series in their own order
 RUN_HEADINGS = {

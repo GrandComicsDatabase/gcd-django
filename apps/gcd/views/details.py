@@ -2812,12 +2812,6 @@ def series_runs(request, series_id):
     The credit type is chosen on the page, script by default, from the
     five credit types of the series Creator List (CreditTypeFilter).
     """
-    # the runs are no database records: the answer of creator_series, and
-    # for a visitor that of generic_sortable_list, login required
-    if request.user.is_authenticated \
-       and request.GET.get('_export') in ['db_csv', 'db_json']:
-        return render(request, 'indexer/error.html', {
-          'error_text': _('There is no raw export for these objects.')})
     series = get_gcd_object(Series, series_id)
     # only the fields of the link and the number of an issue, and
     # variant_name, which its name (Issue.__str__) reads
