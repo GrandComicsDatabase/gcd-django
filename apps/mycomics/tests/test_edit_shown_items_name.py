@@ -91,5 +91,5 @@ def test_plain_name_is_shown_as_before(client, owned, htmx):
 
     text = _help_text(client, collection, user, htmx)
 
-    assert 'You can edit the selected 1 items from the collection ' \
+    assert 'You can edit the selected 1 item from the collection ' \
            'Default have collection. ' in text
