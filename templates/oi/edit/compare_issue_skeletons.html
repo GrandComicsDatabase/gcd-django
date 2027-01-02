@@ -30,7 +30,7 @@ the following issues (links open in new windows):
   {% endif %}
     
 </tr>
-  {% for issue in changeset.ordered_issue_revisions %}
+  {% for issue in issue_revisions %}
 <tr>
   <td> {{ issue.volume }}
   <td> {{ issue.number }}
@@ -62,6 +62,14 @@ Highlighted fields represent <span class="added p-1">added</span> data.
 {% with 1 as no_prev_link %}
 {% include 'oi/bits/compare.html' %}
 {% endwith %}
+{% for revision in issue_revisions %}
+  {% with links=revision.external_link_revisions.all %}
+    {% if revision.code_number_revisions or links %}
+<h3>{{ revision }}</h3>
+      {% include 'oi/bits/compare_codes_and_links.html' %}
+    {% endif %}
+  {% endwith %}
+{% endfor %}
 
 <hr>
 {% objects_to_compare revision %}

@@ -1,11 +1,16 @@
+import secrets
+
+from django.forms import BooleanField
 from django.forms import ModelForm, Form, ChoiceField, Select, RadioSelect, \
                          ValidationError, ModelChoiceField
 from django.db.models import Q
+from django.utils.translation import gettext_lazy
 
 from apps.gcd.models import Issue
 from apps.mycomics.models import Collector, Collection, CollectionItem, \
                                  Location, PurchaseLocation, ConditionGrade, \
-                                 ReadingOrder, ReadingOrderItem
+                                 ReadingOrder, ReadingOrderItem, \
+                                 variant_label
 from apps.gcd.models.story import STORY_TYPES
 
 
@@ -34,9 +39,19 @@ class CollectionForm(ModelForm):
           choices=((True, "comic is for sale"),
                    (False, "comic is not for sale"))), }
 
+    shared = BooleanField(
+      required=False,
+      label=gettext_lazy(
+        "Collection can be viewed by anyone with its secret link"),
+      help_text=gettext_lazy(
+        "The link is at the bottom of the collection page. Unchecking "
+        "it withdraws the link, checking it again makes a new link."))
+    field_order = ['name', 'description', 'keywords', 'public', 'shared']
+
     def __init__(self, *args, **kwargs):
         super(CollectionForm, self).__init__(*args, **kwargs)
         instance = kwargs['instance']
+        self.fields['shared'].initial = bool(instance.share_key)
         self.fields['location_default'].queryset = \
             instance.collector.location_set.all()
         self.fields['purchase_location_default'].queryset = \
@@ -65,6 +80,17 @@ class CollectionForm(ModelForm):
                                   '"Show purchase location" needs to be '
                                   'activated.')
 
+    def save(self, commit=True):
+        """
+        Creates the key of the secret link when the box is checked and drops
+        it when the box is unchecked, so the withdrawn link stops working.
+        """
+        if not self.cleaned_data['shared']:
+            self.instance.share_key = ''
+        elif not self.instance.share_key:
+            self.instance.share_key = secrets.token_urlsafe(32)
+        return super(CollectionForm, self).save(commit)
+
 
 class LocationForm(ModelForm):
     class Meta:
@@ -82,20 +108,8 @@ class IssueVariantField(ModelChoiceField):
     """The issue of an item, chosen among its base issue and variants."""
 
     def label_from_instance(self, obj):
-        """
-        Return what tells the issue apart from the others of the list: its
-        number and variant name, as its own page writes them after the
-        series; the series name for an issue that shows neither. A variant
-        kept in another series than its base issue also starts with its
-        series, so variants with the same number and variant name in two
-        series stay apart.
-        """
-        descriptor = obj.issue_page_descriptor
-        if not descriptor:
-            return obj.series.name
-        if obj.variant_of_id and obj.variant_of.series_id != obj.series_id:
-            return '%s %s' % (obj.series.name, descriptor)
-        return descriptor
+        """Return the label of the issue among the variants."""
+        return variant_label(obj)
 
 
 class CollectionItemForm(ModelForm):

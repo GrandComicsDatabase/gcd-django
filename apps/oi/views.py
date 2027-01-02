@@ -34,7 +34,7 @@ from django_filters import ChoiceFilter, FilterSet, MultipleChoiceFilter
 
 from apps.stddata.models import Country
 
-from apps.indexer.models import Indexer
+from apps.indexer.models import AWAY_NOTE, Indexer
 from apps.indexer.views import ViewTerminationError, render_error
 
 from apps.gcd.models import (
@@ -1797,7 +1797,7 @@ thanks,
         excluding = [changeset.indexer, changeset.approver, request.user]
     else:
         excluding = [changeset.indexer, request.user]
-    commenters = set(changeset.comments.exclude(text='')
+    commenters = set(changeset.comments.exclude(text__in=['', AWAY_NOTE])
                      .exclude(commenter__in=excluding)
                      .values_list('commenter', flat=True))
     for commenter in commenters:
@@ -7237,6 +7237,7 @@ def compare(request, id):
     sourced_fields = None
     group_sourced_fields = None
     moved_issues = None
+    issue_revisions = None
     revisions_before = []
     revisions_after = []
     # eliminate fields that shouldn't appear in the compare
@@ -7254,6 +7255,13 @@ def compare(request, id):
         field_list.remove('parent')
     elif model_name == 'issue':
         moved_issues = _moved_issues(revision)
+        # read by the page of an add of issues only
+        issue_revisions = changeset.ordered_issue_revisions()\
+            .select_related('series', 'next_revision__changeset')\
+            .prefetch_related('publisher_code_number_revisions__number_type',
+                              'publisher_code_number_revisions__next_revision',
+                              'external_link_revisions__site',
+                              'external_link_revisions__next_revision')
         if changeset.change_type == CTYPES['issue_bulk'] or \
            changeset.change_type == CTYPES['issue_add'] and \
            changeset.issuerevisions.count() > 1:
@@ -7325,6 +7333,7 @@ def compare(request, id):
                           'sourced_fields': sourced_fields,
                           'group_sourced_fields': group_sourced_fields,
                           'moved_issues': moved_issues,
+                          'issue_revisions': issue_revisions,
                           'source_fields': ['source_description',
                                             'source_type'],
                           'query_string': query.urlencode(),
@@ -7561,6 +7570,8 @@ def preview(request, id, model_name):
             model_object.revision = revision
             model_object.on_sale_date = on_sale_date_as_string(revision)
             model_object.valid_isbn = validated_isbn(revision.isbn)
+            if revision.variant_of:
+                model_object.name_as_after_change([revision.variant_of])
             # on preview show all story types
             request.GET = request.GET.copy()
             request.GET['issue_detail'] = 2
