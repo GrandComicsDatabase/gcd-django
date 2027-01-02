@@ -275,6 +275,135 @@ def test_add_issue_two_emblems_same_group_counts_once(
     assert group.issue_count == group.active_issues().count()
 
 
+def _issue_counts(*records):
+    """Return the stored issue_count of each record, read again."""
+    return [type(record).objects.get(pk=record.pk).issue_count
+            for record in records]
+
+
+def _add_issue(changeset, issue_add_values, indicia_printers):
+    """Approve the add of an issue with `indicia_printers`; return it."""
+    values = dict(issue_add_values)
+    values.pop('indicia_printer')
+    brand = values.pop('brand_emblem')
+    rev = IssueRevision(changeset=changeset, **values)
+    rev.save()
+    rev.brand_emblem.set([brand])
+    rev.indicia_printer.set(indicia_printers)
+    rev.commit_to_display()
+    return rev.issue
+
+
+def _edit_issue(issue, changeset, indicia_printers):
+    """Approve an edit that gives `issue` the `indicia_printers`."""
+    rev = IssueRevision.clone(data_object=issue, changeset=changeset)
+    rev.indicia_printer.set(indicia_printers)
+    rev.commit_to_display()
+
+
+@pytest.mark.django_db
+def test_add_issue_two_indicia_printers_same_printer_counts_once(
+        any_adding_changeset, issue_add_values, any_added_indicia_printer,
+        second_indicia_printer_same_printer):
+    """
+    An issue with two indicia printers of one printer counts once for the
+    printer, as the list of its issues shows it, and once for each
+    indicia printer.
+    """
+    first = any_added_indicia_printer
+    second = second_indicia_printer_same_printer
+    printer = first.parent
+    old = _issue_counts(printer, first, second)
+
+    _add_issue(any_adding_changeset, issue_add_values, [first, second])
+
+    new = _issue_counts(printer, first, second)
+    assert new[0] == old[0] + 1
+    assert new[0] == printer.show_issue_count()
+    assert new[1:] == [old[1] + 1, old[2] + 1]
+
+
+@pytest.mark.django_db
+def test_edit_issue_second_indicia_printer_same_printer_keeps_count(
+        any_added_issue, any_editing_changeset, any_added_indicia_printer,
+        second_indicia_printer_same_printer):
+    """
+    An approved issue that gets a second indicia printer of the same
+    printer is no new issue of the printer; the new indicia printer
+    counts it.
+    """
+    first = any_added_indicia_printer
+    second = second_indicia_printer_same_printer
+    printer = first.parent
+    old = _issue_counts(printer, first, second)
+
+    _edit_issue(any_added_issue, any_editing_changeset, [first, second])
+
+    assert _issue_counts(printer, first, second) == [
+        old[0], old[1], old[2] + 1]
+
+
+@pytest.mark.django_db
+def test_delete_issue_two_indicia_printers_same_printer_counts_once(
+        any_adding_changeset, any_deleting_changeset, issue_add_values,
+        any_added_indicia_printer, second_indicia_printer_same_printer):
+    """
+    The delete of an issue with two indicia printers of one printer takes
+    it once from the printer and once from each indicia printer.
+    """
+    first = any_added_indicia_printer
+    second = second_indicia_printer_same_printer
+    printer = first.parent
+    issue = _add_issue(any_adding_changeset, issue_add_values,
+                       [first, second])
+    old = _issue_counts(printer, first, second)
+
+    rev = IssueRevision.clone(data_object=issue,
+                              changeset=any_deleting_changeset)
+    rev.deleted = True
+    rev.save()
+    IssueRevision.objects.get(pk=rev.pk).commit_to_display()
+
+    assert _issue_counts(printer, first, second) == [
+        old[0] - 1, old[1] - 1, old[2] - 1]
+
+
+@pytest.mark.django_db
+def test_add_issue_indicia_printers_of_two_printers_counts_for_each(
+        any_adding_changeset, issue_add_values, any_added_indicia_printer,
+        indicia_printer_other_printer):
+    """An issue with indicia printers of two printers counts for each."""
+    first = any_added_indicia_printer
+    other = indicia_printer_other_printer
+    old = _issue_counts(first.parent, other.parent)
+
+    _add_issue(any_adding_changeset, issue_add_values, [first, other])
+
+    assert _issue_counts(first.parent, other.parent) == [
+        old[0] + 1, old[1] + 1]
+
+
+@pytest.mark.django_db
+def test_edit_issue_indicia_printer_of_other_printer_moves_count(
+        any_added_issue, any_editing_changeset, any_added_indicia_printer,
+        indicia_printer_other_printer):
+    """
+    An edit that gives an issue the indicia printer of another printer in
+    place of its own moves the issue from the first printer and its
+    indicia printer to the others; the publisher of the series keeps it.
+    """
+    first = any_added_indicia_printer
+    other = indicia_printer_other_printer
+    publisher = any_added_issue.series.publisher
+    records = (first.parent, other.parent, first, other, publisher)
+    old = _issue_counts(*records)
+
+    _edit_issue(any_added_issue, any_editing_changeset, [other])
+
+    assert _issue_counts(*records) == [
+        old[0] - 1, old[1] + 1, old[2] - 1, old[3] + 1, old[4]]
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize('has_volume, expected', [(True, True),
                                                   (False, False)])

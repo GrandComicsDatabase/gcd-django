@@ -425,6 +425,51 @@ def second_brand_same_group(brand_add_values, any_indexer,
 
 
 @pytest.fixture
+def second_indicia_printer_same_printer(indicia_printer_add_values,
+                                        any_indexer):
+    """
+    A second indicia printer of the printer of any_added_indicia_printer,
+    added and approved.
+    """
+    changeset = Changeset(state=states.OPEN, indexer=any_indexer,
+                          change_type=CTYPES['publisher'])
+    changeset.save()
+    values = dict(indicia_printer_add_values)
+    values['name'] = 'Second Test Indicia Printer'
+    ipr = IndiciaPrinterRevision(changeset=changeset, **values)
+    ipr.save()
+    ipr.commit_to_display()
+    changeset.state = states.APPROVED
+    changeset.save()
+    return ipr.indicia_printer
+
+
+@pytest.fixture
+def indicia_printer_other_printer(printer_add_values,
+                                  indicia_printer_add_values, any_indexer):
+    """
+    An indicia printer of a second printer, both added and approved.
+    """
+    changeset = Changeset(state=states.OPEN, indexer=any_indexer,
+                          change_type=CTYPES['publisher'])
+    changeset.save()
+    values = dict(printer_add_values)
+    values['name'] = 'Second Test Printer'
+    pr = PrinterRevision(changeset=changeset, **values)
+    pr.save()
+    pr.commit_to_display()
+    values = dict(indicia_printer_add_values)
+    values['name'] = 'Other Test Indicia Printer'
+    values['parent'] = pr.printer
+    ipr = IndiciaPrinterRevision(changeset=changeset, **values)
+    ipr.save()
+    ipr.commit_to_display()
+    changeset.state = states.APPROVED
+    changeset.save()
+    return ipr.indicia_printer
+
+
+@pytest.fixture
 def brand_use_add_values(any_added_publisher, any_added_brand):
     return {
         'publisher': any_added_publisher,

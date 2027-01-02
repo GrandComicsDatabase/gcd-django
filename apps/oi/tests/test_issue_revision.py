@@ -120,6 +120,7 @@ def test_parent_field_tuples():
         ('brand_emblem',),
         ('indicia_publisher',),
         ('indicia_printer',),
+        ('indicia_printer', 'parent'),
     }
 
 

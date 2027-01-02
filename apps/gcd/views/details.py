@@ -11,9 +11,9 @@ from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
                              Exists, OuterRef, Subquery, Prefetch, \
-                             ExpressionWrapper, BooleanField, \
+                             ExpressionWrapper, BooleanField, FloatField, \
                              prefetch_related_objects
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Cast, Coalesce
 from django.conf import settings
 import django.urls as urlresolvers
 from django.shortcuts import get_object_or_404, \
@@ -2094,6 +2094,38 @@ def publisher_brands(request, publisher_id):
                                  context)
 
 
+def _issue_count_of_brand_uses(publisher):
+    """
+    Return the expression that gives each brand use of the publisher its
+    number of issues, for the list of publisher_brand_uses().
+
+    An issue counts for a use when it has the emblem of the use, its
+    series is of the publisher and its key date falls in the years of the
+    use; a use without a first year starts at 0, one without a last year
+    ends at 9999. One grouped query counts the issues of the publisher by
+    emblem and year: a count in the list itself reads all the issues of
+    each emblem, also those of other publishers. The key date is read as
+    a number, as MySQL compares it with a year: 0 when it is empty.
+    """
+    groups = Issue.objects.filter(
+      series__publisher=publisher, deleted=False,
+      brand_emblem__isnull=False).order_by().values_list(
+      'brand_emblem', Cast('key_date', FloatField())).annotate(Count('id'))
+    issues = {}
+    for emblem_id, year, count in groups:
+        issues.setdefault(emblem_id, []).append((year, count))
+
+    cases = []
+    for use_id, emblem_id, first, last in publisher.branduse_set.values_list(
+      'id', 'emblem', 'year_began', 'year_ended'):
+        first = 0 if first is None else first
+        last = 9999 if last is None else last
+        count = sum(count for year, count in issues.get(emblem_id, ())
+                    if first <= year <= last)
+        cases.append(When(id=use_id, then=Value(count)))
+    return Case(*cases, default=Value(0))
+
+
 def publisher_brand_uses(request, publisher_id):
     """
     Finds brand emblems used at a publisher and presents them as a
@@ -2107,7 +2139,10 @@ def publisher_brand_uses(request, publisher_id):
                                kwargs={'model_name': 'publisher',
                                        'id': publisher_id}))
 
-    brand_uses = publisher.branduse_set.all()
+    # the table shows the emblem of each use, its image, its groups and
+    # their publishers: read with the uses, not with a query per row
+    brand_uses = publisher.branduse_set.prefetch_related(
+      'emblem__group__parent__country', Brand.emblem_prefetch('emblem__'))
 
     sort = request.GET.get('sort', None)
     if (sort == ORDER_CHRONO):
@@ -2115,13 +2150,8 @@ def publisher_brand_uses(request, publisher_id):
     else:
         order_by = 'name'
 
-    brand_uses = brand_uses.annotate(issue_count=Count(
-      'emblem__issue', filter=Q(emblem__issue__deleted=False,
-                                emblem__issue__series__publisher=publisher,
-                                emblem__issue__key_date__gte=Coalesce(
-                                  F('year_began'), 0),
-                                emblem__issue__key_date__lte=Coalesce(
-                                  F('year_ended'), 9999))))
+    brand_uses = brand_uses.annotate(
+      issue_count=_issue_count_of_brand_uses(publisher))
 
     context = {'item_name': "publisher's brand emblem",
                'plural_suffix': 's',
@@ -2198,9 +2228,16 @@ def show_printer(request, printer, preview=False):
 def printer_issues(request, printer_id):
     printer = get_gcd_object(Printer, printer_id)
 
-    issues = Issue.objects.filter(indicia_printer__parent=printer,
-                                  deleted=False).distinct()\
-                          .select_related('series__publisher')
+    # each row shows the flag of its publisher's country, the issue of an
+    # unnamed variant and the publisher code number: read with the page,
+    # not with queries for each row
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    issues = printer.active_issues().select_related(
+      'series__publisher').prefetch_related(
+      'series__publisher__country', 'variant_of',
+      Prefetch('code_number', queryset=publisher_codes,
+               to_attr='_story_search_publisher_codes'))
     filter, issues = filter_issues(request, issues)
 
     context = {
@@ -2213,7 +2250,10 @@ def printer_issues(request, printer_id):
     table = IssuePublisherTable(issues,
                                 template_name=TW_SORT_TABLE_TEMPLATE,
                                 order_by=('publication_date'))
-    return generic_sortable_list(request, issues, table, template, context)
+    # the count by the ids: the paginator's own count of the distinct
+    # issues reads every column of every issue, the long texts too
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=issues.values('id').count())
 
 
 def indicia_printer(request, indicia_printer_id):
