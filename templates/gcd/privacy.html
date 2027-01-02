@@ -1,30 +1,42 @@
 {% extends "gcd/tw_base_view.html" %}
 {% load static %}
+{% load i18n %}
 
-{% block title %}GCD Privacy Policy{% endblock %}
+{% block title %}{% trans "GCD Privacy Policy" %}{% endblock %}
 
 {% block view_body %}
-<h1>Privacy Policy</h1>
+<h1>{% trans "Privacy Policy" %}</h1>
 <p class="mb-2">
+{% blocktrans trimmed %}
 The Grand Comics Database <strong>does not share</strong>
 your registered information with any third party.
+{% endblocktrans %}
 <p class="mb-2">
+{% url "default_profile" as profile_url %}
+{% blocktrans trimmed %}
 We ask for personal information such as your email address when you register.
 The domain of the email address is checked with an external service.
 This information is only used to provide functionality to you such as sending
 you feedback on any data contributions that you make to the site.  You may edit
-this information on your <a href="{% url "default_profile" %}">profile page</a>.
+this information on your <a href="{{ profile_url }}">profile page</a>.
+{% endblocktrans %}
 <p class="mb-2">
+{% blocktrans trimmed %}
 When a visitor requests or reads a page no more IP and other technical information is collected than is typically collected by web sites. We may keep raw logs of such transactions, but these will not be published or used to track legitimate users.
+{% endblocktrans %}
 </p>
 <p class="mb-2">
+{% blocktrans trimmed %}
 Please <a href="mailto:contact@comics.org">email us</a> if you have
 any concerns about what we collect.
+{% endblocktrans %}
 </p>
 
-<h3>Cookies</h3>
+<h3>{% trans "Cookies" %}</h3>
 <p class="mb-2">
+{% blocktrans trimmed %}
 We do use “cookies”, which are text files placed on your computer, to store information to allow you the ability to login and store information such as your personal preferences when you visit our site.
+{% endblocktrans %}
 </p>
 {% endblock %}
 

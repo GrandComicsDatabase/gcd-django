@@ -4,7 +4,6 @@ from django.conf import settings
 from django.urls import path, re_path
 from django.contrib import admin
 from django.views.generic import base as bv
-from django.shortcuts import redirect
 from django.views.generic.base import TemplateView
 from django.views.i18n import JavaScriptCatalog
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
@@ -101,7 +100,8 @@ if settings.SITE_DOWN:
     urlpatterns = [
         path('site-down/',  SiteDownTemplateView.as_view(
             template_name= 'site_down.html')),
-        re_path(r'^.*$', lambda request: redirect('/site-down/')),
+        re_path(r'^.*$', bv.RedirectView.as_view(url='/site-down/',
+                                                 query_string=True)),
     ]
 
 elif settings.NO_OI:

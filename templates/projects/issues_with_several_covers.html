@@ -4,7 +4,7 @@
 {% load i18n %}
 {% load display %}
 
-{% block title %}Issues with Several Covers{% endblock %}
+{% block title %}{% trans "Issues with Several Covers" %}{% endblock %}
 
 {% block css %}
 {{ block.super }}
@@ -17,17 +17,22 @@
 <div>
 <h1 class="item_id search_id">
 <div class="left">
-  {{ heading }}: {{ search_item }}
+  {% trans "Issues: with several covers" %}
 </div>
 </h1>
 
 <!-- this section ripped off from search/list_header.html -->
 <div class="item_id">
   <div class="left" class="item_data">
-  Displaying {{ page.start_index }} to {{ page.end_index }} of
-  {{ page.paginator.count }}
-  {{ item_name }}{{ page.paginator.count|pluralize:plural_suffix }}
-  with several covers.
+  {% with start=page.start_index end=page.end_index %}
+  {% blocktrans trimmed count total=page.paginator.count %}
+  Displaying {{ start }} to {{ end }} of {{ total }} issue with several
+  covers.
+  {% plural %}
+  Displaying {{ start }} to {{ end }} of {{ total }} issues with several
+  covers.
+  {% endblocktrans %}
+  {% endwith %}
   </div>
   {% with query_string as extra_string %}
   {% include "gcd/bits/pagination_bar.html" %}
@@ -45,14 +50,17 @@
   <table>
     {{ form.as_table }}
   </table>
-  <input type="submit" value="Submit">
+  {% if request.GET.lang %}
+  <input type="hidden" name="lang" value="{{ request.GET.lang }}">
+  {% endif %}
+  <input type="submit" value="{% trans 'Submit' %}">
 </form>
 
 <table id="imp_in_use_results" class="listing">
   <tr>
-    <th> Publisher </th>
-    <th width="40%"> Series </th>
-    <th width="40%"> Issue </th>
+    <th> {% trans "Publisher" %} </th>
+    <th width="40%"> {% trans "Series" %} </th>
+    <th width="40%"> {% trans "Issue" %} </th>
   </tr>
 {% for issue in items %}
   <tr> {# class="{% cycle 'listing_even' 'listing_odd' as row_classes%}"> #}
