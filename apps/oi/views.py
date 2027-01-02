@@ -4166,6 +4166,8 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
             - Characters and groups (with language-aware handling)
         - When copying characters/groups between different languages, attempts
           to find appropriate translations
+        - A character or group without one goes into the characters text,
+          unless the text of the target is kept
         - Removes existing credits/characters/groups that weren't in the
           source when copying
     """
@@ -4204,12 +4206,14 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
 
     selected_fields = request.POST.getlist('field_to_copy')
     keep_characters = 'keep_characters' in request.POST
+    # keeping keeps the text of the characters too, if there is one
+    keep_text = keep_characters and bool(revision.characters)
     fields_to_copy = revision._get_single_value_fields().copy()
     fields_to_copy.update(revision._get_meta_fields())
     fields_to_set = revision._get_multi_value_fields()
     for field in selected_fields:
         # the text of the characters is kept like their records
-        if field == 'characters' and keep_characters and revision.characters:
+        if field == 'characters' and keep_text:
             continue
         # single value fields
         if field in fields_to_copy:
@@ -4283,6 +4287,8 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
               'character__character_id', 'universe_id'))
             existing_characters = existing_characters.none()
 
+        untranslated = []
+        untranslated_groups = []
         for character in characters:
             if kept and (character.character.character_id,
                          character.universe_id) in kept:
@@ -4313,6 +4319,11 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
                 if new_character_revision:
                     existing_characters = existing_characters.exclude(
                       id=new_character_revision.id)
+                # with no translation (None, not False for one kept), the
+                # character goes into the text as in the copy of a sequence,
+                # unless the text is kept
+                elif new_character_revision is None and not keep_text:
+                    untranslated.append(character)
 
         for existing_character in existing_characters:
             if existing_character.story_character:
@@ -4356,14 +4367,22 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
                    group.group_name.group.translated_from():
                     translations = group.group_name.group.translated_from()\
                                                    .translations(language)
-                if translations.count() == 1 and \
-                   (translations.get().id, group.universe_id) not in kept:
+                # a group the target has, also as one of several
+                # translations, is neither copied nor put into the text
+                ids = list(translations.values_list('id', flat=True))
+                if kept and any((translation, group.universe_id) in kept
+                                for translation in ids):
+                    continue
+                if len(ids) == 1:
                     group.group_name = translations.get().official_name()
                     new_group = StoryGroupRevision.clone(
                       group, revision.changeset, fork=True,
                       story_revision=revision)
                     existing_groups = existing_groups.exclude(
                       id=new_group.id)
+                elif not keep_text:
+                    untranslated_groups.append(group)
+        revision.add_appearances_as_text(untranslated, untranslated_groups)
 
         for existing_group in existing_groups:
             if existing_group.story_group:
