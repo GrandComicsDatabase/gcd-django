@@ -645,6 +645,15 @@ class Changeset(models.Model):
             )
         ) and not self.deleted()
 
+    @cached_property
+    def has_codes_and_links(self):
+        """
+        Whether the code numbers and external links of its issues are part
+        of the change. The edit page of an issue offers them only then.
+        """
+        return any(revisions.model is ExternalLinkRevision
+                   for revisions in self._revision_sets())
+
     def ordered_issue_revisions(self):
         """
         Used in the display.  Natural revision order must be by timestamp.
@@ -4937,7 +4946,8 @@ class IssueRevision(Revision):
           request.POST or None,
           instance=self,
           queryset=self.issue_credit_revisions.filter(deleted=False))
-        if self.series.has_publisher_code_number:
+        has_codes_and_links = self.changeset.has_codes_and_links
+        if has_codes_and_links and self.series.has_publisher_code_number:
             code_number_formset = PublisherCodeNumberFormSet(
               request.POST or None,
               instance=self,
@@ -4946,7 +4956,10 @@ class IssueRevision(Revision):
               )
         else:
             code_number_formset = None
-        external_link_formset = self._create_external_link_formset(request)
+        if has_codes_and_links:
+            external_link_formset = self._create_external_link_formset(request)
+        else:
+            external_link_formset = None
         return {'credits_formset': credits_formset,
                 'code_number_formset': code_number_formset,
                 'external_link_formset': external_link_formset}
@@ -4968,10 +4981,11 @@ class IssueRevision(Revision):
         if removed_credits:
             _removed_related_objects(removed_credits, 'issue_credit')
 
-        self._process_external_link_formset(extra_forms)
+        if extra_forms['external_link_formset']:
+            self._process_external_link_formset(extra_forms)
 
-        if self.series.has_publisher_code_number:
-            code_number_formset = extra_forms['code_number_formset']
+        code_number_formset = extra_forms['code_number_formset']
+        if code_number_formset:
             _process_formset(self, code_number_formset,
                              revision_type='issue_revision')
             removed_code_numbers = code_number_formset.deleted_forms
