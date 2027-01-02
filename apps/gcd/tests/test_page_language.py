@@ -46,7 +46,8 @@ def test_page_without_a_language_states_english(client):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('language', ['de', 'it', 'nl', 'pt', 'sv'])
+@pytest.mark.parametrize('language', ['de', 'it', 'ja', 'nl', 'pt', 'sv',
+                                      'zh'])
 def test_start_page_states_its_language(client, language):
     """The start page of a language of the site is in that language."""
     response = client.get('/?lang=%s' % language)
