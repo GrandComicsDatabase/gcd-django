@@ -393,7 +393,8 @@ def show_characters(story, url=True, css_style=True, compare=False,
                     bare_value=False):
     '''
     Return a properly formatted list of characters appearing in the story.
-    Old version kept for reference, not used anymore.
+    HTML for the issue page and the change compare; plain text
+    (url=False) for the API, the issue download and the search index.
     '''
     first = True
     characters = ''
@@ -491,8 +492,6 @@ def show_characters(story, url=True, css_style=True, compare=False,
                 characters += ']; '
         if compare:
             disambiguation += '<br><br>'
-    if groups and first_member is True:
-        characters = characters[:-2]
 
     appearing_characters_ids = list(all_appearing_characters.exclude(
       character__id__in=in_group.values_list('character'),
@@ -549,6 +548,10 @@ def show_characters(story, url=True, css_style=True, compare=False,
                     characters += ' (%s)' % character.universe\
                                                      .universe_name()
         characters += character_notes(character, html=url)
+
+    if not url and first and not story.characters:
+        # nothing follows the groups: drop the '; ' after the last one
+        characters = characters[:-2]
 
     if story.characters:
         if url:
