@@ -1748,11 +1748,13 @@ class CreditTypeFilter(FilterSet):
     """
     Choice of the credit type on the runs page of a series
     (series_runs in apps/gcd/views/details.py): the five credit types of
-    the series Creator List, script when none is chosen.
+    the series Creator List, script when none of them is chosen. Without
+    autocomplete, a page that the Back button loads again has the type of
+    its list in the menu.
     """
     credit_type = ChoiceFilter(
       field_name='credit_type_id', label=gettext_lazy('Credit Type'),
-      empty_label=None,
+      empty_label=None, widget=forms.Select(attrs={'autocomplete': 'off'}),
       choices=[(CREDIT_TYPES['script'], gettext_lazy('Script')),
                (CREDIT_TYPES['pencils'], gettext_lazy('Pencils')),
                (CREDIT_TYPES['inks'], gettext_lazy('Inks')),
@@ -1764,8 +1766,9 @@ class CreditTypeFilter(FilterSet):
         fields = ['credit_type']
 
     def __init__(self, data, *args, **kwargs):
-        """Choose script when the request chooses no credit type."""
-        if not data.get('credit_type'):
+        """Choose script when the request chooses none of the five types."""
+        choices = self.base_filters['credit_type'].extra['choices']
+        if data.get('credit_type') not in [str(key) for key, _ in choices]:
             data = data.copy()
             data['credit_type'] = str(CREDIT_TYPES['script'])
         super().__init__(data, *args, **kwargs)

@@ -2808,8 +2808,7 @@ def series_runs(request, series_id):
                               .filter(story_id__in=[issue.longest_story_id
                                                     for issue in issues],
                                       deleted=False))
-    # the form is checked before its value is read; a value outside the
-    # five has no cleaned value, so the page stops here, before the credits
+    # the form is checked before its value is read
     filter.is_valid()
     credit_type = int(filter.form.cleaned_data['credit_type'])
     credit_name = dict(filter.form.fields['credit_type'].choices)[credit_type]
