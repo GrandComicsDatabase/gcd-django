@@ -265,7 +265,9 @@ def on_sale_date_fields(on_sale_date):
         if month_string:
             month = int(month_string)
         if len(on_sale_date) > 7:
-            day = int(on_sale_date[8:10].strip('?'))
+            day_string = on_sale_date[8:10].strip('?')
+            if day_string:
+                day = int(day_string)
     return year, month, day
 
 
@@ -2202,6 +2204,23 @@ class Revision(models.Model):
             image_revision.object_id = self.source.id
             image_revision.content_type = content_type
             image_revision.save()
+
+    def copy_fields_from(self, revision, names):
+        """
+        Copy the named fields from another revision of the same type.
+
+        Both have the same fields, so the keywords and the parts of a date
+        need no code of their own.  The caller saves this revision.
+        """
+        for name in names:
+            value = getattr(revision, name)
+            if name in self._get_multi_value_fields():
+                # Read before the clear, as both can be the same row.
+                values = list(value.all())
+                getattr(self, name).clear()
+                getattr(self, name).add(*values)
+            else:
+                setattr(self, name, value)
 
     def _copy_fields_to(self, target):
         """
