@@ -4,6 +4,13 @@
 {% load display %}
 {% load credits %}
 
+{% block head %}
+  {{ block.super }}
+  <meta property="og:title" content="{{ creator.full_name }}">
+  <meta name="description" property="og:description"
+        content="{{ creator.meta_description }}">
+{% endblock %}
+
 {% block title %}
   GCD :: Creator :: {{ creator }}
 {% endblock %}

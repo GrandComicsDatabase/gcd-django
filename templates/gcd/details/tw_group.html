@@ -4,6 +4,14 @@
 {% load credits %}
 {% load django_tables2 %}
 
+{% block head %}
+  {{ block.super }}
+  <meta property="og:title"
+        content="{{ group.disambiguated }} ({{ group.language.name }})">
+  <meta name="description" property="og:description"
+        content="{{ group.meta_description }}">
+{% endblock %}
+
 {% block title %}
 GCD :: Group :: {{ group.name }}
 {% endblock %}
