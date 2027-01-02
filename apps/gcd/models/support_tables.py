@@ -1,8 +1,105 @@
+from django.db.models import Case, CharField, DecimalField, F, Func, \
+                             Value, When
+from django.db.models.functions import Cast, Coalesce, Length, LPad, \
+                                       NullIf, Replace
+from django.db.models.lookups import Regex
 from django.utils.safestring import mark_safe
 
 import django_tables2 as tables
 
+from django_mysql.models.functions import RegexpReplace, RegexpSubstr
+
 TW_COLUMN_ALIGN_RIGHT = 'px-2 sm:text-right text-left'
+
+# (?-i): only capitals, also in a column that ignores the case
+ROMAN_WORD = r'(?-i)\b[MDCLXVI]+\b'
+ROMAN_VALID = (r'^M{0,3}(C[MD]|D?C{0,3})(X[CL]|L?X{0,3})'
+               r'(I[XV]|V?I{0,3})$')
+ROMAN_LETTERS = (('M', 1000), ('D', 500), ('C', 100), ('L', 50), ('X', 10),
+                 ('V', 5), ('I', 1))
+# in each pair the smaller letter was added instead of subtracted
+ROMAN_PAIRS = (('CM', 100), ('CD', 100), ('XC', 10), ('XL', 10), ('IX', 1),
+               ('IV', 1))
+
+# How the marks in a price are written in one way, in this order
+PRICE_MARKS = (
+    # half pennies: "0.03 1/2 GBP", "0-0-4-5 GBP"
+    (' 1/2|\xbd|(?<=-[0-9]-[0-9])-5', '.5'),
+    # pounds, shillings and pence: "0.1.6" as "0-1-6"
+    (r'[./](?=[0-9][./])|(?<=[./][0-9])[./]', '-'),
+    # no mark for thousands: "9.900 ITL" as "9900 ITL". Three digits are
+    # decimals after a lone 0, "0.125 USD", and in the currencies with
+    # prices of three decimals, "9.990 BGN".
+    (r'(?<=[1-9]|[0-9]{2})[., ](?=[0-9]{3}'
+     r'(?! +(BGN|BR[BC]|DEM|DKK|MXN|NLG)))', ''),
+    # the decimal mark: "3,50", "0:85", "2'50" and "2 95"
+    (r"(?<=[0-9])[.,:' ]+(?=[0-9])", '.'),
+    # a second decimal mark: "0.03.5" as "0.035"
+    (r'(?<=[.][0-9]{2})[.]', ''))
+# pounds-shillings-pence, else a number that is not the "5p" of
+# "5p [0.05 GBP]"
+PRICE_AMOUNT = (r'[0-9]+-[0-9]+-[0-9.]+'
+                r'|[.]?[0-9][0-9.]*(?![0-9p])(?!.*-[0-9]+-[0-9])')
+
+
+def first_match(field, pattern):
+    """
+    The first match of the pattern in the field, or NULL, to sort a table
+    by a part of a text. Without a match MySQL gives NULL, MariaDB ''.
+    """
+    return NullIf(RegexpSubstr(field, pattern), Value(''))
+
+
+def price_amount(field):
+    """
+    The amount of the first price in the field, 0.125 for "2/6 [0-2-6 GBP]"
+    and 9900 for "9.900 ITL; 5 EUR", or NULL without an amount. For the
+    order of the prices in SeriesDetailsIssueTable.
+    """
+    def cut(text, mark, count):
+        """The text before the mark, or after the last one for -1."""
+        return Func(text, Value(mark), Value(count),
+                    function='SUBSTRING_INDEX', output_field=CharField())
+
+    text = cut(F(field), ';', 1)
+    for mark, written in PRICE_MARKS:
+        text = RegexpReplace(text, mark, written)
+    # "0-2-6" is 0 pounds, 2 shillings and 6 pence, "13.99" gets two more
+    # parts of 0. Concat of Django would make '' of a NULL, thus Func.
+    parts = Func(first_match(text, PRICE_AMOUNT), Value('-0-0'),
+                 function='CONCAT', output_field=CharField())
+    return sum(Cast(cut(cut(parts, '-', position), '-', -1),
+                    DecimalField(max_digits=12, decimal_places=3)) / in_a_pound
+               for position, in_a_pound in ((1, 1), (2, 20), (3, 240)))
+
+
+def roman_number(field):
+    """
+    The value of the first word in capitals MDCLXVI of the field, 14 for
+    "Vol. XIV", or NULL if it is no Roman numeral. For volume_number.
+    """
+    def letters_in(token):
+        return Length(word) - Length(Replace(word, Value(token), Value('')))
+
+    word = first_match(field, ROMAN_WORD)
+    value = sum(letters_in(letter) * number
+                for letter, number in ROMAN_LETTERS)
+    for pair, smaller in ROMAN_PAIRS:
+        # a pair has two letters, thus this subtracts the smaller one twice
+        value -= letters_in(pair) * smaller
+    return Case(When(Regex(word, Value(ROMAN_VALID)), then=value))
+
+
+def volume_number(field):
+    """
+    The first number in the field that no number in brackets follows, 34
+    for "24 [34]", else its first Roman numeral, else NULL. A text filled
+    with zeros, since a number can be too long for an integer. For the
+    order of the volumes in SeriesDetailsIssueTable.
+    """
+    number = first_match(field, r'\d+(?!\d| *\[\d)')
+    return LPad(Coalesce(number, Cast(roman_number(field), CharField())),
+                50, Value('0'))
 
 
 def render_publisher(value, addon=''):
