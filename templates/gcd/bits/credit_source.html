@@ -5,9 +5,11 @@
 <div id="modal" _="on closeModal add .closing then wait for animationend then remove me">
 	<div class="modal-underlay" _="on click trigger closeModal"></div>
 	<div class="modal-content">
-		<p>The source of the <b>{{ credit.credit_type }}</b> credit for <b>{{ credit.creator.name }}</b> is:
+    <p>{% block source %}The source of the <b>{{ credit.credit_type }}</b>
+      credit for <b>{{ credit.creator.name }}</b> is:
 		<br>
-		{{ credit.sourced_by }}
+      {{ credit.sourced_by }}
+    {% endblock %}
 		</p>
 		<div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
 			<button class="btn btn-blue-editing" _="on click trigger closeModal">Close</button>

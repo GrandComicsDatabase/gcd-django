@@ -1,0 +1,9 @@
+{% extends "gcd/bits/credit_source.html" %}
+
+{% block source %}
+The source of the <b>printer</b> credit for
+<b>{% for printer in issue.active_printers %}{% if not forloop.first %};
+{% endif %}{{ printer.name }}{% endfor %}</b> is:
+<br>
+{{ issue.indicia_printer_sourced_by }}
+{% endblock %}
