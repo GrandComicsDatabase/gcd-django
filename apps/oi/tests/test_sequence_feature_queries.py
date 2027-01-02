@@ -412,6 +412,9 @@ def test_submit_revalidates_link_only_changes(
     revision = any_edit_story_rev
     features, _, logo, arc, universe = things
     for story in (revision, revision.previous()):
+        # the text names the linked feature, which is that of the logo too
+        story.feature = 'Some Feature'
+        story.save()
         story.feature_name.add(features[0][1])
         story.feature_logo.add(logo)
         story.story_arc.add(arc)
@@ -425,8 +428,8 @@ def test_submit_revalidates_link_only_changes(
 
     assert len(invalid) == 1
     assert invalid[0][0] == revision
-    assert 'Either use the text feature field or the database objects.' \
-           in invalid[0][1]
+    assert '"Some Feature" is already linked, remove it from the text ' \
+           'feature field.' in invalid[0][1]
 
 
 # The fields as the pages showed them before they were read together.

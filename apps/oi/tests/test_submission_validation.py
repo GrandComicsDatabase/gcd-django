@@ -49,11 +49,12 @@ def _request_for(user):
 
 
 def _add_feature_object(story_revision, language):
+    """Link a feature that the text feature of the sequence names too."""
     feature_type, _ = FeatureType.objects.get_or_create(
       id=1, defaults={'name': 'feature'})
     feature = Feature.objects.create(
-      name='Migrated Feature',
-      sort_name='Migrated Feature',
+      name='Test Feature',
+      sort_name='Test Feature',
       genre='',
       language=language,
       feature_type=feature_type,
@@ -89,8 +90,8 @@ def test_submission_validation_finds_mixed_feature_data(
 
     assert len(invalid) == 1
     assert invalid[0][0] == any_edit_story_rev
-    assert 'Either use the text feature field or the database objects.' \
-           in invalid[0][1]
+    assert '"Test Feature" is already linked, remove it from the text ' \
+           'feature field.' in invalid[0][1]
 
 
 def test_submission_validation_skips_unchanged_invalid_story(
