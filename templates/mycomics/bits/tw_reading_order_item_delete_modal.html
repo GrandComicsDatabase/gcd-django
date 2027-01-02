@@ -1,0 +1,11 @@
+{% extends "mycomics/bits/tw_collection_item_delete_modal.html" %}
+{% load i18n %}
+
+{% block question %}
+  {% with issue=item.issue.full_name name=reading_order.name %}
+    {% blocktrans trimmed %}
+      Do you want to remove the issue {{ issue }} from the reading list
+      {{ name }}?
+    {% endblocktrans %}
+  {% endwith %}
+{% endblock %}

@@ -15,7 +15,7 @@ from django.conf import settings
 from django.middleware import csrf
 from django.utils.cache import patch_vary_headers
 from django.utils.html import conditional_escape as esc
-from django.utils.html import mark_safe
+from django.utils.html import mark_safe, format_html, format_html_join
 from django.views.decorators.vary import vary_on_headers
 
 from djqscsv import render_to_csv_response
@@ -45,7 +45,7 @@ from apps.mycomics.models import Collection, CollectionItem, Subscription, \
                                  Location, PurchaseLocation, \
                                  ReadingOrder, ReadingOrderItem, \
                                  CollectionItemFilter
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, ngettext
 
 INDEX_TEMPLATE = 'mycomics/index.html'
 COLLECTION_TEMPLATE = 'mycomics/tw_collection.html'
@@ -67,6 +67,8 @@ COLLECTION_SUBSCRIPTIONS_TEMPLATE = 'mycomics/collection_subscriptions.html'
 READING_ORDER_TEMPLATE = 'mycomics/tw_reading_order.html'
 READING_ORDER_LIST_TEMPLATE = 'mycomics/reading_orders.html'
 READING_ORDER_ITEM_TEMPLATE = 'mycomics/reading_order_item.html'
+READING_ORDER_ITEM_DELETE_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_reading_order_item_delete_modal.html'
 MESSAGE_TEMPLATE = 'mycomics/message.html'
 SETTINGS_TEMPLATE = 'mycomics/settings.html'
 DEFAULT_PER_PAGE = 25
@@ -289,7 +291,7 @@ def edit_collection(request, collection_id=None):
         form = CollectionForm(instance=collection)
 
     return render(request, generic_form_template(request),
-                  {'form': form, 'heading': 'Editing Collection'})
+                  {'form': form, 'heading': _('Editing Collection')})
 
 
 @login_required
@@ -341,6 +343,8 @@ def export_collection(request, collection_id):
         export_data.append("grade")
     if collection.own_used:
         export_data.append("own")
+        # the same in every language, as all column names
+        field_header_map["own"] = "ownership"
     if collection.acquisition_date_used:
         export_data.append("acquisition_date")
     if collection.sell_date_used:
@@ -407,7 +411,7 @@ def get_collection_for_owner(request, collection_id):
     collection = get_object_or_404(Collection, id=collection_id)
     if collection.collector.user != request.user:
         return None, render_error(
-          request, 'Only the owner of a collection can add issues to it.',
+          request, _('Only the owner of a collection can add issues to it.'),
           redirect=False)
     return collection, None
 
@@ -846,19 +850,32 @@ def edit_collection_items(request, collection_id):
         edit_form = CollectionItemsForm(collector, collection=collection,
                                         items=items)
 
-    help_text = '<h3>This is new functionality being <b>TESTED</b>.</h3>' \
-                'You can edit the selected %d items from the collection %s. ' \
-                'You can change the values of the fields and save them. ' \
-                '</p><p>Values already set for an item will not be changed. ' \
-                '<br><b>Only</b> if all items have the <b>same value</b> ' \
-                'for a field, the value of that field is pre-filled, and ' \
-                'changing it will <b>override</b> the value for all ' \
-                'selected items.' % (items.count(), esc(collection.name))
+    count = items.count()
+    help_text = ngettext(
+      '<h3>This is new functionality being <b>TESTED</b>.</h3>'
+      'You can edit the selected %(count)d item from the '
+      'collection %(collection)s. '
+      'You can change the values of the fields and save them. '
+      '</p><p>Values already set for an item will not be changed. '
+      '<br><b>Only</b> if all items have the <b>same value</b> '
+      'for a field, the value of that field is pre-filled, and '
+      'changing it will <b>override</b> the value for all '
+      'selected items.',
+      '<h3>This is new functionality being <b>TESTED</b>.</h3>'
+      'You can edit the selected %(count)d items from the '
+      'collection %(collection)s. '
+      'You can change the values of the fields and save them. '
+      '</p><p>Values already set for an item will not be changed. '
+      '<br><b>Only</b> if all items have the <b>same value</b> '
+      'for a field, the value of that field is pre-filled, and '
+      'changing it will <b>override</b> the value for all '
+      'selected items.',
+      count) % {'count': count, 'collection': esc(collection.name)}
 
     return render(request, generic_form_template(request),
                   {'form': edit_form,
                    'help_text': help_text,
-                   'heading': 'Editing Collection Items'})
+                   'heading': _('Editing Collection Items')})
 
 
 def create_collection_item(issue, collection):
@@ -903,10 +920,12 @@ def add_single_issue_to_collection(request, issue_id):
     link = collected.get_absolute_url(collection)
     if not settings.MYCOMICS:
         link = 'https://my.comics.org' + link
+    text = _("Issue <a href='%(link)s'>%(issue)s</a> was added to your "
+             "<b>%(collection)s</b> collection.")
     messages.success(
       request,
-      mark_safe("Issue <a href='%s'>%s</a> was added to your <b>%s</b> "
-                "collection." % (link, esc(issue), esc(collection.name))))
+      mark_safe(text % {'link': link, 'issue': esc(issue),
+                        'collection': esc(collection.name)}))
     request.session['collection_id'] = collection.id
     return HttpResponseRedirect(urlresolvers.reverse('show_issue',
                                 kwargs={'issue_id': issue_id}))
@@ -942,7 +961,7 @@ def add_selected_issues_to_collection(request, data):
                 'item_name': 'issue',
                 'plural_suffix': 's',
                 'no_bulk_edit': True,
-                'heading': 'Issues',
+                'heading': _('Issues'),
                 'confirm_selection': True,
                 'collection_list': collection_list
             }
@@ -967,18 +986,23 @@ def select_issues_from_preselection(request, issues, cancel,
     if collection_id_list:
         data['collection_id_list'] = collection_id_list
     select_key = store_select_data(request, None, data)
+    # all issues are on one page
+    count = issues.count()
+    heading = ngettext('1 to %(count)d of %(count)d issue found that can be '
+                       'selected for import.',
+                       '1 to %(count)d of %(count)d issues found that can be '
+                       'selected for import.', count) % {'count': count}
     context = {'select_key': select_key,
                'multiple_selects': True,
-               'item_name': 'issue',
-               'plural_suffix': 's',
                'no_bulk_edit': True,
                'all_pre_selected': True,
-               'heading': 'found that can be selected for import.',
+               'heading': heading,
+               'heading_has_count': True,
                'not_found': not_found
                }
     return paginate_response(request, issues,
                              'gcd/search/issue_list.html', context,
-                             per_page=issues.count())
+                             per_page=count)
 
 
 def file_len(fname):
@@ -1102,13 +1126,15 @@ def add_series_issues_to_collection(request, series_id):
                                  get_default_per_page(request) + 1)
         else:
             page = ""
+        link = collection.get_absolute_url() + page
+        if not settings.MYCOMICS:
+            link = 'https://my.comics.org' + link
+        text = _("All issues added to your <a href='%(link)s'>"
+                 "%(collection)s</a> collection.")
         messages.success(
           request,
-          mark_safe("All issues added to your <a href='%s%s%s'>%s</a> "
-                    "collection." % ('' if settings.MYCOMICS else
-                                     'https://my.comics.org',
-                                     collection.get_absolute_url(), page,
-                                     esc(collection.name))))
+          mark_safe(text % {'link': link,
+                            'collection': esc(collection.name)}))
         return add_issues_to_collection(
           request, collection_id, issues,
           urlresolvers.reverse('show_series', kwargs={'series_id': series_id}))
@@ -1152,7 +1178,7 @@ def add_series_issues_to_collection(request, series_id):
         if issues:
             return select_issues_from_preselection(request, issues, return_url)
         else:
-            messages.warning(request, 'no corresponding issues found')
+            messages.warning(request, _('no corresponding issues found'))
             return HttpResponseRedirect(return_url)
 
 
@@ -1199,7 +1225,8 @@ def subscribed_into_collection(request, collection_id):
           post_process_selection='post_process_subscription',
           collection_id_list=[collection.id])
     else:
-        messages.warning(request, 'No new issues for subscribed series found.')
+        messages.warning(request,
+                         _('No new issues for subscribed series found.'))
         return HttpResponseRedirect(return_url)
 
 
@@ -1238,7 +1265,7 @@ def unsubscribe_series(request, subscription_id):
     subscription = get_object_or_404(Subscription, id=subscription_id)
     if subscription.collection.collector.user != request.user:
         return render_error(
-          request, 'Only the owner of a collection can unsubscribe series.',
+          request, _('Only the owner of a collection can unsubscribe series.'),
           redirect=False)
     subscription.delete()
     return HttpResponseRedirect(
@@ -1316,7 +1343,8 @@ def edit_reading_order(request, reading_order_id=None):
     return render(request, TW_GENERIC_FORM_TEMPLATE,
                   {'form': form,
                    'reading_order': reading_order,
-                   'heading': 'Editing Reading List: %s' % reading_order.name})
+                   'heading': _('Editing Reading List: %(name)s') % {
+                     'name': reading_order.name}})
 
 
 @login_required
@@ -1370,7 +1398,8 @@ def get_reading_order_for_owner(request, reading_order_id):
     reading_order = get_object_or_404(ReadingOrder, id=reading_order_id)
     if reading_order.collector.user != request.user:
         return None, render_error(
-          request, 'Only the owner of a reading order can add issues to it.',
+          request,
+          _('Only the owner of a reading order can add issues to it.'),
           redirect=False)
     return reading_order, None
 
@@ -1410,12 +1439,13 @@ def copy_reading_order(request, reading_order_id):
     if not settings.MYCOMICS:
         link = 'https://my.comics.org' + link
         link_new = 'https://my.comics.org' + link_new
+    text = _("Copy of Reading List <a href='%(link)s'>%(name)s</a> was "
+             "added as <a href='%(link_new)s'>%(name_new)s</a> reading order.")
     messages.success(
       request,
-      mark_safe("Copy of Reading List <a href='%s'>%s</a> was added as "
-                "<a href='%s'>%s</a> "
-                "reading order." % (link, esc(reading_order),
-                                    link_new, esc(new_reading_order.name))))
+      mark_safe(text % {'link': link, 'name': esc(reading_order),
+                        'link_new': link_new,
+                        'name_new': esc(new_reading_order.name)}))
     request.session['reading_order_id'] = new_reading_order.id
     return HttpResponseRedirect(urlresolvers.reverse('view_reading_order',
                                 kwargs={'reading_order_id':
@@ -1425,7 +1455,7 @@ def copy_reading_order(request, reading_order_id):
 @login_required
 def add_story_arc_to_reading_order(request, story_arc_id):
     story_arc = get_object_or_404(StoryArc, id=story_arc_id)
-    stories, _ = story_arc.stories()
+    stories = story_arc.stories()[0]
     if not stories.count():
         raise ErrorWithMessage("No stories in this story arc.")
     reading_order, error_return = get_reading_order_for_owner(
@@ -1445,13 +1475,13 @@ def add_story_arc_to_reading_order(request, story_arc_id):
     link = story_arc.get_absolute_url()
     if not settings.MYCOMICS:
         link = 'https://my.comics.org' + link
+    text = _("Story Arc <a href='%(link)s'>%(story_arc)s</a> was added to "
+             "your <a href='%(list_link)s'>%(list)s</a> reading order.")
     messages.success(
       request,
-      mark_safe("Story Arc <a href='%s'>%s</a> was added to your "
-                "<a href='%s'>%s</a> "
-                "reading order." % (link, esc(story_arc),
-                                    reading_order.get_absolute_url(),
-                                    esc(reading_order.name))))
+      mark_safe(text % {'link': link, 'story_arc': esc(story_arc),
+                        'list_link': reading_order.get_absolute_url(),
+                        'list': esc(reading_order.name)}))
     request.session['reading_order_id'] = reading_order.id
     return HttpResponseRedirect(urlresolvers.reverse('show_story_arc',
                                 kwargs={'story_arc_id': story_arc_id}))
@@ -1478,19 +1508,22 @@ def add_single_issue_to_reading_order(request, issue_id):
     link = ro_item.get_absolute_url(reading_order)
     if not settings.MYCOMICS:
         link = 'https://my.comics.org' + link
+    text = _("Issue <a href='%(link)s'>%(issue)s</a> was added to your "
+             "<a href='%(list_link)s'>%(list)s</a> reading order.")
     messages.success(
       request,
-      mark_safe("Issue <a href='%s'>%s</a> was added to your "
-                "<a href='%s'>%s</a> "
-                "reading order." % (link, esc(issue),
-                                    reading_order.get_absolute_url(),
-                                    esc(reading_order.name))))
+      mark_safe(text % {'link': link, 'issue': esc(issue),
+                        'list_link': reading_order.get_absolute_url(),
+                        'list': esc(reading_order.name)}))
     request.session['reading_order_id'] = reading_order.id
     return HttpResponseRedirect(urlresolvers.reverse('show_issue',
                                 kwargs={'issue_id': issue_id}))
 
 
 def view_reading_order_item(request, item_id, reading_order_id):
+    """The page of an item of a reading list, for the owner of the list
+    and, when the list is public, for every visitor. It is the page of a
+    collection item, with the reading list as its collection."""
     reading_order = get_object_or_404(ReadingOrder, id=reading_order_id)
     collector = reading_order.collector
     if request.user.is_authenticated and \
@@ -1513,28 +1546,45 @@ def view_reading_order_item(request, item_id, reading_order_id):
     item_after = reading_order.items.filter(
       sequence_number__gt=item.sequence_number).first()
 
-    item_form = ReadingOrderItemForm(instance=item)
-
     if request.user.is_authenticated and \
        collector == request.user.collector:
         other_reading_orders = item.issue.readingorderitem_set\
                                    .filter(reading_order__collector=collector)\
-                                   .exclude(reading_order__id=reading_order.id)
+                                   .exclude(reading_order=reading_order)\
+                                   .select_related('reading_order')
     else:
-        other_reading_orders = None
+        other_reading_orders = ()
+
+    # each link goes whole into the sentence that says where the item is
+    link = '<a href="{}">{}</a>'
+    collection_link = format_html(
+      link,
+      urlresolvers.reverse('view_reading_order',
+                           kwargs={'reading_order_id': reading_order.id}) +
+      '?page=1', reading_order.name)
+    other_links = format_html_join(
+      ' / ', link,
+      ((urlresolvers.reverse(
+          'view_reading_order_item',
+          kwargs={'item_id': other.id,
+                  'reading_order_id': other.reading_order.id}),
+        other.reading_order.name) for other in other_reading_orders))
 
     return render(request, READING_ORDER_ITEM_TEMPLATE,
                   {'item': item,
-                   'item_form': item_form,
                    'item_before': item_before,
                    'item_after': item_after,
-                   'page': 1,
-                   'reading_order': reading_order,
-                   'other_reading_orders': other_reading_orders, })
+                   'collection_link': collection_link,
+                   'collection': reading_order,
+                   'other_links': other_links, })
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def save_reading_order_item(request, item_id, reading_order_id):
+    """The edit page of an item of a reading list; a valid POST saves it.
+    The Edit button of the item page asks it with htmx for the same form
+    in a dialog."""
     reading_order = get_object_or_404(ReadingOrder, id=reading_order_id)
     collector = reading_order.collector
     if request.user.is_authenticated and \
@@ -1559,28 +1609,30 @@ def save_reading_order_item(request, item_id, reading_order_id):
 
         if not item_form_valid:
             messages.error(request, _('Some data was entered incorrectly.'))
-            return render(request, READING_ORDER_ITEM_TEMPLATE,
-                          {'item': item, 'item_form': item_form,
-                           'reading_order': reading_order})
-        item = item_form.save(commit=False)
-        item.save()
-        messages.success(request, _('Item %s saved.') %
-                         esc(item.issue.full_name()))
+        else:
+            item = item_form.save(commit=False)
+            item.save()
+            messages.success(request, _('Item %s saved.') %
+                             esc(item.issue.full_name()))
 
-        return HttpResponseRedirect(
-            urlresolvers.reverse('view_reading_order',
-                                 kwargs={'reading_order_id':
-                                         reading_order_id}))
-    else:
-        return render(request, TW_GENERIC_FORM_TEMPLATE,
-                      {'form': item_form,
-                       'heading': 'Editing Reading List Item: %s' %
-                                  item.issue.full_name()})
+            return HttpResponseRedirect(
+                urlresolvers.reverse('view_reading_order',
+                                     kwargs={'reading_order_id':
+                                             reading_order_id}))
+
+    return render(request, generic_form_template(request),
+                  {'form': item_form,
+                   'heading': _('Editing Reading List Item: %(issue)s') % {
+                     'issue': item.issue.full_name()}})
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def delete_reading_order_item(request, item_id, reading_order_id):
-    if request.method != 'POST':
+    """Removes an item from a reading list of its owner. The Delete button
+    of the item page asks it with htmx for the dialog that posts here;
+    Remove of the reading list page posts with htmx."""
+    if request.method != 'POST' and not request.headers.get('HX-Request'):
         raise ErrorWithMessage("This page may only be accessed through the "
                                "proper form.")
 
@@ -1589,6 +1641,9 @@ def delete_reading_order_item(request, item_id, reading_order_id):
                                                 request.user.collector)
 
     check_item_is_in_reading_order(request, item, reading_order)
+    if request.method != 'POST':
+        return render(request, READING_ORDER_ITEM_DELETE_DIALOG_TEMPLATE,
+                      {'item': item, 'reading_order': reading_order})
 
     item.delete()
     messages.success(
@@ -1596,8 +1651,12 @@ def delete_reading_order_item(request, item_id, reading_order_id):
       mark_safe(_("Item <b>%s</b> removed from Reading List %s") % (
                   esc(item.issue.full_name()),
                   esc(reading_order))))
-    response = HttpResponse(urlresolvers.reverse('view_reading_order',
-                            kwargs={'reading_order_id': reading_order.id}))
+    if not request.headers.get('HX-Request'):
+        return HttpResponseRedirect(
+          urlresolvers.reverse('view_reading_order',
+                               kwargs={'reading_order_id':
+                                       reading_order.id}))
+    response = HttpResponse()
     response['HX-Refresh'] = 'true'
     return response
 

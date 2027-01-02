@@ -8,14 +8,16 @@
   <div class="modal-underlay" _="on click trigger closeModal"></div>
   <div class="modal-content">
     <h2 class="bg-red-100 px-1">
+      {% block question %}
       {% with issue=item.issue.full_name name=collection.name %}
         {% blocktrans trimmed %}
           Do you want to remove the issue {{ issue }} from the collection
           {{ name }}?
         {% endblocktrans %}
       {% endwith %}
+      {% endblock %}
     </h2>
-    <form method="POST" action="{% url "delete_item" item.id collection.id %}">
+    <form method="POST" action="{{ request.get_full_path }}">
       {% csrf_token %}
       <input class="btn-blue-editing inline w-24" type="submit"
              value="{% trans "Delete" %}">
