@@ -721,12 +721,22 @@ def _get_creator_names_for_checklist(creator):
     return creator_names
 
 
+def _no_raw_export(request):
+    """
+    The answer to a request for the raw database fields of a list whose
+    rows are no plain database records, None for any other request: for
+    the series of a creator and the runs of a series.
+    """
+    if request.GET.get('_export') in ['db_csv', 'db_json']:
+        return render(request, 'indexer/error.html', {
+          'error_text': _('There is no raw export for these objects.')})
+    return None
+
+
 def creator_series(request, creator_id, country=None, language=None):
-    if '_export' in request.GET:
-        if request.GET['_export'] in ['db_csv', 'db_json']:
-            return render(request, 'indexer/error.html',
-                          {'error_text':
-                           'There is no raw export for these objects.'})
+    no_raw_export = _no_raw_export(request)
+    if no_raw_export:
+        return no_raw_export
     creator = get_gcd_object(Creator, creator_id)
     names = _get_creator_names_for_checklist(creator)
 
@@ -2812,6 +2822,10 @@ def series_runs(request, series_id):
     The credit type is chosen on the page, script by default, from the
     five credit types of the series Creator List (CreditTypeFilter).
     """
+    # a visitor reads that a login is required (generic_sortable_list)
+    no_raw_export = request.user.is_authenticated and _no_raw_export(request)
+    if no_raw_export:
+        return no_raw_export
     series = get_gcd_object(Series, series_id)
     # only the fields of the link and the number of an issue, and
     # variant_name, which its name (Issue.__str__) reads
