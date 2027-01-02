@@ -10,7 +10,7 @@ from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
-from django.utils.html import escape, format_html
+from django.utils.html import escape, format_html, format_html_join
 from django.utils.translation import gettext as _
 import django.urls as urlresolvers
 
@@ -968,10 +968,13 @@ class CollectionItemCoverTable(IssueCoverTable):
     def __init__(self, *args, **kwargs):
         """
         Takes the collection and the CSRF token of its owner; without the
-        token the column of the boxes and remove buttons is hidden.
+        token the column of the boxes and remove buttons is hidden. A reader
+        with the secret link of the collection gives its key_query, which
+        the links to the items keep.
         """
         self.csrf_token = kwargs.pop('csrf_token')
         self.collection = kwargs.pop('collection')
+        self.key_query = kwargs.pop('key_query', '')
         super().__init__(*args, **kwargs)
         if not self.csrf_token:
             self.columns.hide('remove_item')
@@ -1023,7 +1026,8 @@ class CollectionItemCoverTable(IssueCoverTable):
         """Returns the address of the page of the item in the collection."""
         return urlresolvers.reverse(
           'view_item', kwargs={'item_id': record.id,
-                               'collection_id': self.collection.id})
+                               'collection_id': self.collection.id}) + \
+            self.key_query
 
     def render_cover(self, record):
         """
@@ -1045,9 +1049,22 @@ class CollectionItemCoverTable(IssueCoverTable):
                            image)
 
     def render_issue(self, record):
-        """Shows the name of the issue, linked to the item page."""
-        return format_html('<a href="{}">{}</a>', self.item_url(record),
+        """
+        Shows the name of the issue, linked to the item page. Below it come
+        the variants that the "Variants Added Since" filter of the page
+        found, each linked to its own page.
+        """
+        name = format_html('<a href="{}">{}</a>', self.item_url(record),
                            record.issue.full_name())
+        variants = record.added_variants()
+        if not variants:
+            return name
+        links = format_html_join(
+          '', '<br><a href="{}">{}</a>',
+          ((variant.get_absolute_url(), label)
+           for variant, label in variants))
+        return format_html('<div>{}<br>{}{}</div>', name,
+                           _('New variants:'), links)
 
     def render_remove_item(self, record):
         """
