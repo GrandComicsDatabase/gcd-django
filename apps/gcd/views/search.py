@@ -1073,7 +1073,19 @@ def story_by_credit(request, name, sort=ORDER_ALPHA):
 
 
 def story_by_job_number(request, number, sort=ORDER_ALPHA):
-    q_obj = Q(job_number__icontains=number)
+    """
+    Look up the stories whose job number contains the text.
+
+    The text is searched once per request; the filter, the count and the
+    rows of the page use the ids found. job_number__gt='' lets the
+    database read only the part of the index that holds numbers, and
+    without an order it reads nothing but the index. The ids include
+    deleted stories, which generic_by_name leaves out.
+    """
+    ids = list(Story.objects.filter(job_number__gt='',
+                                    job_number__icontains=number)
+               .order_by().values_list('id', flat=True))
+    q_obj = Q(pk__in=ids)
     return generic_by_name(request, number, q_obj, sort, credit="job_number")
 
 
