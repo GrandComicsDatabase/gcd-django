@@ -2,6 +2,7 @@
 from django import forms
 from django.forms import inlineformset_factory
 from django.forms.widgets import HiddenInput
+from django.utils.translation import gettext_lazy as _
 
 from dal import autocomplete, forward
 
@@ -25,6 +26,7 @@ from .support import (CharacterBaseForm, FEATURE_HELP_LINKS,
                       OfficialNameFormSetMixin,
                       _create_embedded_image_revision,
                       _save_runtime_embedded_image_revision)
+from .image import ImageUploadInput
 from .story import _genre_choices
 from .custom_layout_object import Formset, BaseField
 
@@ -229,7 +231,8 @@ def get_feature_logo_revision_form(revision=None, user=None):
         def clean(self):
             cd = self.cleaned_data
 
-            if cd['generic'] and cd['feature_logo_image']:
+            # A refused file is not in the cleaned data.
+            if cd['generic'] and cd.get('feature_logo_image'):
                 raise forms.ValidationError(
                   'Either mark the feature logo as generic or upload an '
                   'image, not both.')
@@ -256,7 +259,8 @@ class FeatureLogoRevisionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super(FeatureLogoRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
-        ordering.insert(3, 'feature_logo_image')
+        ordering.remove('feature_logo_image')
+        ordering.insert(ordering.index('comments'), 'feature_logo_image')
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
         self.fields = new_fields
 
@@ -272,7 +276,8 @@ class FeatureLogoRevisionForm(forms.ModelForm):
                   "a specific visual appearance of the name."
     )
 
-    feature_logo_image = forms.ImageField(widget=forms.FileInput,
+    feature_logo_image = forms.ImageField(widget=ImageUploadInput,
+                                          label=_('Feature logo image'),
                                           required=False)
 
     comments = _get_comments_form_field()

@@ -4,6 +4,7 @@ from collections import OrderedDict
 from django import forms
 from django.forms.models import inlineformset_factory
 from django.forms.widgets import HiddenInput
+from django.utils.translation import gettext_lazy as _
 
 from dal import autocomplete
 
@@ -39,6 +40,7 @@ from .support import (GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
                       _create_embedded_image_revision,
                       _save_runtime_embedded_image_revision, _strip_list,
                       BaseForm, HiddenInputWithHelp, ModifiedPagedownWidget)
+from .image import ImageUploadInput
 
 
 # if we want/need to have more specific control, we can use
@@ -379,11 +381,13 @@ def get_creator_signature_revision_form(revision=None, user=None):
         def clean(self):
             cd = self.cleaned_data
 
-            if not cd['generic'] and not cd['signature'] and \
+            # A refused file is not in the cleaned data.
+            if not cd['generic'] and 'signature' in cd and \
+               not cd['signature'] and \
                not revision.image_revision and not revision.source:
                 raise forms.ValidationError('Either mark the signature as '
                                             'generic or upload an image.')
-            if cd['generic'] and cd['signature']:
+            if cd['generic'] and cd.get('signature'):
                 raise forms.ValidationError('Either mark the signature as '
                                             'generic or upload an image.')
             if cd['generic'] and revision.image_revision:
@@ -410,13 +414,15 @@ class CreatorSignatureRevisionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super(CreatorSignatureRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
-        ordering.insert(1, 'signature')
-        insert_data_source_fields('', ordering, self.fields,
-                                  'signature')
+        insert_data_source_fields('', ordering, self.fields, 'name')
+        ordering.remove('signature')
+        ordering.insert(ordering.index('comments'), 'signature')
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
         self.fields = new_fields
 
-    signature = forms.ImageField(widget=forms.FileInput, required=False)
+    signature = forms.ImageField(widget=ImageUploadInput,
+                                 label=_('Signature'),
+                                 required=False)
 
     comments = _get_comments_form_field()
 
@@ -433,10 +439,11 @@ class CreatorSignatureRevisionForm(forms.ModelForm):
     def clean(self):
         cd = self.cleaned_data
 
-        if not cd['generic'] and not cd['signature']:
+        # A refused file is not in the cleaned data.
+        if not cd['generic'] and 'signature' in cd and not cd['signature']:
             raise forms.ValidationError('Either mark the signature as generic '
                                         'or upload an image.')
-        if cd['generic'] and cd['signature']:
+        if cd['generic'] and cd.get('signature'):
             raise forms.ValidationError('Either mark the signature as generic '
                                         'or upload an image.')
         if self._errors:

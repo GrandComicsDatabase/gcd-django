@@ -19,6 +19,7 @@ from .support import (
     GENERIC_ERROR_MESSAGE, PUBLISHER_HELP_LINKS, PUBLISHER_HELP_TEXTS,
     INDICIA_PUBLISHER_HELP_LINKS, BRAND_HELP_LINKS, PRINTER_HELP_LINKS,
     PRINTER_HELP_TEXTS, INDICIA_PRINTER_HELP_LINKS, KeywordBaseForm)
+from .image import ImageUploadInput
 
 from apps.oi.models import (
     PublisherRevision, IndiciaPublisherRevision, BrandGroupRevision,
@@ -305,7 +306,8 @@ class BrandRevisionForm(KeywordBaseForm):
     def __init__(self, *args, **kwargs):
         super(BrandRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
-        ordering.insert(2, 'brand_emblem_image')
+        ordering.remove('brand_emblem_image')
+        ordering.insert(ordering.index('comments'), 'brand_emblem_image')
         ordering.insert(ordering.index('group') + 1,
                         'brand_groups_other_publisher')
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
@@ -363,7 +365,7 @@ class BrandRevisionForm(KeywordBaseForm):
                   "about a visual appearance of the brand name."
     )
 
-    brand_emblem_image = forms.ImageField(widget=forms.FileInput,
+    brand_emblem_image = forms.ImageField(widget=ImageUploadInput,
                                           label='Brand Emblem Image',
                                           required=False)
 
