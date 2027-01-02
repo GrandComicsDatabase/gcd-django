@@ -4,6 +4,8 @@ import re
 
 import pytest
 from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import Issue, Story, StoryType
@@ -86,6 +88,33 @@ def test_page_leads_to_the_items_beside_it(client, item):  # noqa: F811
     assert beside(item) == [[], [addresses[1]]]
     assert beside(middle) == [[addresses[0]], [addresses[2]]]
     assert beside(last) == [[addresses[1]], []]
+
+
+def test_other_lists_take_no_query_each(client, item):  # noqa: F811
+    """The line "Also in:" names every other list of the owner that holds
+    the issue, with the same queries for one list and for several."""
+    def also_in(number):
+        """Adds the issue to a new list; its link on the page."""
+        other = ReadingOrderItem.objects.create(
+          issue=item.issue, sequence_number=number,
+          reading_order=ReadingOrder.objects.create(
+            collector=item.reading_order.collector, name='List %d' % number))
+        return '<a href="%s">List %d</a>' % (
+          _url('view_reading_order_item', other), number)
+
+    def queries():
+        """How many queries the page takes, and its line of lists."""
+        with CaptureQueriesContext(connection) as context:
+            page = _page(client, item)
+        return len(context), re.search('Also in: (.*)', page).group(1).strip()
+
+    links = [also_in(1)]
+    _page(client, item)
+    one_list, line = queries()
+    assert line == links[0]
+
+    links += [also_in(number) for number in (2, 3, 4)]
+    assert queries() == (one_list, ' / '.join(links))
 
 
 def test_story_and_read_status_are_shown(client, item):  # noqa: F811
