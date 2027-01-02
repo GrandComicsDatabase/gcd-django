@@ -1,0 +1,7 @@
+<select name="{{ name }}"{% if label %} aria-label="{{ label }}"{% endif %}>
+  {% for number in numbers %}
+  <option value="{{ number }}"{% if number == shown %} selected{% endif %}>
+    {{ number }}
+  </option>
+  {% endfor %}
+</select>

@@ -1,0 +1,7 @@
+  {% for field, values in request.GET.lists %}
+    {% if field != "page" and field != "submit" %}
+      {% for value in values %}
+        <input type="hidden" name="{{ field }}" value="{{ value|default:'' }}">
+      {% endfor %}
+    {% endif %}
+  {% endfor %}
