@@ -355,7 +355,9 @@ ALL_OPEN = ['.navigation-menu', '.dropdown-menu', '.language-menu']
      ['.navigation-menu', '.dropdown-menu']),
     ('click', 'mouse', '.dropdown-toggle', []),
     ('pointerup', 'touch', '', []),
-    ('pointerup', 'touch', '.language-menu', ['.language-menu']),
+    ('pointerup', 'touch', '.language-menu', ALL_OPEN),
+    ('pointerup', 'touch', '.navigation-menu', ALL_OPEN),
+    ('pointerup', 'touch', '.dropdown-menu', ALL_OPEN),
     ('pointerup', 'touch', '.dropdown-toggle', ALL_OPEN),
     ('pointerup', 'touch', '.mobile-menu-button-gcd-md', ALL_OPEN),
     ('pointerup', 'mouse', '', ALL_OPEN),
@@ -365,7 +367,9 @@ def test_click_or_tap_outside_closes_the_menus(
     """
     A tap on the plain page gives no click in Safari on a phone, only the
     end of the touch. A button gets its click there too and turns its menu
-    by it; the mouse closes the menus by its click only.
+    by it; the mouse closes the menus by its click only. The end of a touch
+    inside a menu closes nothing: a list that closes moves the entries under
+    it, and the click that follows would miss the entry of the finger.
     """
     script = _script(render_to_string(
         'gcd/bits/tw_search_bar.html', request=client.get('/').wsgi_request))
@@ -506,6 +510,26 @@ def test_page_in_a_language_outside_the_list(client, language, name):
 
     assert menu.headings[0]['aria-label'].endswith(': ' + name)
     assert list(menu.names.items()) == list(OWN_NAMES.items())
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('language, in_use', [
+    ('pt-br', 'pt'), ('de-at', 'de'), ('en-gb', 'en')])
+def test_regional_code_is_the_language_of_the_site(client, language, in_use):
+    """Brazilian Portuguese shows the Portuguese texts, and says so."""
+    menu = _menu(client.get('/privacy/?lang=%s' % language).content)
+
+    assert menu.headings[0]['aria-label'].endswith(': ' + OWN_NAMES[in_use])
+    assert set(menu.names) == set(OWN_NAMES) - {in_use}
+
+
+@pytest.mark.django_db
+def test_regional_code_of_another_language_has_its_own_name(client):
+    """Simplified Chinese is no language of the site: the list has all."""
+    menu = _menu(client.get('/privacy/?lang=zh-hans').content)
+
+    assert menu.headings[0]['aria-label'].endswith(': 简体中文')
+    assert set(menu.names) == set(OWN_NAMES)
 
 
 @pytest.mark.django_db
