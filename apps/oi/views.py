@@ -3453,8 +3453,9 @@ def _typed_rows(posted, days, listed=()):
 
     Those with a day in listed, the days of the new list, are left out.
     """
-    return [(day, _typed_words(row)) for row, day in zip(posted, days)
-            if day not in listed and _typed_words(row)]
+    left_out = ((day, _typed_words(row)) for row, day in zip(posted, days)
+                if day not in listed)
+    return [(day, words) for day, words in left_out if words]
 
 
 def _dates_formset(rows, issues, typed, uncertain):
@@ -3511,10 +3512,14 @@ def _issue_dates(request, series, form, credits_formset, method,
     issues = [None if row.skip else next(revisions) for row in rows]
     dates_formset = _dates_formset(
       rows, issues, typed, form.cleaned_data['on_sale_date_uncertain'])
-    unchanged = ([row.shown() for row in posted] ==
-                 [row.shown() for row in dates_formset] and
+    # The forms of the new list are made only when it is shown.
+    data = dates_formset.data
+    unchanged = (len(days) == len(rows) and
                  request.POST.get('dates_uncertain') ==
-                 dates_formset.data['dates_uncertain'])
+                 data['dates_uncertain'] and
+                 all(IssueDateRowForm.shown(request.POST, row.prefix) ==
+                     IssueDateRowForm.shown(data, row.prefix)
+                     for row in posted))
     if unchanged:
         # Its boxes also have the key dates that the page filled.
         dates_formset = posted

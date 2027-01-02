@@ -9,7 +9,9 @@ from math import log10
 from django import forms
 from django.forms.widgets import HiddenInput
 from django.forms.models import inlineformset_factory
+from django.forms.utils import flatatt
 from django.utils.dates import WEEKDAYS_ABBR
+from django.utils.html import format_html
 from django.utils.translation import gettext as _, gettext_lazy
 
 from dal import autocomplete
@@ -1519,6 +1521,23 @@ class PerYearVolumeIssueRevisionForm(PerYearIssueRevisionForm):
         return cd
 
 
+class DateTextInput(forms.TextInput):
+    """
+    A box for a date in a row of the list of the dates of new issues.
+
+    The same HTML as that of TextInput, written without its template: a
+    list of 400 issues has 1200 of these boxes.
+    """
+
+    def render(self, name, value, attrs=None, renderer=None):
+        """Return the HTML of the box."""
+        widget = self.get_context(name, value, attrs)['widget']
+        text = ('' if widget['value'] is None else
+                format_html(' value="{}"', widget['value']))
+        return format_html('<input type="{}" name="{}"{}{}>', widget['type'],
+                           widget['name'], text, flatatt(widget['attrs']))
+
+
 class IssueDateRowForm(forms.Form):
     """
     A row of the list of the dates of new issues.
@@ -1555,14 +1574,14 @@ class IssueDateRowForm(forms.Form):
     publication_date = forms.CharField(
         max_length=255, required=False,
         label=gettext_lazy('Publication date'),
-        widget=forms.TextInput(attrs={'class': 'w-full sm:min-w-44'}))
+        widget=DateTextInput(attrs={'class': 'w-full sm:min-w-44'}))
     key_date = forms.CharField(
         required=False, label=gettext_lazy('Keydate'),
-        widget=forms.TextInput(attrs={'class': TEN_CHARACTERS}))
+        widget=DateTextInput(attrs={'class': TEN_CHARACTERS}))
     on_sale_date = OnSaleDateField(
         required=False, input_formats=FIRST_DATE_FORMATS + ['%Y'],
         label=gettext_lazy('On-sale date'),
-        widget=forms.DateInput(attrs={'class': TEN_CHARACTERS}))
+        widget=DateTextInput(attrs={'class': TEN_CHARACTERS}))
     skip = forms.BooleanField(required=False)
 
     @classmethod
@@ -1578,12 +1597,16 @@ class IssueDateRowForm(forms.Form):
         return '|'.join([by_rule[name] for name in cls.DATES] +
                         [' '.join(same)])
 
+    @classmethod
+    def split(cls, by_rule):
+        """Return the dates in a text that joined() made, as a dict."""
+        # Only the publication date, the first one, can have the sign.
+        return dict(zip(cls.DATES, (by_rule or '').rsplit(
+          '|', len(cls.DATES))))
+
     def dates_by_rule(self):
         """Return the dates as the rule wrote them, as a dict."""
-        # Only the publication date, the first one, can have the sign.
-        texts = (self['by_rule'].value() or '').rsplit(
-          '|', len(self.DATES))
-        return dict(zip(self.DATES, texts))
+        return self.split(self['by_rule'].value())
 
     def corrected(self):
         """Return a dict of the dates that were corrected by hand."""
@@ -1595,16 +1618,21 @@ class IssueDateRowForm(forms.Form):
             dates.pop('key_date', None)
         return dates
 
-    def shown(self):
+    @classmethod
+    def shown(cls, data, prefix):
         """
         Return what a row of the list says besides the dates typed in it.
 
+        Read from data, what was posted or a new list would have, for the
+        row with this prefix: to compare two lists needs no form of a row.
         Two lists with the same rows save the same issues and dates. The
         tick is not in it: a new list takes the ticks of the posted one, and
         a changed tick changes the numbers.
         """
-        return (self['day'].value(), self['volume'].value(),
-                self['number'].value(), self.dates_by_rule())
+        day, volume, number, by_rule = [
+          data.get('%s-%s' % (prefix, name))
+          for name in ('day', 'volume', 'number', 'by_rule')]
+        return day, volume, number, cls.split(by_rule)
 
     def date_fields(self):
         """Return the fields of the dates, one for each column."""
