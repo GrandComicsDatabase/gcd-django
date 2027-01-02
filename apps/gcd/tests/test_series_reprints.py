@@ -7,6 +7,7 @@ from django.db import connection
 from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils.html import strip_tags
 from django_tables2 import Table
 from django_tables2.rows import BoundRow
 
@@ -81,8 +82,8 @@ def test_reprints_list_the_reprinted_issues_by_series(client):
     assert response.status_code == 200
     assert list(response.context['table'].as_values()) == [
       ['Issue', 'Reprints From'],
-      ['1', 'Origin Series (Some Publisher, 2020 series) #1, #2'],
-      ['2', 'Origin Series (Some Publisher, 2020 series) #3; '
+      ['#1', 'Origin Series (Some Publisher, 2020 series) #1, #2'],
+      ['#2', 'Origin Series (Some Publisher, 2020 series) #3; '
             'Other Series (Some Publisher, 2020 series) #1']]
     content = response.content.decode()
     assert '<a href="%s">#1</a>, <a href="%s">#2</a>' % (
@@ -212,7 +213,7 @@ def test_reprints_follow_the_order_of_the_issues(client):
     values = list(_reprints_page(client, target).context['table'].as_values())
 
     assert [row[0] for row in values[1:]] == [
-      str(number) for number in range(1, 11)]
+      '#%d' % number for number in range(1, 11)]
     assert values[1][1] == \
         'Origin Series (Some Publisher, 2020 series) #1, #9, #10'
 
@@ -337,7 +338,7 @@ def test_reprints_download_makes_no_object_per_reprinted_issue(client):
 
     assert one_export.status_code == many_export.status_code == 200
     assert many_export.content.decode().splitlines()[1] == \
-        '1,"Origin Series (Some Publisher, 2020 series) %s"' \
+        '#1,"Origin Series (Some Publisher, 2020 series) %s"' \
         % ', '.join('#%d' % number for number in range(1, 31))
     assert many_objects == one_objects
 
@@ -370,7 +371,7 @@ def test_reprints_download_reads_the_links_once(client):
     rows = many_export.content.decode().splitlines()
     assert len(rows) == 31
     assert rows[30] == \
-        '30,"Origin Series (Some Publisher, 2020 series) #30"'
+        '#30,"Origin Series (Some Publisher, 2020 series) #30"'
     assert len(many_queries) == len(one_queries)
 
 
@@ -417,7 +418,7 @@ def test_reprints_download_makes_no_cell_per_row(client, monkeypatch):
     rows = many_export.content.decode().splitlines()
     assert rows[0] == 'Issue,Reprints From'
     assert rows[30] == \
-        '30,"Origin Series (Some Publisher, 2020 series) #30"'
+        '#30,"Origin Series (Some Publisher, 2020 series) #30"'
     assert many_cells == one_cells
 
 
@@ -472,7 +473,8 @@ def test_issue_numbers_of_the_series_show_as_text(client, route):
     """
     In the Issue column of the reprints page, and of the other series
     pages whose tables share that column, an issue number and a variant
-    name with markup show as text.
+    name with markup show as text. The reprints page writes the number
+    with a #, as it writes the numbers of the reprinted issues.
     """
     target = _series('Target Series', 0)
     marked = Issue.objects.create(series=target, number='1<b>&',
@@ -480,7 +482,8 @@ def test_issue_numbers_of_the_series_show_as_text(client, route):
     Reprint.objects.create(origin_issue=_issue(_series('Origin', 1), 1),
                            target_issue=marked)
     content = client.get(reverse(route, args=[target.id])).content.decode()
-    assert '>1&lt;b&gt;&amp; [A&lt;i&gt;]</a>' in content
+    number = '#1' if route == 'series_reprints' else '1'
+    assert '>%s&lt;b&gt;&amp; [A&lt;i&gt;]</a>' % number in content
     assert '1<b>' not in content
     assert 'A<i>' not in content
 
@@ -507,3 +510,142 @@ def test_publisher_names_of_the_headings_show_as_text(client, route):
                  target.publisher.get_absolute_url()))
     assert heading in content
     assert '<b>Jerry' not in content
+
+
+@pytest.mark.django_db
+def test_reprints_name_each_issue_of_the_series(client):
+    """
+    Issues of the series with one number have each their own name in the
+    Issue column, made as the names of the reprinted issues: with the
+    volume, the title and the mark of an unnamed variant. Reading these
+    needs no query per issue: 21 issues need the queries of one.
+    """
+    origin = _issue(_series('Origin Series', 1), 1)
+    one, many = _series('One Series', 1), _series('Many Series', 0)
+    many.has_issue_title = True
+    many.save()
+    first = Issue.objects.create(series=many, number='1', sort_code=1)
+    Issue.objects.bulk_create(
+      Issue(series=many, number='1', sort_code=number, volume=str(number),
+            display_volume_with_number=True, title='Title',
+            variant_of=first if number > 3 else None)
+      for number in range(2, 22))
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=origin, target_issue=issue)
+      for target in (one, many) for issue in target.active_issues())
+    _reprints_page(client, one)
+
+    with CaptureQueriesContext(connection) as one_queries:
+        _reprints_page(client, one)
+    with CaptureQueriesContext(connection) as many_queries:
+        response = _reprints_page(client, many)
+
+    names = [row[0] for row in response.context['table'].as_values()][1:]
+    assert names[:4] == ['#1', '#v2#1 - Title', '#v3#1 - Title',
+                         '#v4#1 - Title [unnamed variant]']
+    assert len(set(names)) == 21
+    assert len(many_queries) == len(one_queries)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('count, issues', [(1, '1 issue'),
+                                           (2, '2 issues')])
+def test_heading_reads_right_for_one_and_for_many(client, count, issues):
+    """The heading is a right sentence for one issue and for many."""
+    target = _series('Target Series', count)
+    origin = _issue(_series('Origin Series', 1), 1)
+    for issue in target.active_issues():
+        Reprint.objects.create(origin_issue=origin, target_issue=issue)
+
+    content = _reprints_page(client, target).content.decode()
+
+    assert ('1 to %d of %s of Target Series (Some Publisher, 2020 series) '
+            'with reprints from other issues' % (count, issues)) \
+        in ' '.join(strip_tags(content).split())
+
+
+@pytest.mark.django_db
+def test_reprints_name_a_one_shot(client):
+    """
+    A one-shot without a number, whose name on its own page is only that
+    of its series, shows its number here, as the link needs a text.
+    """
+    origin = _series('One-Shot', 0)
+    origin.is_singleton = True
+    origin.save()
+    issue = Issue.objects.create(series=origin, number='[nn]', sort_code=1)
+    target = _series('Target Series', 1)
+    Reprint.objects.create(origin_issue=issue,
+                           target_issue=_issue(target, 1))
+
+    response = _reprints_page(client, target)
+
+    assert list(response.context['table'].as_values())[1] == [
+      '#1', 'One-Shot (Some Publisher, 2020 series) [nn]']
+    assert '<a href="%s">[nn]</a>' % issue.get_absolute_url() \
+        in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_a_one_shot_that_reprints_shows_its_number(client):
+    """
+    The Issue column of a one-shot without a number shows its number, as
+    the link needs a text.
+    """
+    target = _series('One-Shot', 0)
+    target.is_singleton = True
+    target.save()
+    issue = Issue.objects.create(series=target, number='[nn]', sort_code=1)
+    Reprint.objects.create(origin_issue=_issue(_series('Origin', 1), 1),
+                           target_issue=issue)
+
+    content = _reprints_page(client, target).content.decode()
+
+    assert '<a href="%s">[nn]</a>' % issue.get_absolute_url() in content
+
+
+@pytest.mark.django_db
+def test_reprints_follow_the_years_of_series_with_one_name(client):
+    """
+    Series with the same name follow their first years, not the order in
+    which they were added.
+    """
+    later, earlier = _series('Same Name', 1), _series('Same Name', 1)
+    Series.objects.filter(id=earlier.id).update(year_began=1961)
+    target = _series('Target Series', 1)
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=_issue(origin, 1), target_issue=_issue(target, 1))
+      for origin in (later, earlier))
+
+    values = list(_reprints_page(client, target).context['table'].as_values())
+
+    assert values[1][1] == 'Same Name (Some Publisher, 1961 series) #1; ' \
+        'Same Name (Some Publisher, 2020 series) #1'
+
+
+@pytest.mark.django_db
+def test_reprints_page_reads_its_rows_once(client, monkeypatch):
+    """
+    The page takes the records of its rows as many times for each row with
+    20 rows as with 10: the rows are not listed again at each row.
+    """
+    origin = _issue(_series('Origin Series', 1), 1)
+    small, large = _series('Small Series', 10), _series('Large Series', 20)
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=origin, target_issue=issue)
+      for target in (small, large) for issue in target.active_issues())
+    reads = []
+    record = BoundRow.record.fget
+
+    def counted(row):
+        """Note each time the record of a row is taken."""
+        reads.append(row)
+        return record(row)
+
+    monkeypatch.setattr(BoundRow, 'record', property(counted))
+    _reprints_page(client, small)
+    small_reads = len(reads)
+    _reprints_page(client, large)
+
+    assert small_reads > 0
+    assert len(reads) - small_reads == 2 * small_reads
