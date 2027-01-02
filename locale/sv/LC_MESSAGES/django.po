@@ -14654,7 +14654,7 @@ msgstr "(JSON)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Report Information"
-msgstr "Rapportinformation"
+msgstr "Rapportera uppgifter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "opens in a new window"

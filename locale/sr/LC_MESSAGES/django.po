@@ -14736,7 +14736,7 @@ msgstr "(JSON)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Report Information"
-msgstr "Подаци за извештај"
+msgstr "Пријави податке"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "opens in a new window"

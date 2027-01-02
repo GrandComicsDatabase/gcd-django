@@ -9971,7 +9971,7 @@ msgstr "Stato nelle collezioni"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Index Status"
-msgstr "Stato dell'indice"
+msgstr "Stato dell'indicizzazione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover Status"
@@ -14545,7 +14545,7 @@ msgstr "(JSON)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Report Information"
-msgstr "Informazioni sul report"
+msgstr "Segnala informazioni"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "opens in a new window"

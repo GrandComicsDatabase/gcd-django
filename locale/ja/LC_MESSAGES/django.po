@@ -14361,7 +14361,7 @@ msgstr "(JSON)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Report Information"
-msgstr "レポート情報"
+msgstr "情報を報告"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "opens in a new window"
@@ -19076,7 +19076,7 @@ msgstr "別の<a href=\"%(compare_url)s\">変更セット</a>で予約されて�
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Characters: %(length)s / %(limit)s"
-msgstr "キャラクター: %(length)s / %(limit)s"
+msgstr "文字数: %(length)s / %(limit)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

@@ -14629,7 +14629,7 @@ msgstr "(JSON)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Report Information"
-msgstr "Rapportinformasjon"
+msgstr "Rapporter opplysninger"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "opens in a new window"

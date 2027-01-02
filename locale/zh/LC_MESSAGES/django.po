@@ -18462,7 +18462,7 @@ msgstr "已保留於另一個<a href=\"%(compare_url)s\">變更集</a>。"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Characters: %(length)s / %(limit)s"
-msgstr "角色：%(length)s / %(limit)s"
+msgstr "字數：%(length)s / %(limit)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
