@@ -2424,10 +2424,14 @@ def series_covers(request, series_id):
 
 
 def _longest_comic_story():
-    """The id of the longest comic story of an issue, its main story."""
+    """
+    The id of the longest comic story of an issue, its main story; of a
+    variant, that of its base issue, as Issue.shown_stories has it. For
+    the series overview and the runs page of a series.
+    """
     stories = Story.objects.filter(
-      issue_id=OuterRef('pk'), type_id=19, deleted=False).order_by(
-      '-page_count', 'sequence_number')
+      issue_id=Coalesce(OuterRef('variant_of_id'), OuterRef('pk')),
+      type_id=19, deleted=False).order_by('-page_count', 'sequence_number')
     return Subquery(stories.values('pk')[:1])
 
 
@@ -2777,15 +2781,28 @@ class SeriesRunsTable(tables.Table):
           for creator, name in value.items())) or _('no linked credit')
 
 
-def _creator_runs(issues, credits):
-    """Group consecutive issues by the creators of their main story."""
+def _creator_runs(issues, credits, uncertain):
+    """
+    Group consecutive issues by the creators of their main story, for the
+    runs page of a series. A creator with an uncertain credit in the run,
+    a (story, creator) pair in uncertain, gets the question mark of the
+    issue page; an uncertain credit does not end a run.
+    """
     def creators(issue):
         """The creators of the main story, None without a main story."""
         if issue.longest_story_id is None:
             return None
         return credits.get(issue.longest_story_id, {})
-    return [{'creators': key, 'issues': list(run)}
-            for key, run in groupby(issues, key=creators)]
+    runs = []
+    for names, run in groupby(issues, key=creators):
+        run = list(run)
+        if names:
+            doubtful = {creator for creator in names for issue in run
+                        if (issue.longest_story_id, creator) in uncertain}
+            names = {creator: name + ' ?' if creator in doubtful else name
+                     for creator, name in names.items()}
+        runs.append({'creators': names, 'issues': run})
+    return runs
 
 
 def series_runs(request, series_id):
@@ -2798,7 +2815,7 @@ def series_runs(request, series_id):
     series = get_gcd_object(Series, series_id)
     # only the fields of the link and the number of an issue, and
     # variant_name, which its name (Issue.__str__) reads
-    issues = list(series.active_issues().filter(variant_of=None)
+    issues = list(series.active_base_issues()
                   .order_by('sort_code')
                   .only('number', 'title', 'volume', 'volume_not_printed',
                         'display_volume_with_number', 'series_id',
@@ -2814,11 +2831,14 @@ def series_runs(request, series_id):
     credit_name = dict(filter.form.fields['credit_type'].choices)[credit_type]
     story_credits = filter.qs.order_by(
       'creator__creator__sort_name', 'creator__creator_id').values_list(
-      'story_id', 'creator__creator_id', 'creator__creator__gcd_official_name')
-    credits = {}
-    for story, creator, name in story_credits:
+      'story_id', 'creator__creator_id', 'creator__creator__gcd_official_name',
+      'uncertain')
+    credits, uncertain = {}, set()
+    for story, creator, name, is_uncertain in story_credits:
         credits.setdefault(story, {})[creator] = name
-    runs = _creator_runs(issues, credits)
+        if is_uncertain:
+            uncertain.add((story, creator))
+    runs = _creator_runs(issues, credits, uncertain)
     context = {
         # the plural is in the word itself, by the rule of the language
         'item_name': ngettext('run', 'runs', len(runs)),
@@ -2827,7 +2847,11 @@ def series_runs(request, series_id):
           'series': series.full_name_with_link(publisher=True)}),
         'result_disclaimer': _(
           'A run is a sequence of issues with the same creators on the '
-          'longest comic story; variants are left out.') + MIGRATE_DISCLAIMER,
+          'longest comic story. Variants are left out, except a variant of '
+          'an issue of another series: it counts with the longest comic '
+          'story of that issue. A question mark after a name means that at '
+          'least one credit of this creator in the run is uncertain.'
+          ) + MIGRATE_DISCLAIMER,
         'filter': filter,
     }
     table = SeriesRunsTable(runs, credit_name=credit_name,
