@@ -21,7 +21,8 @@ from django.utils import timezone
 
 from apps.indexer.models import Indexer
 from apps.oi import states
-from apps.oi.models import Changeset
+from apps.oi.coordinators import clear_reservations
+from apps.oi.models import Changeset, PublisherRevision
 
 pytestmark = pytest.mark.django_db
 
@@ -277,6 +278,15 @@ def test_the_away_editor_gets_later_comments_only_after_an_own_one(
     assert [mail.to for mail in mailoutbox] == [[to] for to in receivers]
 
 
+def _coordinator(country):
+    """A user who may open the page that submits old reservations."""
+    coordinator = User.objects.create_user('coordinator')
+    Indexer.objects.create(user=coordinator, country=country)
+    coordinator.user_permissions.add(Permission.objects.get(
+      codename='change_ongoingreservation', content_type__app_label='oi'))
+    return coordinator
+
+
 def _sweep(client, country, changeset):
     """
     Open the page that submits old reservations, as a coordinator, when
@@ -284,11 +294,7 @@ def _sweep(client, country, changeset):
     """
     Changeset.objects.filter(id=changeset.id).update(
       created=timezone.now() - timedelta(weeks=52))
-    coordinator = User.objects.create_user('coordinator')
-    Indexer.objects.create(user=coordinator, country=country)
-    coordinator.user_permissions.add(Permission.objects.get(
-      codename='change_ongoingreservation', content_type__app_label='oi'))
-    client.force_login(coordinator)
+    client.force_login(_coordinator(country))
     with TestCase.captureOnCommitCallbacks(execute=True):
         return client.get(reverse('clear_publisher_series'))
 
@@ -338,3 +344,33 @@ def test_automatic_submit_skips_the_editor_who_is_away(
     assert comments[1][1].startswith('This is an automatic submit')
     assert [(mail.subject, mail.to) for mail in mailoutbox] == [
       ('GCD comment', [changeset.indexer.email])]
+
+
+def test_automatic_submit_leaves_alone_a_change_submitted_meanwhile(
+        rf, any_country, any_added_publisher_rev, publisher_add_values):
+    """
+    The page chose two old changes, and the indexer submits the first one
+    before the page reaches it: that change gets no second submit and no
+    comment, and the page goes on with the other one.
+    """
+    submitted = any_added_publisher_rev.changeset
+    other = Changeset.objects.create(
+      indexer=submitted.indexer, state=states.OPEN,
+      change_type=submitted.change_type)
+    PublisherRevision.objects.create(changeset=other, **publisher_add_values)
+    chosen = list(Changeset.objects.filter(state=states.OPEN).order_by('id'))
+    assert chosen == [submitted, other]
+    Changeset.objects.filter(id=submitted.id).update(state=states.PENDING)
+    request = rf.get(reverse('clear_publisher_series'))
+    request.user = _coordinator(any_country)
+
+    response = clear_reservations(request, chosen)
+
+    assert response.status_code == 200
+    submitted.refresh_from_db()
+    assert submitted.state == states.PENDING
+    assert _comments(submitted) == []
+    other.refresh_from_db()
+    assert other.state == states.PENDING
+    [comment] = _comments(other)
+    assert comment[1].startswith('This is an automatic submit')
