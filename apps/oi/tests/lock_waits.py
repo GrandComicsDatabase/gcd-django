@@ -29,10 +29,10 @@ def lock_waits(cursor, table):
     return cursor.fetchone()[0]
 
 
-def wait_for_lock_waits(table, count=1, timeout=30):
+def wait_for_lock_waits(table, count=1, timeout=30, *, other=None):
     """
-    Wait until count transactions wait for a lock on a row of table, as
-    the server shows it.
+    Wait until count transactions wait for a lock on a row of table, or
+    of the other table if one is given, as the server shows it.
     """
     # InnoDB refreshes the Information Schema lock tables that MariaDB
     # reads only when they were not read in the last 0.1 seconds, so the
@@ -43,7 +43,10 @@ def wait_for_lock_waits(table, count=1, timeout=30):
     with connection.cursor() as cursor:
         while time.monotonic() < end:
             time.sleep(interval)
-            if lock_waits(cursor, table) >= count:
+            waiting = lock_waits(cursor, table)
+            if other:
+                waiting += lock_waits(cursor, other)
+            if waiting >= count:
                 return
     raise AssertionError('fewer than %d transactions wait for %s'
                          % (count, table))

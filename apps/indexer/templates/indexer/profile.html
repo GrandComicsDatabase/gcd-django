@@ -61,6 +61,9 @@
       {{ form.cover_letterer_creator_only|show_form_as_row }}
       {{ form.from_where|show_form_as_row }}
       {{ form.notify_on_approve|show_form_as_row }}
+      {% if 'is_away' in form.fields %}
+        {{ form.is_away|show_form_as_row }}
+      {% endif %}
       {{ form.collapse_compare_view|show_form_as_row }}
       {{ form.show_wiki_links|show_form_as_row }}
       {{ form.use_tabs|show_form_as_row }}
