@@ -247,11 +247,14 @@ MESSAGES = {
         "Issue <a href='%(link)s'>%(issue)s</a> was added to your "
         "<a href='%(list_link)s'>%(list)s</a> reading order.",
 }
+REMOVE_FROM_LIST = ('Do you want to remove the issue %(issue)s from the '
+                    'reading list %(name)s?')
 OTHER_TEXTS = [
     'public collection', 'provided by %(name)s', 'Issues',
     'Editing Collection Items', 'Editing Reading List Item: %(issue)s',
     'Add This Issue To Reading List', 'Issue at my.comics.org',
     'Series at my.comics.org', READING_LIST_HELP, EDIT_ITEMS_HELP,
+    'Delete from reading order', REMOVE_FROM_LIST,
 ]
 ALL_TEXTS = {
     *COLLECTION_LABELS, *OWN_OR_WANT, *FOR_SALE, *SETTINGS_ERRORS.values(),
@@ -858,6 +861,26 @@ def test_reading_list_item_of_another_reader(client, data, lang):
       collection_link='<a href="%s?page=1">Shared Reading List</a>' % reverse(
         'view_reading_order', kwargs={'reading_order_id': shared.id}),
       indexer='Other Reader') in content
+
+
+@both_languages
+def test_reading_list_item_delete(client, data, lang):
+    """
+    The item page of a reading list has a button to delete the item, whose
+    dialog asks with the names of the issue and of the list.
+    """
+    here = {'item_id': data['reading_item'].id,
+            'reading_order_id': data['reading_order'].id}
+
+    content = _open(client, lang, 'view_reading_order_item', here)
+    dialog = client.get(
+      reverse('delete_reading_order_item', kwargs=here) + '?lang=' + lang,
+      headers={'HX-Request': 'true'}).content.decode()
+
+    assert re.search(r'>%s\s*</button>'
+                     % _text(lang, 'Delete from reading order'), content)
+    assert _text(lang, REMOVE_FROM_LIST, issue=data['issue'].full_name(),
+                 name='Some Reading List') in dialog
 
 
 # The submit buttons of the My Comics boxes: the page of the box, the name
