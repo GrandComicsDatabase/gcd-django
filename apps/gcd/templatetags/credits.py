@@ -428,6 +428,12 @@ def show_full_credits(story, credit_type, show_sources):
 @register.simple_tag(takes_context=True)
 def show_bare_creator_credits(context, story, credit_type, show_sources=False,
                               list_grid=None):
+    """
+    Show the credits of one type of a sequence or an issue, without a
+    label: in the credit rows (gcd/bits/tw_single_credit.html), the
+    Editing row of an issue (gcd/details/tw_issue.html) and the pop-up
+    with the history of a credit (gcd/bits/credit_type_history.html).
+    """
     if credit_type == 'letters' and story.type_id == STORY_TYPES['cover']:
         request = context['request']
         preview = context.get('preview')
@@ -438,6 +444,10 @@ def show_bare_creator_credits(context, story, credit_type, show_sources=False,
                not any(credit.credit_type_id == CREDIT_TYPES['letters'] and
                        not credit.deleted for credit in story.credits.all()):
                 return ''
+    if getattr(story, 'revision', None):
+        # the ids of its credits are not ids of published credits, so
+        # the text of the source stands in place of the link to it
+        show_sources = True
     if list_grid == 'grid':
         return getattr(story, credit_type)
     else:

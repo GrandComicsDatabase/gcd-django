@@ -25,10 +25,12 @@
   <tr>
     <td class="align-top">
       <div class="w-[100px] sm:w-[200px] mt-1">
+{% if image_issue %}
         <a href="{{ image_issue.get_absolute_url }}cover/4/">{{ image_tag }}</a>
         <a href="{{ image_issue.get_absolute_url }}">{{ image_issue.full_name }}<br>
         {{ image_issue.publication_date }}<br>
         </a>
+{% endif %}
       </div>
     </td>
     <td class="align-top">
