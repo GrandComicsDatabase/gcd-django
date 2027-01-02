@@ -162,12 +162,13 @@ def test_runs_link_each_creator_once_in_sort_order(client):
 
 @pytest.mark.django_db
 def test_runs_take_the_first_of_the_longest_comic_stories(client):
-    """Of two comic stories with the most pages, the first one in the
-    issue is the main story."""
+    """Of the comic stories with the most pages, the first one in the
+    issue is the main story, in whatever order they were entered."""
     series = _series(1)
     issue = series.active_issues().get()
     _story(issue, 22, [_name('Second Writer')], number=2)
     _story(issue, 22, [_name('First Writer')], number=1)
+    _story(issue, 22, [_name('Third Writer')], number=3)
 
     rows, _ = _rows(client, series)
 
@@ -192,6 +193,22 @@ def test_runs_need_no_query_per_issue(client):
 
     assert len(response.context['table'].rows) == 20
     assert len(large_queries) == len(small_queries)
+
+
+@pytest.mark.django_db
+def test_runs_read_the_names_of_the_issues_with_the_issues(client):
+    """The name of an issue of a run, which the error report of a failed
+    request reads, needs no query of its own."""
+    series = _series(3)
+    response = client.get(_url(series))
+    issues = [issue for run in response.context['table'].data
+              for issue in run['issues']]
+
+    with CaptureQueriesContext(connection) as queries:
+        names = [str(issue) for issue in issues]
+
+    assert names == ['%s #%d' % (series, number) for number in (1, 2, 3)]
+    assert len(queries) == 0
 
 
 @pytest.mark.django_db
