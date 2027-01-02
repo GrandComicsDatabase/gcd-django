@@ -409,6 +409,42 @@ def test_submit_credit_reads_do_not_grow(client, editor, people,
 
 
 @pytest.mark.django_db
+def test_submit_question_mark_reads_no_credit(client, editor, people,
+                                              any_added_issue):
+    """
+    A "?" in the script field of 5 sequences, next to their unchanged
+    script credits, scores nothing; a name there scores one IMP each.
+    Submitting the "?" reads the credit tables as often as submitting
+    the name: the check of the "?" uses the credits read together.
+    """
+    n = 5
+    reads = []
+    for issue, script in ((any_added_issue, '?'),
+                          (_another_issue(editor, any_added_issue),
+                           'Some Writer')):
+        added = _add(client, editor, issue, n, people)
+        # no inks and no letters, so that a submit accepts the sequences
+        added.storyrevisions.filter(sequence_number__gt=0).update(
+          no_inks=True, no_letters=True)
+        changeset = _reserve_again(client, editor, added)
+        for revision in changeset.storyrevisions.all():
+            revision.script = script
+            revision.save()
+
+        with CaptureQueriesContext(connection) as queries:
+            response = client.post(
+              reverse('submit', kwargs={'id': changeset.id}),
+              {'comments': 'Script corrected'})
+        changeset.refresh_from_db()
+        assert response.status_code == 302
+        assert changeset.state == states.PENDING
+        assert changeset.imps == (0 if script == '?' else n)
+        reads.append([len(_statements(queries, table))
+                      for table in CREDIT_TABLES])
+    assert reads[0] == reads[1]
+
+
+@pytest.mark.django_db
 def test_submit_new_sequence_with_credits(client, editor, people,
                                           any_added_issue):
     """A sequence without a previous revision keeps its full credit score."""
