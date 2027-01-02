@@ -12,7 +12,7 @@ import django_tables2 as tables
 
 from .gcddata import GcdData
 from .award import ReceivedAward
-from .datasource import DataSource, ExternalLink
+from .datasource import DataSource, DataSourcesMixin, ExternalLink
 from .image import Image
 from apps.stddata.models import Country, Date, Script
 from .support_tables import TW_COLUMN_ALIGN_RIGHT, _display_year
@@ -843,7 +843,7 @@ class School(models.Model):
         return str(self.school_name)
 
 
-class CreatorSchool(GcdData):
+class CreatorSchool(DataSourcesMixin, GcdData):
     """
     record the schools creators attended
     """
@@ -910,7 +910,7 @@ class Degree(models.Model):
         return str(self.degree_name)
 
 
-class CreatorDegree(GcdData):
+class CreatorDegree(DataSourcesMixin, GcdData):
     """
     record the degrees creators received
     """
@@ -949,7 +949,7 @@ class CreatorDegree(GcdData):
                             str(self.degree.degree_name))
 
 
-class CreatorArtInfluence(GcdData):
+class CreatorArtInfluence(DataSourcesMixin, GcdData):
     """
     record the Name of artistic influences for creators
     """
@@ -1009,7 +1009,7 @@ class MembershipType(models.Model):
         return str(self.type)
 
 
-class CreatorMembership(GcdData):
+class CreatorMembership(DataSourcesMixin, GcdData):
     """
     record societies and other organizations related to their
     artistic profession that creators held memberships in
@@ -1093,7 +1093,7 @@ class NonComicWorkRole(models.Model):
         return str(self.role_name)
 
 
-class CreatorNonComicWork(GcdData):
+class CreatorNonComicWork(DataSourcesMixin, GcdData):
     """
     record the non-comics work of comics creators
     """

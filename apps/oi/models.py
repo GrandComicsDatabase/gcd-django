@@ -5501,8 +5501,8 @@ class PreviewIssue(Issue):
                 return self.variant_of.active_covers()
         return Cover.objects.none()
 
-    @property
-    def brand_emblem(self):
+    def active_brand_emblems(self):
+        """The brand emblems of the issue revision."""
         return self.revision.brand_emblem.all()
 
     @property
@@ -7234,6 +7234,14 @@ class StoryRevision(Revision):
     def active_groups(self):
         return self.story_group_revisions.exclude(deleted=True)
 
+    def active_feature_names(self):
+        """Feature names for show_feature, as on the story."""
+        return self.feature_name.all()
+
+    def active_universes(self):
+        """Universes for show_characters, as on the story."""
+        return self.universe.all()
+
     def show_characters(self, url=True, css_style=True, compare=False):
         return show_characters(self, url=url, css_style=css_style,
                                compare=compare)
@@ -7747,20 +7755,24 @@ class PreviewStory(Story):
             return self._preview_reprint_count
         return super().reprint_count()
 
-    @property
-    def feature_name(self):
-        # the names that came with the list of the page, when none of them
-        # is deleted
+    def active_feature_names(self):
+        """
+        The feature names of the story revision that are not deleted: the
+        ones that came with the list of the page, when none of them is
+        deleted.
+        """
         names = self.revision.feature_name
         if _prefetched(self.revision, 'feature_name') and \
            not any(name.deleted for name in names.all()):
-            return names
+            return names.all()
         return names.exclude(deleted=True)
 
-    @property
-    def story_arc(self):
-        # the manager, whose .all() uses the prefetched story arcs
-        return self.revision.story_arc
+    def active_story_arcs(self):
+        """
+        The story arcs of the story revision; .all() uses the ones
+        prefetched with the sequences.
+        """
+        return self.revision.story_arc.all()
 
     @property
     def credits(self):
@@ -7817,7 +7829,7 @@ class PreviewStory(Story):
             self.synopsis or \
             self.has_keywords() or \
             self.has_reprints() or \
-            self.feature_name.exclude(feature__genre='')\
+            self.active_feature_names().exclude(feature__genre='')\
                 .values('feature__genre').exists() or \
             self.revision.feature_logo.count() or \
             self.active_awards().count()
@@ -7860,10 +7872,12 @@ class PreviewStory(Story):
     def show_characters(self):
         return self._show_characters(self)
 
-    @property
-    def universe(self):
-        # the manager, whose .all() uses the prefetched universes
-        return self.revision.universe
+    def active_universes(self):
+        """
+        The universes of the story revision; .all() uses the ones
+        prefetched with the sequences.
+        """
+        return self.revision.universe.all()
 
     def has_feature(self):
         return self.revision.feature or self.revision.feature_name.count()
@@ -9842,17 +9856,21 @@ class ReceivedAwardRevision(Revision):
         return 0
 
 
-class PreviewReceivedAward(ReceivedAward):
-    class Meta:
-        proxy = True
+class PreviewDataSourcesMixin:
+    """For the previews of the objects with data sources."""
 
-    @property
-    def data_source(self):
+    def active_data_sources(self):
+        """The data sources of the revision, without the removed ones."""
         # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
           content_type=ContentType.objects.get_for_model(self.revision),
           deleted=False)
+
+
+class PreviewReceivedAward(PreviewDataSourcesMixin, ReceivedAward):
+    class Meta:
+        proxy = True
 
 
 class DataSourceRevisionManager(RevisionManager):
@@ -10396,14 +10414,6 @@ class PreviewCreator(Creator):
         return self.revision.changeset.creatornamedetailrevisions\
                                       .filter(deleted=False)
 
-    @property
-    def data_source(self):
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)
-
 
 class CreatorRelationRevision(Revision):
     """
@@ -10782,17 +10792,9 @@ class CreatorSchoolRevision(Revision):
         return 0
 
 
-class PreviewCreatorSchool(CreatorSchool):
+class PreviewCreatorSchool(PreviewDataSourcesMixin, CreatorSchool):
     class Meta:
         proxy = True
-
-    @property
-    def data_source(self):
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)
 
 
 class CreatorDegreeRevision(Revision):
@@ -10879,17 +10881,9 @@ class CreatorDegreeRevision(Revision):
         return 0
 
 
-class PreviewCreatorDegree(CreatorDegree):
+class PreviewCreatorDegree(PreviewDataSourcesMixin, CreatorDegree):
     class Meta:
         proxy = True
-
-    @property
-    def data_source(self):
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)
 
 
 class CreatorMembershipRevision(Revision):
@@ -10994,17 +10988,9 @@ class CreatorMembershipRevision(Revision):
         return 0
 
 
-class PreviewCreatorMembership(CreatorMembership):
+class PreviewCreatorMembership(PreviewDataSourcesMixin, CreatorMembership):
     class Meta:
         proxy = True
-
-    @property
-    def data_source(self):
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)
 
 
 class CreatorArtInfluenceRevision(Revision):
@@ -11086,17 +11072,9 @@ class CreatorArtInfluenceRevision(Revision):
         return 0
 
 
-class PreviewCreatorArtInfluence(CreatorArtInfluence):
+class PreviewCreatorArtInfluence(PreviewDataSourcesMixin, CreatorArtInfluence):
     class Meta:
         proxy = True
-
-    @property
-    def data_source(self):
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)
 
 
 class MultiURLValidator(URLValidator):
@@ -11250,17 +11228,9 @@ class CreatorNonComicWorkRevision(Revision):
         return 0
 
 
-class PreviewCreatorNonComicWork(CreatorNonComicWork):
+class PreviewCreatorNonComicWork(PreviewDataSourcesMixin, CreatorNonComicWork):
     class Meta:
         proxy = True
 
     def display_years(self):
         return self.revision.work_years
-
-    @property
-    def data_source(self):
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)

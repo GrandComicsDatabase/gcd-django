@@ -8,7 +8,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey, \
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 
-from .datasource import SourceType, DataSource
+from .datasource import SourceType, DataSource, DataSourcesMixin
 from .gcddata import GcdData
 from .support_tables import _display_year
 from apps.oi import states
@@ -38,7 +38,7 @@ class Award(GcdData):
         return str(self.name)
 
 
-class ReceivedAward(GcdData):
+class ReceivedAward(DataSourcesMixin, GcdData):
     """
     record received awards
     """
