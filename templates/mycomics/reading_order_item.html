@@ -67,9 +67,11 @@
     </h1>
     <h4>
     {% if request.user.collector != reading_order.collector %}
-      {% blocktrans trimmed with indexer=reading_order.collector.user.indexer %}
+      {% with indexer=reading_order.collector.user.indexer %}
+      {% blocktrans trimmed %}
         In: {{ collection_link }} / {{ indexer }}
       {% endblocktrans %}
+      {% endwith %}
     {% elif other_links %}
       {% blocktrans trimmed %}
         In: {{ collection_link }} Also in: {{ other_links }}
