@@ -30,8 +30,9 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
-from django.utils.translation import gettext as _, gettext_lazy, ngettext
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
+from django.utils.translation import gettext_lazy, ngettext
 
 from django_tables2 import RequestConfig
 from django_tables2.paginators import LazyPaginator
