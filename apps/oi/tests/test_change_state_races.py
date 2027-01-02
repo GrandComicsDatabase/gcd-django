@@ -232,12 +232,13 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
     assert list(change.comments.values_list('text', flat=True)) == \
         ['Unassigned.']
 
-    # The sweep, holding an older and a newer change of one editor, and the
-    # tick of that editor both write the user of the editor, which another
-    # request holds: both finish, the older change goes to the general
-    # queue, or to the editor as the mentor of its indexer, and the newer
-    # one, a reservation that the box leaves alone, is discarded by the
-    # sweep and keeps its editor.
+    # The sweep holds an older and a newer change of one editor, and the
+    # tick of that editor writes the editor's user, which another request
+    # holds. The sweep writes a comment, or an approver, that points to
+    # that user, which locks its row, so it waits too. Both finish: the
+    # older change goes to the general queue, or to the editor as the
+    # mentor of its indexer, and the newer one, a reservation that the box
+    # leaves alone, is discarded by the sweep and keeps its editor.
     change.discard(any_indexer)
     for name, mentoring in (('sixth_away_editor', False),
                             ('seventh_away_editor', True)):
@@ -473,9 +474,10 @@ def _assert_one_state_change(changeset, state):
 def _behind_held_row(row, *calls, meanwhile=None):
     """
     Hold row, start calls in threads, each once the one before it waits,
-    release row once all of them wait, and return their results.
-    meanwhile, if given, runs while all the calls wait, and must end with
-    the row still held: what it does waits for no lock of the holder.
+    release row once all of them wait, and return their results.  A call
+    waits for row, or for a change that another call holds.  meanwhile,
+    if given, runs while all the calls wait, and must end with the row
+    still held: what it does waits for no lock of the holder.
     """
     held, release = threading.Event(), threading.Event()
     holder = threading.Thread(target=_hold, args=(row, held, release))
@@ -487,7 +489,9 @@ def _behind_held_row(row, *calls, meanwhile=None):
     try:
         for count, thread in enumerate(threads, 1):
             thread.start()
-            wait_for_lock_waits(type(row)._meta.db_table, count)
+            wait_for_lock_waits(type(row)._meta.db_table, count,
+                                other=None if isinstance(row, Changeset)
+                                else Changeset._meta.db_table)
         if meanwhile:
             meanwhile()
             assert holder.is_alive()
