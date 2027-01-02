@@ -9,6 +9,7 @@ import yaml
 from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from functools import wraps
+from html import unescape
 
 import django.urls as urlresolvers
 from django.db import transaction
@@ -27,6 +28,11 @@ from apps.oi.models import (
     Changeset, StoryRevision, IssueRevision, PreviewIssue, get_keywords,
     on_sale_date_as_string, CTYPES)
 from apps.oi import states
+
+# behind the indicia publisher or printers of an issue in a file, if they
+# are not printed on the item
+NOT_PRINTED = '[not printed on item]'
+
 MIN_ISSUE_FIELDS = 10
 # MAX_ISSUE_FIELDS is set to 19 to allow import of exported issue lines, but
 # the reprint notes are ignored on import.
@@ -120,7 +126,17 @@ def _convert_upload_to_file(request, request_file):
         os.write(tmpfile_handle, chunk)
     os.close(tmpfile_handle)
     with open(tmpfile_name, 'rb') as binary_file:
-        encoding = chardet.detect(binary_file.read())['encoding']
+        content = binary_file.read()
+    encoding = chardet.detect(content)['encoding']
+    if not content.isascii() and b'\0' not in content:
+        # The site writes UTF-8, which chardet misses if few letters have an
+        # accent. ASCII bytes stay with it, they can be ISO-2022, and so do
+        # zero bytes, they are UTF-16 or UTF-32.
+        try:
+            content.decode('utf-8')
+            encoding = 'utf-8-sig'
+        except UnicodeDecodeError:
+            pass
     request.tmpfile = open(tmpfile_name, encoding=encoding)
     request.tmpfile_name = tmpfile_name
     return request.tmpfile
@@ -218,6 +234,18 @@ def _check_for_none(value):
         return '', True
     else:
         return value.strip(), False
+
+
+def _check_for_not_printed(value):
+    """
+    Return the indicia publisher or the printers of an issue, and whether
+    they are not printed on it. Reads 'none' and the mark of the Issue page,
+    also without a name before it.
+    """
+    names, not_printed = _check_for_none(value)
+    if names.endswith(NOT_PRINTED):
+        return names[:-len(NOT_PRINTED)].strip(), True
+    return names, not_printed
 
 
 def _check_page_count(page_count):
@@ -446,7 +474,7 @@ def _process_issue_data(request, issue_fields, series, changeset_url):
 
     # indicia publisher has special no_-field, find the corresponding object
     indicia_publisher_name, parsed_data['indicia_pub_not_printed'] = \
-        _check_for_none(issue_fields.get('indicia_publisher', '').strip())
+        _check_for_not_printed(issue_fields.get('indicia_publisher', ''))
     parsed_data['indicia_publisher'], failure = _find_publisher_object(
       request, changeset_url, indicia_publisher_name,
       series.publisher.active_indicia_publishers(),
@@ -504,7 +532,7 @@ def _process_issue_data(request, issue_fields, series, changeset_url):
 
     if series.has_indicia_printer:
         printer_name, parsed_data['indicia_printer_not_printed'] = \
-            _check_for_none(issue_fields.get('indicia_printer', '').strip())
+            _check_for_not_printed(issue_fields.get('indicia_printer', ''))
         printer_array = []
         for printer in printer_name.split(';'):
             parsed_data['indicia_printer'], failure = _find_publisher_object(
@@ -532,6 +560,24 @@ def _process_issue_data(request, issue_fields, series, changeset_url):
         parsed_data['variant_cover_status'] = VCS_Codes[parsed_data[
                                               'variant_cover_status']]
     return parsed_data, False
+
+
+def _keep_boxes_left_out(parsed_data):
+    """
+    Remove the boxes which a JSON or YAML file leaves out, they stay as they
+    are in the change. The JSON download holds no "not printed", "uncertain"
+    or "no ..." box. A box which the edit form refuses beside the value of
+    the file is still cleared: "no ..." with a value, "page count uncertain"
+    without a page count.
+    """
+    refused = {'no_' + name for name, value in parsed_data.items() if value}
+    if any(parsed_data['brand_emblem']):
+        refused.add('no_brand')
+    if not parsed_data['page_count']:
+        refused.add('page_count_uncertain')
+    for field in [name for name, value in parsed_data.items()
+                  if value is False and name not in refused]:
+        del parsed_data[field]
 
 
 def _create_issue_add(parsed_data, request, series, series_url):
@@ -784,6 +830,8 @@ def import_issue_from_file(request, issue_id, changeset_id, use_csv=False):
                   request, issue_data, issue_revision.series, changeset_url)
             if failure:
                 return parsed_data
+            if use_json or use_yaml:
+                _keep_boxes_left_out(parsed_data)
 
             for field, value in parsed_data.items():
                 if field in ['brand_emblem', 'indicia_printer']:
@@ -898,6 +946,28 @@ def _with_uncertainty(value, uncertain):
     return str(value)
 
 
+def _names_for_export(names, not_printed):
+    """
+    Return the indicia publisher or the printers of an issue for its line in
+    the file, as _check_for_not_printed reads them.
+    """
+    if not not_printed:
+        return names
+    return '%s %s' % (names, NOT_PRINTED) if names else 'None'
+
+
+def _credit_for_export(item, credit_type):
+    """
+    Return the credit of an issue or sequence for its line in the file, as
+    plain text. An empty one is 'None' only if its no_-field is set, since
+    the import sets that field for 'None'.
+    """
+    credit = show_creator_credit(item, credit_type, url=False)
+    if not credit and getattr(item, 'no_%s' % credit_type):
+        return 'None'
+    return unescape(credit)
+
+
 def generate_reprint_link(reprints, direction):
     reprint_note = ''
     for reprint in reprints:
@@ -950,15 +1020,12 @@ def export_issue_to_file(request, issue_id, use_csv=False, revision=False):
                     brand_names += brand.name + '; '
                 brand_names = brand_names[:-2]
                 export_data.append(brand_names)
-        elif (field_name == 'indicia_publisher' and not
-              issue.indicia_publisher and not issue.indicia_pub_not_printed):
-            export_data.append('')
+        elif field_name == 'indicia_publisher':
+            export_data.append(_names_for_export(
+              str(issue.indicia_publisher or ''),
+              issue.indicia_pub_not_printed))
         elif field_name == 'editing':
-            credit = show_creator_credit(issue, field_name, url=False)
-            if credit:
-                export_data.append(credit)
-            else:
-                export_data.append('None')
+            export_data.append(_credit_for_export(issue, field_name))
         elif (field_name in ['indicia_frequency', 'isbn', 'barcode', 'rating',
                              'indicia_printer']
               and not getattr(series, 'has_%s' % field_name)):
@@ -969,7 +1036,9 @@ def export_issue_to_file(request, issue_id, use_csv=False, revision=False):
                             'rating'] and getattr(issue, 'no_%s' % field_name):
             export_data.append('None')
         elif field_name == 'indicia_printer':
-            export_data.append(issue.show_printer(url=False))
+            export_data.append(_names_for_export(
+              '; '.join(printer.name for printer in issue.active_printers()),
+              issue.indicia_printer_not_printed))
         elif field_name == 'page_count':
             export_data.append(_with_uncertainty(issue.page_count,
                                                  issue.page_count_uncertain))
@@ -1008,11 +1077,7 @@ def export_issue_to_file(request, issue_id, use_csv=False, revision=False):
         for field_name in SEQUENCE_FIELDS:
             if field_name in ['script', 'pencils', 'inks', 'colors',
                               'letters', 'editing']:
-                credit = show_creator_credit(sequence, field_name, url=False)
-                if credit:
-                    export_data.append(credit)
-                else:
-                    export_data.append('None')
+                export_data.append(_credit_for_export(sequence, field_name))
             elif field_name == 'title' and sequence.title_inferred:
                 export_data.append('[%s]' % sequence.title)
             elif field_name == 'feature':

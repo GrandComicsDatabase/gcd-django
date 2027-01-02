@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+from html import unescape
+
 from rest_framework import serializers
 from apps.gcd.models import Series, Publisher, Issue, Story
 from apps.gcd.templatetags.credits import show_creator_credit, \
@@ -20,7 +22,7 @@ class StorySerializer(serializers.ModelSerializer):
     def _get_credit(self, obj, credit_type) -> str:
         if getattr(obj, f'no_{credit_type}', True):
             return "None"
-        return (show_creator_credit(obj, credit_type, url=False))
+        return unescape(show_creator_credit(obj, credit_type, url=False))
 
     def get_script(self, obj) -> str:
         return (self._get_credit(obj, 'script'))
@@ -106,7 +108,7 @@ class IssueSerializer(serializers.HyperlinkedModelSerializer):
     editing = serializers.SerializerMethodField()
 
     def get_editing(self, obj) -> str:
-        return (show_creator_credit(obj, 'editing', url=False))
+        return unescape(show_creator_credit(obj, 'editing', url=False))
 
     keywords = serializers.SerializerMethodField()
 
