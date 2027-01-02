@@ -603,6 +603,8 @@ urlpatterns = [
       gcd_views.details.group_sequences, name='group_sequences'),
     path('group/<int:group_id>/characters/',
       gcd_views.details.group_characters, name='group_characters'),
+    path('group/<int:group_id>/members/',
+      gcd_views.details.group_members, name='group_members'),
     path('group/<int:group_id>/series/',
       gcd_views.details.group_series, name='group_series'),
     path('group/<int:group_id>/covers/',
