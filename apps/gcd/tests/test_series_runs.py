@@ -406,6 +406,123 @@ def test_runs_answer_the_raw_database_fields_as_other_lists(client, export):
     assert '_export=' not in page.content.decode()
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize('credit', RUN_CREDITS)
+def test_runs_count_a_variant_of_another_series(client, credit):
+    """
+    A variant of an issue of another series is an issue of this series,
+    as Series.active_base_issues has it. Its main story is that of its
+    base issue, whose stories its own page shows (Issue.shown_stories).
+    """
+    series, other = _series(5), _series(4)
+    issue = dict(enumerate(series.active_issues(), start=1))
+    base = dict(enumerate(other.active_issues(), start=1))
+    some, another = _name('Some Creator'), _name('Other Creator')
+    _story(issue[1], 22, **{credit: [some]})
+    # without a sequence of its own, with its own cover, and with its
+    # own comic story: the stories of the base count
+    for number in (1, 2, 3):
+        _story(base[number], 22, **{credit: [some]})
+    _story(issue[3], 1, type_name='cover', **{credit: [another]})
+    _story(issue[4], 30, **{credit: [another]})
+    # the base has no comic story
+    _story(base[4], 1, type_name='cover', **{credit: [some]})
+    for number in base:
+        Issue.objects.filter(id=issue[number + 1].id).update(
+          variant_of=base[number])
+    # a variant of an issue of this series stays out
+    variant = Issue.objects.create(series=series, number='1', sort_code=6,
+                                   variant_of=issue[1])
+    _story(variant, 30, **{credit: [another]})
+
+    rows, _ = _rows(client, series, credits=(credit,))
+
+    assert rows[0] == [('#1 - #4', 'Some Creator'), ('#5', 'no main story')]
+
+
+@pytest.mark.django_db
+def test_runs_need_no_query_per_variant_of_another_series(client):
+    """A series of 20 variants of issues of another series needs the
+    queries of a series of 1."""
+    small, large, other = _series(1), _series(20), _series(20)
+    names = [_name('Some Writer'), _name('Other Writer')]
+    for number, base in enumerate(other.active_issues().order_by('pk')):
+        _story(base, 22, [names[number % 2]])
+        for series in (small, large):
+            series.active_issues().filter(number=base.number).update(
+              variant_of=base)
+    client.get(_url(small))
+
+    with CaptureQueriesContext(connection) as small_queries:
+        client.get(_url(small))
+    with CaptureQueriesContext(connection) as large_queries:
+        response = client.get(_url(large))
+
+    assert len(response.context['table'].rows) == 20
+    assert len(large_queries) == len(small_queries)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('credit', RUN_CREDITS)
+def test_runs_mark_uncertain_credits(client, credit):
+    """
+    A run has the question mark of the issue page after a creator when a
+    credit of this creator in it is uncertain. A certain and an uncertain
+    credit stay in one run, and the other creators have no mark.
+    """
+    series = _series(6)
+    issue = dict(enumerate(series.active_issues(), start=1))
+    some, other = _name('A Creator'), _name('B Creator')
+    alias = CreatorNameDetail.objects.create(
+      name='A. C.', creator=some.creator, in_script=some.in_script)
+
+    def credited(number, names, uncertain=()):
+        """Credit the names on an issue, those in uncertain with a doubt."""
+        story = _story(issue[number], 22, **{credit: names})
+        StoryCredit.objects.filter(story=story, creator__in=uncertain)\
+                           .update(uncertain=True)
+
+    credited(1, [some, other])
+    credited(2, [some, other], [some])
+    credited(3, [some, other])
+    credited(4, [some])
+    credited(5, [other], [other])
+    # two names of one creator on one story, the first one uncertain
+    credited(6, [some, alias], [some])
+
+    rows, _ = _rows(client, series, cells=str, credits=(credit,))
+
+    link = '<a href="{}">{}</a>'.format
+    some_url, other_url = (name.creator.get_absolute_url()
+                           for name in (some, other))
+    assert [creators for _, creators in rows[0]] == [
+      link(some_url, 'A Creator ?') + ', ' + link(other_url, 'B Creator'),
+      link(some_url, 'A Creator'), link(other_url, 'B Creator ?'),
+      link(some_url, 'A Creator ?')]
+    assert [strip_tags(issues) for issues, _ in rows[0]] == [
+      '#1 - #3', '#4', '#5', '#6']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('export', ['db_csv', 'db_json'])
+def test_runs_have_no_raw_export(client, export):
+    """
+    A run is no record of the database. A user who has logged in and asks
+    for the raw database fields reads that there are none, as on the
+    series list of a creator.
+    """
+    series = _series(1)
+    creator = _name('Some Writer').creator
+    client.force_login(User.objects.create_user('runs_exporter'))
+
+    for url in (reverse('creator_series', args=[creator.id]), _url(series)):
+        response = client.get(url, {'_export': export})
+
+        assert response.status_code == 200
+        assert 'There is no raw export for these objects.' \
+            in response.content.decode()
+
+
 # the texts of the runs page, and of the link to it, that the translators
 # of the site get; the headings have the series in their own order
 RUN_HEADINGS = {
@@ -413,7 +530,10 @@ RUN_HEADINGS = {
   for credit in RUN_CREDITS}
 RUN_DISCLAIMER = (
   'A run is a sequence of issues with the same creators on the longest '
-  'comic story; variants are left out.')
+  'comic story. Variants are left out, except a variant of an issue of '
+  'another series: it counts with the longest comic story of that issue. '
+  'A question mark after a name means that at least one credit of this '
+  'creator in the run is uncertain.')
 RUN_TEXTS = (
   'Creator Runs', 'Credit Type', 'Issues', 'no main story',
   'no linked credit', RUN_DISCLAIMER) + tuple(
