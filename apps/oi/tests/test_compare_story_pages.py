@@ -61,6 +61,10 @@ def _page_links(content):
 class _Sequences(list):
     """The sequences of a revision without a database, for the page tag."""
 
+    def select_related(self, *fields):
+        """No rows to read with them: the same sequences."""
+        return self
+
     def prefetch_related(self, *lookups):
         """No rows to read with them: the same sequences."""
         return self
@@ -81,8 +85,15 @@ def five_sequences(client, any_indexer, any_added_issue):
 def test_a_page_has_at_most_one_hundred_sequences(count, shown, more):
     """Up to one hundred sequences nothing changes on the page."""
     from apps.oi.templatetags.compare import sequences_page
+    # sequences of another change, with no reprint links to read, and the
+    # stored reprint links of the change, so that the tag reads nothing
+    changeset = SimpleNamespace(
+      id=1, sequence_reprint_links={'origins': set(), 'targets': set(),
+                                    'stories': set(), 'revisions': set()})
     revision = SimpleNamespace(
-      ordered_story_revisions=lambda: _Sequences(range(count)))
+      changeset=changeset,
+      ordered_story_revisions=lambda: _Sequences(
+        SimpleNamespace(changeset_id=2) for number in range(count)))
     page = sequences_page({'request': SimpleNamespace(GET={})}, revision)
     assert len(page) == shown
     assert page.has_other_pages() is more
