@@ -1,5 +1,12 @@
-"""The language menu of the top bar, on every page of the site."""
+"""
+The language menu of the top bar, on the pages that have the bar of the
+Tailwind templates, and what a choice leaves to the page that opens.
+"""
 
+import json
+import re
+import shutil
+import subprocess
 from html.parser import HTMLParser
 
 import pytest
@@ -18,27 +25,50 @@ OWN_NAMES = {
     'pt': 'Português', 'sv': 'Svenska',
 }
 
+# Opens a menu with the links of stdin on a page whose address now ends
+# with the search of stdin, and prints the links after that.
+OPEN_MENU = """
+const [script, search, links] = JSON.parse(
+  require('fs').readFileSync(0, 'utf8'))
+const listeners = {}
+const menu = {
+  addEventListener: (type, listener) => { listeners[type] = listener },
+  querySelectorAll: () => links.filter(
+    (link) => link.search.startsWith('?')),
+}
+global.window = {addEventListener: () => {}}
+global.location = {search}
+global.document = {
+  addEventListener: (type, listener) => listener(),
+  querySelectorAll: (name) => name === '.language-menu' ? [menu] : [],
+}
+require('vm').runInThisContext(script)
+listeners.toggle()
+console.log(JSON.stringify(links.map((link) => String(link.search))))
+"""
+
 
 class _MenuParser(HTMLParser):
     """
-    Keeps the buttons and the links of the language menus of a page; the
-    bar holds one menu for wide screens and one inside the mobile menu.
+    Keeps the headings and the links of the language menus of a page; the
+    bar holds one menu for wide screens and one inside the mobile menu. A
+    menu is a <details>, which the browser opens without a script.
     """
 
     def __init__(self):
         """No part of the menu is read yet."""
         super().__init__()
-        self.buttons = []
+        self.headings = []
         self.addresses = []
         self.links = {}
         self.names = {}
         self.link = None
 
     def handle_starttag(self, tag, attrs):
-        """A toggle button or a link to a language opens."""
+        """The heading of a menu or a link to a language opens."""
         attributes = dict(attrs)
-        if tag == 'button' and 'aria-expanded' in attributes:
-            self.buttons.append(attributes)
+        if tag == 'summary' and 'aria-label' in attributes:
+            self.headings.append(attributes)
         elif tag == 'a' and 'hreflang' in attributes:
             self.link = attributes['hreflang']
             assert attributes['lang'] == self.link
@@ -61,8 +91,8 @@ def _menu(content, copies=2):
     """The language menu of the page; its copies are all the same."""
     parser = _MenuParser()
     parser.feed(content if isinstance(content, str) else content.decode())
-    assert len(parser.buttons) == copies, 'menus: %s' % parser.buttons
-    assert all(button == parser.buttons[0] for button in parser.buttons)
+    assert len(parser.headings) == copies, 'menus: %s' % parser.headings
+    assert all(heading == parser.headings[0] for heading in parser.headings)
     assert sorted(parser.addresses) == sorted(
         list(parser.links.values()) * copies)
     return parser
@@ -98,7 +128,7 @@ def issue(db):
 @pytest.mark.parametrize('page', ['home', 'issue', 'series', 'active search',
                                   'missing'])
 def test_menu_names_every_other_language_in_itself(client, issue, page):
-    """The button names the language in use, the list all the others."""
+    """The heading names the language in use, the list all the others."""
     address = {'home': '/', 'issue': issue.get_absolute_url(),
                'series': issue.series.get_absolute_url(),
                'active search': '/search/name/',
@@ -108,8 +138,7 @@ def test_menu_names_every_other_language_in_itself(client, issue, page):
 
     others = {code: name for code, name in OWN_NAMES.items() if code != 'en'}
     assert list(menu.names.items()) == list(others.items())
-    assert menu.buttons[0]['aria-label'] == 'Language: English'
-    assert menu.buttons[0]['aria-expanded'] == 'false'
+    assert menu.headings[0]['aria-label'] == 'Language: English'
 
 
 @pytest.mark.parametrize('language', [code for code in OWN_NAMES
@@ -129,11 +158,11 @@ def test_choice_keeps_the_page_and_the_language(client, issue, language):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('language', ['de', 'it', 'nl', 'pt', 'sv'])
-def test_button_names_the_chosen_language(client, language):
-    """The button changes its name and English comes into the list."""
+def test_heading_names_the_chosen_language(client, language):
+    """The heading changes its name and English comes into the list."""
     menu = _menu(client.get('/privacy/?lang=%s' % language).content)
 
-    assert menu.buttons[0]['aria-label'].endswith(OWN_NAMES[language])
+    assert menu.headings[0]['aria-label'].endswith(OWN_NAMES[language])
     assert language not in menu.names
     assert menu.names['en'] == 'English'
 
@@ -149,8 +178,120 @@ def test_choice_keeps_the_parameters_of_the_address(client):
 
     assert request.LANGUAGE_CODE == 'it'
     assert dict(request.GET.lists()) == {
-        'keywords': ['a&b c'], 'page': ['2'], 'country': ['us', 'it'],
-        'lang': ['it']}
+        'keywords': ['a&b c'], 'page': ['2'], 'country': ['us', 'it']}
+
+
+@pytest.mark.django_db
+def test_language_is_no_parameter_of_the_page(client):
+    """The page reads its own parameters, in any way a view asks them."""
+    request = client.get('/privacy/?a=1&lang=it&a=2&lang=de').wsgi_request
+
+    assert request.LANGUAGE_CODE == 'de'
+    assert request.GET.urlencode() == 'a=1&a=2'
+    assert request.META['QUERY_STRING'] == 'a=1&a=2'
+    assert request.get_full_path() == '/privacy/?a=1&a=2'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('query', ['', 'keywords=adventures'])
+def test_choice_stays_in_the_query_preview(client, query):
+    """The preview of the advanced query does not fall back to Classic."""
+    address = '/search/advanced/preview/%s?%s' % (
+        'results/' if query else '', query)
+    link = _menu(client.get(address).content).links['it']
+
+    chosen = _follow(client, address, link)
+
+    assert chosen.status_code == 200
+    assert chosen.wsgi_request.path == address.split('?')[0]
+    assert chosen.wsgi_request.LANGUAGE_CODE == 'it'
+
+
+@pytest.mark.django_db
+def test_choice_keeps_the_default_filter_of_a_project(client):
+    """The list of a project opens with its own publisher, as before."""
+    response = client.get('/projects/issues_with_several_covers/?lang=it')
+
+    assert response.status_code == 200
+    assert response.context['query_string'] == 'publisher=709'
+
+
+@pytest.mark.django_db
+def test_language_is_no_search_term(client, issue):
+    """The results name the terms the reader wrote, not the language."""
+    response = client.get(
+        '/search/advanced/process/?target=issue&method=icontains&logic=False'
+        '&order1=series&order2=date&order3=&series=Test&lang=it')
+
+    assert response.status_code == 200
+    assert response.context['used_search_terms'] == [('series', 'Test')]
+
+
+@pytest.mark.django_db
+def test_choice_keeps_the_address_changed_after_the_page_opened(client):
+    """
+    A search of the page to choose an object writes its words in the
+    address without opening the page again: the links follow the address.
+    The links to the start page, on the page of a form, stay as they are.
+    """
+    script = re.search(r'<script type="text/javascript">(.*?)</script>',
+                       render_to_string('gcd/bits/tw_search_bar.html',
+                                        request=client.get('/').wsgi_request),
+                       re.S).group(1)
+    links = [{'search': '?lang=it', 'hreflang': 'it'},
+             {'search': '/?lang=de', 'hreflang': 'de'}]
+
+    result = subprocess.run(
+        [shutil.which('node'), '-e', OPEN_MENU], capture_output=True,
+        input=json.dumps([script, '?issue_number=1&lang=sv', links]),
+        text=True)
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [
+        '?issue_number=1&lang=it', '/?lang=de']
+
+
+@pytest.mark.django_db
+def test_log_out_keeps_the_language(client, admin_user):
+    """The language lasts for the whole visit, also after the log out."""
+    client.force_login(admin_user)
+    client.get('/privacy/?lang=de')
+
+    response = client.post('/accounts/logout/', {'next': '/privacy/'})
+
+    assert response.status_code == 302
+    following = client.get('/privacy/').wsgi_request
+    assert following.user.is_anonymous
+    assert following.LANGUAGE_CODE == 'de'
+
+
+@pytest.mark.django_db
+def test_log_out_without_a_choice_starts_no_session(client, admin_user):
+    """The log out of a reader in English leaves no session behind."""
+    client.force_login(admin_user)
+
+    client.post('/accounts/logout/', {'next': '/privacy/'})
+
+    assert not client.session.keys()
+
+
+def test_search_engines_read_each_page_once():
+    """robots.txt leaves out the languages of a page, not of the start page."""
+    lines = render_to_string('robots.txt').splitlines()
+    lines = lines[lines.index('User-agent: *'):]
+    rules = [line.split(': ')[1] for line in lines
+             if line.startswith('Disallow: ')]
+
+    def left_out(address):
+        """A rule for all the robots matches the address."""
+        return any(re.match(re.escape(rule).replace(r'\*', '.*'), address)
+                   for rule in rules)
+
+    assert left_out('/series/1/?lang=it')
+    assert left_out('/search/?query=a&sort=alpha&lang=it')
+    assert not left_out('/series/1/')
+    assert not left_out('/series/1/?page=2')
+    assert not left_out('/?lang=it')
 
 
 @pytest.mark.django_db
@@ -169,8 +310,9 @@ def test_back_to_english(client):
     client.get('/?lang=de')
     link = _menu(client.get('/').content).links['en']
 
-    _follow(client, '/', link)
+    start_page = _follow(client, '/', link)
 
+    assert start_page.context['language'] is None, 'no counts of English'
     assert client.get('/privacy/').wsgi_request.LANGUAGE_CODE == 'en'
 
 
