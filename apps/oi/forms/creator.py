@@ -20,6 +20,7 @@ from apps.oi.models import CreatorRevision, CreatorNameDetailRevision, \
                            CreatorSignatureRevision, get_creator_field_list, \
                            _get_creator_sourced_fields, _check_year
 from apps.gcd.models import NameType, CreatorNameDetail, School
+from apps.gcd.models.creator import names_creator_itself
 from apps.stddata.forms import DateForm
 from apps.stddata.models import Country
 
@@ -84,11 +85,30 @@ def _check_death_not_before_birth(data):
             return
 
 
+SCRIPT_OFFICIAL_NAME_HELP_TEXT = \
+  "The name shown for the creator in this script, when the official name " \
+  "is in another script. At most one name per script. Without a mark, a " \
+  "name of the type of the official name counts, else a Common " \
+  "Alternative Name, else another name; if several fit, the site takes " \
+  "one of them, so mark the right one. A pen name without a mark counts " \
+  "only if the official name is a pen name. Not for ghost, house, joint, " \
+  "studio and misspelled names, unless the official name has the same type."
+SAME_SCRIPT_MESSAGE = \
+  "'Official Name for Script' cannot be marked on a name in the script " \
+  "of the official name."
+OTHER_NAME_MESSAGE = \
+  "'Official Name for Script' cannot be marked on a ghost, house, joint, " \
+  "studio or misspelled name, unless the official name has the same type."
+ONE_PER_SCRIPT_MESSAGE = \
+  "Only one name per script can be marked with 'Official Name for Script'."
+
+
 class CreatorNameDetailRevisionForm(forms.ModelForm):
     class Meta:
         model = CreatorNameDetailRevision
         fields = ['name', 'sort_name', 'is_official_name', 'given_name',
-                  'family_name', 'type', 'in_script']
+                  'family_name', 'type', 'in_script',
+                  'is_script_official_name']
 
     def __init__(self, *args, **kwargs):
         super(CreatorNameDetailRevisionForm, self).__init__(*args, **kwargs)
@@ -100,6 +120,8 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
                                                                         9])
         self.fields['sort_name'].help_text = "In the Western culture usually "\
                                              " 'family name, given name'."
+        script_official_name = self.fields['is_script_official_name']
+        script_official_name.help_text = SCRIPT_OFFICIAL_NAME_HELP_TEXT
         if self.instance.creator_name_detail:
             if self.instance.creator_name_detail.type and \
                self.instance.creator_name_detail.type.id in [1, 3, 4, 6, 9]:
@@ -175,6 +197,42 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
                 names.append(remove_diacritics(cd['name']))
         if gcd_official_count != 1:
             raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
+        self._clean_script_official_names()
+
+    def _clean_script_official_names(self):
+        """
+        Check the boxes 'Official Name for Script' of the names kept.
+
+        The official name is the official name of its own script, so no
+        name in that script is marked; in each other script at most one
+        name is, and only one of the creator itself (names_creator_itself).
+        """
+        kept = [form.cleaned_data for form in self.forms
+                if form.cleaned_data.get('name') and
+                form.cleaned_data.get('in_script') and
+                not form.cleaned_data.get('DELETE')]
+        official = [name for name in kept if name.get('is_official_name')]
+        if len(official) != 1:
+            # a row with errors of its own, which the page shows
+            return
+        marked_scripts = set()
+        for name in kept:
+            if not name.get('is_script_official_name'):
+                continue
+            if name['in_script'] == official[0]['in_script']:
+                raise forms.ValidationError(SAME_SCRIPT_MESSAGE)
+            if not names_creator_itself(self._type_id(name),
+                                        self._type_id(official[0])):
+                raise forms.ValidationError(OTHER_NAME_MESSAGE)
+            if name['in_script'] in marked_scripts:
+                raise forms.ValidationError(ONE_PER_SCRIPT_MESSAGE)
+            marked_scripts.add(name['in_script'])
+
+    @staticmethod
+    def _type_id(name):
+        """Return the id of the type in the cleaned data of a name row,
+        or None."""
+        return name['type'].id if name.get('type') else None
 
 
 CreatorRevisionFormSet = inlineformset_factory(

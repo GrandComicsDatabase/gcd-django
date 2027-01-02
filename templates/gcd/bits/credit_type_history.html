@@ -1,7 +1,6 @@
 {% load compare %}
 {% load display %}
 {% load static %}
-{% load credits %}
 {% load l10n %}
 
 <script src="{% static 'js/hyperscript.min.js' %}"></script>
@@ -24,13 +23,13 @@
 		<th>Previous</th>
 		<th>Change</th>
 	  </tr>
-  {% with changeset=first.revision.changeset %}
+  {% with changeset=first.changeset %}
 	  <tr>
     {% localize off %}
 	    <td><a href="{% url "compare" changeset.id %}">{{ changeset.modified }}</a></td>
     {% endlocalize %}
 	    <td>{{ changeset.indexer.indexer|absolute_url }}</td>
-        <td>{% show_bare_creator_credits first credit_type %}</td>
+        <td>{{ first|recorded_credits:credit_type }}</td>
         <td></td>
 	  </tr>
   {% endwith %}

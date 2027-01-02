@@ -5,6 +5,7 @@ import icu
 
 from django import template
 from django.conf import settings
+from django.db.models import prefetch_related_objects
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 from django.utils.safestring import mark_safe
@@ -14,7 +15,7 @@ import django.urls as urlresolvers
 from apps.stddata.models import Country, Language
 from apps.gcd.models.story import AD_TYPES, Story
 from apps.gcd.models.support import GENRES
-from apps.gcd.models import STORY_TYPES, CREDIT_TYPES
+from apps.gcd.models import STORY_TYPES, CREDIT_TYPES, CreatorNameDetail
 from apps.gcd.markdown_extension import render_markdown
 
 
@@ -374,11 +375,37 @@ def search_creator_credit(story, credit_type):
     return mark_safe(credit_value)
 
 
+def _has_loaded_names(credit):
+    """
+    Return whether the page loaded the names that display_credit reads
+    with its credits (CreatorNameDetail.credit_name_prefetches). To ask
+    for them again sends no query, but takes time for each sequence.
+    """
+    return type(credit).creator.is_cached(credit) and \
+        hasattr(credit.creator, 'prefetched_relations')
+
+
+def _load_story_credits(credits):
+    """
+    Load the credits of a sequence or an issue, given as its manager of
+    them, with the names that display_credit reads, once for all roles
+    that a page shows.
+    """
+    name = credits.field.remote_field.get_accessor_name()
+    loaded = getattr(credits.instance, '_prefetched_objects_cache',
+                     {}).get(name)
+    if loaded is None or loaded and not _has_loaded_names(loaded[0]):
+        prefetch_related_objects(
+          [credits.instance], name + '__creator__type',
+          *CreatorNameDetail.credit_name_prefetches(name + '__creator'))
+
+
 def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     # We use .credits.all() to allow prefetching of the credits when the
     # story is fetched from the db, otherwise the filter would invalidated
     # the prefetched data. Prefetching is done by
-    # - issue.shown_stories for show_issue
+    # - show_issue for the issue page
+    # - _load_story_credits for a page that did not prefetch them
     # - the name-value export script
     #
     # For results from elasticsearch we need to go to the object.
@@ -388,23 +415,33 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     elif '_object' in story.__dict__:
         credits = story.objects.credits.all()
     else:
-        credits = story.credits.all()
+        credits = story.credits
+        if url and hasattr(credits, 'instance'):
+            _load_story_credits(credits)
+        credits = credits.all()
+    credits = [credit for credit in credits
+               if credit.credit_type_id == CREDIT_TYPES[credit_type] and
+               not credit.deleted]
+    if url and credits and not _has_loaded_names(credits[0]):
+        # the names display_credit reads, in a few queries for all the
+        # credits
+        prefetch_related_objects(
+          credits, 'creator__type',
+          *CreatorNameDetail.credit_name_prefetches('creator'))
     credit_value = ''
     for credit in credits:
-        if credit.credit_type_id == CREDIT_TYPES[credit_type] and \
-           not credit.deleted:
-            if prefetched is not None:
-                # House/joint name formatting mutates credit_name. A page
-                # can reuse the same prefetched IssueCredit across stories.
-                credit = copy(credit)
-            displayed_credit = credit.creator.display_credit(
-              credit, url=url, show_sources=show_sources)
-            if use_div:
-                credit_value += '<div>' + displayed_credit + '</div>'
-            elif credit_value:
-                credit_value += '; %s' % displayed_credit
-            else:
-                credit_value = displayed_credit
+        if prefetched is not None:
+            # House/joint name formatting mutates credit_name. A page
+            # can reuse the same prefetched IssueCredit across stories.
+            credit = copy(credit)
+        displayed_credit = credit.creator.display_credit(
+          credit, url=url, show_sources=show_sources)
+        if use_div:
+            credit_value += '<div>' + displayed_credit + '</div>'
+        elif credit_value:
+            credit_value += '; %s' % displayed_credit
+        else:
+            credit_value = displayed_credit
     old_credit_field = getattr(story, credit_type)
     if old_credit_field:
         if use_div:

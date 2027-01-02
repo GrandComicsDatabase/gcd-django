@@ -113,6 +113,33 @@ def _sum_page_counts(sequences):
       total=Sum('page_count'))['total'] or 0
 
 
+def _with_credits(value, credits):
+    """
+    Return the text of a credit field, value, escaped, with the credits
+    after it, as stored, whatever the scripts the visitor reads.
+    """
+    return mark_safe('; '.join(([value] if value else []) + [
+      credit.creator.display_credit(credit, url=True, compare=True,
+                                    show_sources=True)
+      for credit in credits]))
+
+
+@register.filter
+def recorded_credits(revision, field):
+    """
+    Return the text and the credits that a sequence or issue revision
+    itself holds in a credit field, as field_value shows them. field_value
+    shows the credits the issue has now for a bulk change without
+    credits, which the first row of the credit history must not.
+    """
+    if isinstance(revision, IssueRevision):
+        credits = revision.issue_credit_revisions
+    else:
+        credits = revision.story_credit_revisions
+    return _with_credits(esc(getattr(revision, field)), credits.filter(
+      credit_type__id=CREDIT_TYPES[field], deleted=False))
+
+
 @register.filter
 def cell_value(revision, field):
     """
@@ -155,15 +182,7 @@ def field_value(revision, field):
                        revision.story_credit_revisions.all()
                        if credit.credit_type_id == CREDIT_TYPES[field] and
                        not credit.deleted]
-        if value and credits:
-            value += '; '
-        for credit in credits:
-            value += credit.creator.display_credit(credit, url=True,
-                                                   compare=True,
-                                                   show_sources=True) + '; '
-        if credits:
-            value = value[:-2]
-        return mark_safe(value)
+        return _with_credits(value, credits)
     if field == 'characters':
         return mark_safe(revision.show_characters(css_style=False,
                                                   compare=True))

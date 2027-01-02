@@ -1,4 +1,12 @@
+import icu
+
+from asgiref.local import Local
 from django.db import models
+from django.utils.translation.trans_real import parse_accept_lang_header
+
+# the scripts the browser languages of the visitor of the request use,
+# set by apps.gcd.locale_query.LocaleQueryMiddleware (Script.activate_reader)
+_reader = Local()
 
 
 class CountryManager(models.Manager):
@@ -142,7 +150,26 @@ class Language(models.Model):
 
 
 class Script(models.Model):
+    """
+    A writing system, by its ISO 15924 code. The class also knows the
+    scripts the visitor of the request reads, from the languages of the
+    browser (the Accept-Language header): credits on the pages show a
+    creator's name in one of them beside a name in another script (the
+    maintainer on PR #1293, issue #1240).
+    """
     LATIN_PK = 37
+    # the ids, by ISO 15924 code, of the scripts of
+    # stddata/fixtures/script.yaml that a browser language is written in
+    # and that names of creators use; a script enters with its first name
+    PKS = {'Latn': 37, 'Cyrl': 14, 'Jpan': 31, 'Hang': 22, 'Hani': 23,
+           'Hans': 25, 'Hant': 26, 'Grek': 18, 'Arab': 2, 'Hebr': 27,
+           'Thai': 79}
+    # the scripts of PKS read by who reads the script of a language, where
+    # they are not that script alone
+    READ_TOGETHER = {'Jpan': ('Jpan', 'Hani'), 'Kore': ('Hang', 'Hani'),
+                     'Hans': ('Hans', 'Hant', 'Hani'),
+                     'Hant': ('Hant', 'Hans', 'Hani')}
+
     class Meta:
         ordering = ('name',)
 
@@ -152,3 +179,60 @@ class Script(models.Model):
 
     def __str__(self):
         return self.name
+
+    @classmethod
+    def _language_script_codes(cls, language):
+        """
+        Return the codes of the scripts a reader of the language tag
+        reads. ICU gives the script the language is mostly written in,
+        also by its region ('zh-tw'), or that of the tag ('sr-latn');
+        Latin for a script not in PKS and for a malformed tag.
+        """
+        # icu.Locale.forLanguageTag would raise on a malformed tag
+        locale = icu.Locale(language)
+        locale.addLikelySubtags()
+        code = locale.getScript()
+        if code in cls.READ_TOGETHER:
+            return cls.READ_TOGETHER[code]
+        return (code if code in cls.PKS else 'Latn',)
+
+    @classmethod
+    def activate_reader(cls, accept_language):
+        """
+        Set the scripts the visitor of the request reads from the value of
+        the Accept-Language header (None or '' when not sent): the scripts
+        of its languages in their q order, without repeats, '*' and q=0
+        left out; Latin when none is left. They are not marked as read.
+        """
+        script_pks = []
+        for language, quality in parse_accept_lang_header(
+                accept_language or ''):
+            if language == '*' or quality <= 0:
+                continue
+            for code in cls._language_script_codes(language):
+                if cls.PKS[code] not in script_pks:
+                    script_pks.append(cls.PKS[code])
+        _reader.script_pks = script_pks or [cls.LATIN_PK]
+        _reader.read = False
+
+    @classmethod
+    def reader_script_pks(cls):
+        """
+        Return the ids of the scripts the visitor reads, first the script
+        of the first language, and mark them as read: the response then
+        depends on Accept-Language. Latin alone when none was set.
+        """
+        _reader.read = True
+        return getattr(_reader, 'script_pks', [cls.LATIN_PK])
+
+    @classmethod
+    def reader_scripts_read(cls):
+        """Return whether the scripts of the visitor were read."""
+        return getattr(_reader, 'read', False)
+
+    @classmethod
+    def deactivate_reader(cls):
+        """Clear the scripts of the visitor and their read mark."""
+        for attribute in ('script_pks', 'read'):
+            if hasattr(_reader, attribute):
+                delattr(_reader, attribute)

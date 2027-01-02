@@ -6349,8 +6349,14 @@ def issue(request, issue_id):
     """
     Display the issue details page, including story details.
     """
+    # the issue-level credits come with their creators, one query for
+    # all of them; issue|show_creator_credit loads the creators' names
+    issue_credits = Prefetch('credits', queryset=IssueCredit.objects
+                             .select_related('creator__creator',
+                                             'creator__type'))
     issue = get_object_or_404(
-              Issue.objects.select_related('series__publisher'),
+              Issue.objects.select_related('series__publisher')
+                           .prefetch_related(issue_credits),
               id=issue_id)
 
     if issue.deleted:
@@ -6429,6 +6435,19 @@ def _load_public_story_universes(stories):
         prefetch_related_objects(stories[offset:offset + 250], universes)
 
 
+def _load_grid_credits(stories):
+    """
+    Load the credit types and the portraits of the creators of the
+    credits that the stories loaded, for the cards of the grid view of
+    the issue page and of its preview (tw_single_story.html), in two
+    queries for all the sequences. Story.creator_credits reads them.
+    """
+    credits = [credit for story in stories
+               for credit in story.credits.all()]
+    prefetch_related_objects(credits, 'credit_type',
+                             Creator.portraits_prefetch('creator__creator'))
+
+
 def show_issue(request, issue, preview=False):
     """
     Helper function to handle the main work of displaying an issue.
@@ -6495,12 +6514,14 @@ def show_issue(request, issue, preview=False):
     cover_story, stories = issue.shown_stories()
     displayed_stories = [cover_story] + stories if cover_story else stories
     indexed_pages = sum_page_counts(displayed_stories)
+    hidden_types = set(not_shown_types)
+    public_stories = [
+        story for story in displayed_stories
+        if story.type_id not in hidden_types
+    ]
     if not preview:
-        hidden_types = set(not_shown_types)
-        public_stories = [
-            story for story in displayed_stories
-            if story.type_id not in hidden_types
-        ]
+        prefetch_related_objects(public_stories,
+                                 *Issue.story_credit_prefetches())
         _load_public_story_reprints(public_stories)
         _load_public_story_arcs(public_stories)
         _load_public_story_universes(public_stories)
@@ -6534,6 +6555,9 @@ def show_issue(request, issue, preview=False):
         list_or_face = request.GET['display']
     else:
         list_or_face = 'list'
+
+    if list_or_face == 'grid':
+        _load_grid_credits(public_stories)
 
     if not preview:
         _mark_empty_public_character_panels(request, cover_story, stories,
@@ -6600,8 +6624,9 @@ def show_story_modal(request, story_id):
     story = get_object_or_404(Story.objects.prefetch_related(
                               'feature_name',
                               'feature_logo__feature',
-                              'credits__creator__creator',
-                              'credits__creator__type'),
+                              'credits__creator__type',
+                              *CreatorNameDetail.credit_name_prefetches(
+                                'credits__creator')),
                               id=story_id)
 
     if story.deleted:
@@ -6654,7 +6679,6 @@ def issue_credit_source(request, credit_id):
 
 def credit_type_history(request, story_id, credit_type):
     from apps.oi.templatetags.compare import diff_list
-    from apps.oi.models import PreviewStory
 
     if credit_type not in CREDIT_TYPES:
         raise ValueError
@@ -6690,13 +6714,12 @@ def credit_type_history(request, story_id, credit_type):
 
     return render(request, 'gcd/bits/credit_type_history.html',
                   {'changes': change_data,
-                   'first': PreviewStory.init(storyrevisions[0]),
+                   'first': storyrevisions[0],
                    'credit_type': credit_type})
 
 
 def issue_credit_type_history(request, issue_id, credit_type):
     from apps.oi.templatetags.compare import diff_list
-    from apps.oi.models import PreviewIssue
 
     if credit_type != 'editing':
         raise ValueError
@@ -6732,7 +6755,7 @@ def issue_credit_type_history(request, issue_id, credit_type):
 
     return render(request, 'gcd/bits/credit_type_history.html',
                   {'changes': change_data,
-                   'first': PreviewIssue.init(issuerevisions[0]),
+                   'first': issuerevisions[0],
                    'credit_type': credit_type})
 
 

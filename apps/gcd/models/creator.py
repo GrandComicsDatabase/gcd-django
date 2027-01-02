@@ -1,4 +1,5 @@
 import calendar
+import icu
 import django.urls as urlresolvers
 from django.db import models
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -27,6 +28,22 @@ NAME_TYPES = {
     'joint': 13,
     'misspelled': 14,
 }
+# the type of the romanized name that the wiki asks for (Creator_Names)
+COMMON_ALTERNATIVE_NAME = 11
+# a signature, alias or abbreviation (wiki page Name_Type)
+PEN_NAME = 7
+
+
+def names_creator_itself(type_id, official_type_id):
+    """
+    Return whether a name of the type of id type_id names the creator
+    whose official name has the type of id official_type_id. A ghost,
+    house, joint, studio or misspelled name (NAME_TYPES) names somebody
+    else, as the studio a person worked for, unless the official name has
+    the same type, as that of the studio itself (wiki page Name_Type).
+    """
+    return type_id == official_type_id or \
+        type_id not in NAME_TYPES.values()
 
 
 def _display_day(date, table=False):
@@ -143,6 +160,75 @@ class CreatorNameDetail(GcdData):
                              related_name='creator_name_details', null=True)
     in_script = models.ForeignKey(Script, on_delete=models.CASCADE,
                                   default=Script.LATIN_PK)
+    # the official name of the creator in the script of this name, when
+    # the official name is in another script (Creator.script_official_name)
+    is_script_official_name = models.BooleanField(
+      default=False, verbose_name='Official Name for Script')
+
+    @classmethod
+    def credit_name_prefetches(cls, name_path):
+        """
+        Return the prefetches of what display_credit reads of the names at
+        name_path (for example 'credits__creator'), for the querysets of
+        displayed credits: a few queries for all the credits of a page.
+        These are the active names of the creators, for
+        Creator.script_official_name and Creator.official_creator_detail,
+        and the active relations of the names with the related creators
+        and their active names, for _related_creator and the methods that
+        use it.
+        """
+        active_names = cls.objects.filter(deleted=False)
+        relations = CreatorRelation.objects.filter(deleted=False)\
+            .order_by().select_related('to_creator').prefetch_related(
+              # in the default order, for _matching_name
+              Prefetch('to_creator__creator_names', queryset=active_names,
+                       to_attr='prefetched_active_names'))
+        return (Prefetch(name_path + '__creator__creator_names',
+                         queryset=active_names.order_by(),
+                         to_attr='prefetched_active_names'),
+                Prefetch(name_path + '__creator_relation',
+                         queryset=relations,
+                         to_attr='prefetched_relations'))
+
+    def _related_creator(self):
+        """
+        Return the creator that the active relation of a studio, ghost,
+        house or joint name leads to, or None without one. A page that
+        loaded the relations with credit_name_prefetches reads it from
+        there. Two active relations are an error: get() raises.
+        """
+        if hasattr(self, 'prefetched_relations'):
+            if not self.prefetched_relations:
+                return None
+            if len(self.prefetched_relations) == 1:
+                return self.prefetched_relations[0].to_creator
+        elif not self.creator_relation.filter(deleted=False).exists():
+            return None
+        return self.creator_relation.get(deleted=False).to_creator
+
+    def _related_official_name(self, related):
+        """
+        Return the official name of related, the creator that
+        _related_creator gave, from the names loaded with it, if any.
+        """
+        if hasattr(self, 'prefetched_relations'):
+            return related.official_creator_detail
+        return related.active_names().get(is_official_name=True)
+
+    def _matching_name(self, related):
+        """
+        Return the first active name of related, the creator that
+        _related_creator gave, that equals this name, or None. Among the
+        names loaded with it, names are equal as the database holds them
+        equal, without regard to capitals and accents.
+        """
+        if hasattr(self, 'prefetched_relations'):
+            collator = icu.Collator.createInstance(icu.Locale.getRoot())
+            collator.setStrength(icu.Collator.PRIMARY)
+            return next((name for name in related.prefetched_active_names
+                         if collator.compare(name.name, self.name) == 0),
+                        None)
+        return related.active_names().filter(name=self.name).first()
 
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):
@@ -150,6 +236,16 @@ class CreatorNameDetail(GcdData):
         Return the credit with this name as HTML, or as text without url.
         The credit itself is not changed, as the same credit object can be
         shown more than once, for example in rows that share a sequence.
+
+        On a page (url, not compare, not search) the credit is shown for
+        the scripts the visitor reads (Script.reader_script_pks; the
+        maintainer on PR #1293, issue #1240): a credit set to the official
+        name of its own script shows that name as a credit set to the
+        official name does; any other shows the creator's official name
+        first. Brackets follow that first name when the visitor reads no
+        script the credit shows (Creator.reader_bracket). The texts
+        without links (API v1, the issue export, the search index) and the
+        compare stay as stored.
         """
         co_name = ''
         as_name = ''
@@ -158,7 +254,16 @@ class CreatorNameDetail(GcdData):
         credit_name = credit.credit_name
         if search:
             url = False
-        if self.is_official_name:
+        reader_script_pks = None
+        if url and not compare:
+            reader_script_pks = Script.reader_script_pks()
+        shown_as_official = self.is_official_name or (
+          reader_script_pks is not None and
+          self.creator.script_official_name(self.in_script_id) == self)
+        # the name shown first, which the brackets follow
+        shown = None
+        if shown_as_official:
+            shown = self
             name = self.name
             if compare and self.creator.disambiguation:
                 name += ' [%s]' % self.creator.disambiguation
@@ -173,6 +278,8 @@ class CreatorNameDetail(GcdData):
                 else:
                     credit_name = 'joint name'
         else:
+            if reader_script_pks is not None:
+                shown = self.creator.official_creator_detail
             name = self.creator.gcd_official_name
             if compare and self.creator.disambiguation:
                 name += ' [%s]' % self.creator.disambiguation
@@ -182,44 +289,39 @@ class CreatorNameDetail(GcdData):
                    self.creator.official_creator_detail.in_script_id):
                 as_name = self
             if self.type and self.type_id == NAME_TYPES['ghost']:
-                if self.creator_relation.filter(deleted=False).exists():
-                    as_name = self.creator_relation.get().to_creator
-                else:
-                    as_name = self
+                as_name = self._related_creator() or self
             elif self.type and self.type_id == NAME_TYPES['house']:
-                if self.creator_relation.filter(deleted=False).exists():
+                related = self._related_creator()
+                if related:
                     # point to both, creator and house name
-                    as_name = self.creator_relation.get().to_creator\
-                                  .active_names().get(is_official_name=True)
-                    if as_name != self.name:
-                        matching_name = (
-                            as_name.creator.active_names()
-                            .filter(name=self.name)
-                            .first())
-                        if matching_name:
-                            as_name = matching_name
+                    as_name = self._matching_name(related) or \
+                        self._related_official_name(related)
                 else:
                     # handles case of house name with different spellings,
                     # show only the name as entered, not also official name
                     as_name = ""
                     name = self.name
+                    # brackets would give the person beside the house name
+                    shown = None
                     if credit_name:
                         credit_name += ', house name'
                     else:
                         credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
-                if self.creator_relation.filter(deleted=False).exists():
-                    as_name = self.creator_relation.get().to_creator\
-                                  .active_names().get(is_official_name=True)
-                else:
-                    as_name = self
+                related = self._related_creator()
+                as_name = self._related_official_name(related) \
+                    if related else self
             elif compare or search:
                 # for compare and search use uncredited non-official-name
                 as_name = self
-            if self.type and self.type_id == NAME_TYPES['studio'] \
-               and self.creator_relation.filter(deleted=False).count():
-                co_name = self.creator_relation.filter(deleted=False).get()\
-                              .to_creator
+            if self.type and self.type_id == NAME_TYPES['studio']:
+                co_name = self._related_creator()
+
+        if reader_script_pks is not None and shown:
+            bracket = self.creator.reader_bracket(self, shown,
+                                                  reader_script_pks)
+            if bracket:
+                name += ' [%s]' % bracket.name
 
         if credit.uncertain:
             name += ' ?'
@@ -229,14 +331,14 @@ class CreatorNameDetail(GcdData):
           credit.is_signed and not credit.signed_as) and (
           credit.is_signed and not credit.signature) and (
           credit.is_credited and not credit.credited_as) and (
-          credit.is_credited and credit.creator.is_official_name):
+          credit.is_credited and shown_as_official):
             credit_attribute = 'credited, signed'
         elif hasattr(credit, 'is_signed') and (
           credit.is_signed and not credit.signed_as) and (
           credit.is_signed and not credit.signature):
             credit_attribute = 'signed'
         elif (credit.is_credited and not credit.credited_as and
-              credit.creator.is_official_name):
+              shown_as_official):
             credit_attribute = 'credited'
         else:
             credit_attribute = ''
@@ -260,7 +362,7 @@ class CreatorNameDetail(GcdData):
         if as_name:
             if self.type_id == NAME_TYPES['ghost']:
                 attribute = 'ghosted for '
-                if self.creator_relation.exists():
+                if as_name is not self:
                     display_as_name = as_name.gcd_official_name
                     if self.name != display_as_name:
                         extra_name = self.name
@@ -449,7 +551,33 @@ class Creator(GcdData):
 
     data_source = models.ManyToManyField(DataSource)
 
+    @classmethod
+    def portraits_prefetch(cls, creator_path):
+        """
+        Return the prefetch of the portraits (images of type 4, not
+        deleted) of the creators at creator_path, as portrait_images,
+        which _portrait reads. Used for the cards of the grid view of the
+        issue page (details._load_grid_credits). sample_scan is the
+        relation to all images of a creator; the queryset keeps the
+        portraits only, with their type, which the cropped face of a
+        portrait reads (CreatorCropToFace).
+        """
+        portraits = Image.objects.filter(deleted=False, type_id=4)\
+                                 .select_related('type')
+        return Prefetch(creator_path + '__sample_scan', queryset=portraits,
+                        to_attr='portrait_images')
+
     def _portrait(self):
+        """
+        Return the portrait of the creator, or None; from
+        portrait_images when portraits_prefetch loaded them.
+        """
+        if hasattr(self, 'portrait_images'):
+            if not self.portrait_images:
+                return None
+            # one image at most, as get() below expects
+            [image] = self.portrait_images
+            return image
         content_type = ContentType.objects.get_for_model(self)
         img = Image.objects.filter(object_id=self.id, deleted=False,
                                    content_type=content_type, type_id=4)
@@ -540,16 +668,84 @@ class Creator(GcdData):
 
     def _official_creator_detail(self):
         """
-        Return the official name of the creator. A table that prefetched
-        it as official_names reads it from there.
+        Return the official name of the creator. A page that prefetched
+        the active names as prefetched_active_names reads it from there.
         """
-        if hasattr(self, 'official_names'):
-            # one official name, as get() below expects
-            [official_name] = self.official_names
-            return official_name
+        if hasattr(self, 'prefetched_active_names'):
+            official_names = [name for name in self.prefetched_active_names
+                              if name.is_official_name]
+            if len(official_names) == 1:
+                return official_names[0]
         return self.creator_names.get(is_official_name=True)
 
     official_creator_detail = property(_official_creator_detail)
+
+    def _active_name_list(self):
+        """
+        Return the active names of the creator as a list, from
+        prefetched_active_names when a page loaded them with its credits
+        (CreatorNameDetail.credit_name_prefetches), else from the database,
+        kept there for the next call on the same object (a credit shown
+        reads them for its name and for its bracket).
+        """
+        if not hasattr(self, 'prefetched_active_names'):
+            self.prefetched_active_names = list(self.active_names()
+                                                .order_by())
+        return self.prefetched_active_names
+
+    def script_official_name(self, script_id):
+        """
+        Return the official name of the creator in the script of id
+        script_id, or None. It is the official name when that is in the
+        script; else, of the active names of the creator itself in the
+        script (names_creator_itself), the one marked 'Official Name for
+        Script' (the maintainer on PR #1293: "a corresponding official
+        name per script"). Without a mark a pen name counts only beside
+        an official name that is a pen name; of the others it is one of
+        the type of the official name (two blank types are the same),
+        else a Common Alternative Name (wiki page Creator_Names), and of
+        several the one of the lowest id (issue #1240: the "earliest";
+        the names of one change get their ids in the order of their sort
+        names).
+        """
+        official = self.official_creator_detail
+        if official.in_script_id == script_id:
+            return official
+        own = [name for name in self._active_name_list()
+               if name.in_script_id == script_id and
+               names_creator_itself(name.type_id, official.type_id) and
+               (name.type_id != PEN_NAME or name.is_script_official_name or
+                official.type_id == PEN_NAME)]
+        return min(own, default=None, key=lambda name: (
+          not name.is_script_official_name,
+          name.type_id != official.type_id,
+          name.type_id != COMMON_ALTERNATIVE_NAME, name.id))
+
+    def reader_bracket(self, name, shown, reader_script_pks):
+        """
+        Return the name to show in brackets to a visitor who reads the
+        scripts of the ids reader_script_pks, or None, for a credit set to
+        name that shows the name shown first. A visitor who reads the
+        script of one of the two needs none; a name that names somebody
+        else (names_creator_itself), as a studio, does not count. The
+        bracket is the first official name in a script the credit does
+        not show yet, among those of the visitor's scripts, in the order
+        of the browser, of Latin script, and the creator's official name.
+        """
+        present = {shown.in_script_id}
+        if names_creator_itself(name.type_id,
+                                self.official_creator_detail.type_id):
+            present.add(name.in_script_id)
+        if present.intersection(reader_script_pks):
+            return None
+        script_pks = reader_script_pks + [
+          Script.LATIN_PK, self.official_creator_detail.in_script_id]
+        for script_pk in script_pks:
+            if script_pk not in present:
+                official = self.script_official_name(script_pk)
+                if official:
+                    return official
+        return None
 
     def active_art_influences(self):
         """

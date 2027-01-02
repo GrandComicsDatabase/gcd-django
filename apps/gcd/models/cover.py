@@ -152,6 +152,18 @@ class CoverIssuePublisherTable(IssuePublisherTable):
         fields = ('cover', 'publisher', 'issue', 'publication_date',
                   'on_sale_date')
 
+    def __init__(self, data, *args, **kwargs):
+        """
+        Take issues, and load the covers and the cover sequence with its
+        credits that the rows show in a few queries, not per row, as
+        CoverIssueStoryTable does. Prefetches alone: the checklists give
+        distinct issues, which more joined columns would make slower.
+        """
+        data = data.prefetch_related(
+          'series__publisher__country',
+          *CoverIssueStoryTable.row_prefetches())
+        super().__init__(data, *args, **kwargs)
+
 
 class CoverIssuePublisherEditTable(IssuePublisherTable):
     cover = tables.Column(accessor='id',
@@ -290,12 +302,27 @@ class CoverIssueStoryTable(IssueTable):
         sequences and what these show. A page reads its rows as a slice
         of data, so these queries read the rows of that page only.
         """
+        data = data.select_related('series__publisher__country',
+                                   'variant_of__series')\
+                   .prefetch_related(*self.row_prefetches())
+        super().__init__(data, *args, **kwargs)
+        # the longest comic story of each row read so far, by issue id
+        self._longest_stories = {}
+
+    @classmethod
+    def row_prefetches(cls):
+        """
+        Return the prefetches of the code numbers of issues, and of the
+        covers and the cover sequence with its credits of the issues and
+        of their base issues, as Issue.active_covers and
+        Issue.get_cover_sequence read them.
+        """
         from .story import Story, STORY_TYPES
         covers = Cover.objects.filter(deleted=False).order_by(
           'position', 'id')
         cover_sequences = Story.objects.filter(
           deleted=False, type_id=STORY_TYPES['cover'])\
-          .select_related('type').prefetch_related(self._credits())
+          .select_related('type').prefetch_related(cls._credits())
         # the issue name reads its publisher code number from this list,
         # as on the story search pages
         lookups = [Prefetch('code_number',
@@ -310,19 +337,14 @@ class CoverIssueStoryTable(IssueTable):
                        to_attr='active_covers_list'),
               Prefetch(issue + 'story_set', queryset=cover_sequences,
                        to_attr='cover_sequence_list')]
-        data = data.select_related('series__publisher__country',
-                                   'variant_of__series')\
-                   .prefetch_related(*lookups)
-        super().__init__(data, *args, **kwargs)
-        # the longest comic story of each row read so far, by issue id
-        self._longest_stories = {}
+        return lookups
 
     @staticmethod
     def _credits():
         """
         Return the prefetch of the credits of sequences, with what the
-        credits show: creator names, signatures with their scans and the
-        official names of the creators.
+        credits show: signatures with their scans, and the names and
+        relations that display_credit reads.
         """
         from .creator import CreatorNameDetail
         from .image import Image
@@ -332,16 +354,13 @@ class CoverIssueStoryTable(IssueTable):
           'signature__image_resources',
           queryset=Image.objects.filter(deleted=False, type_id=7),
           to_attr='signature_images')
-        # a credit under another name compares it with the official one
-        official_names = Prefetch(
-          'creator__creator__creator_names',
-          queryset=CreatorNameDetail.objects.filter(is_official_name=True)
-                                            .order_by(),
-          to_attr='official_names')
         return Prefetch('credits', queryset=StoryCredit.objects
                         .select_related('creator__creator', 'creator__type',
                                         'signature')
-                        .prefetch_related(signature_images, official_names))
+                        .prefetch_related(
+                          signature_images,
+                          *CreatorNameDetail.credit_name_prefetches(
+                            'creator')))
 
     def _longest_story(self, record, rows):
         """
