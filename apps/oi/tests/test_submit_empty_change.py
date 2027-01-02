@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 from django.urls import reverse
 
@@ -24,9 +26,16 @@ def _add_story(issue, indexer, sequence_number):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('swap', [True, False])
-def test_submit_without_comment_needs_a_change(client, any_indexer,
-                                               any_added_issue, swap):
+@pytest.mark.parametrize('edit, comment, points', [
+    ('none', '', None),
+    ('swap', '', 0),
+    ('notes', '', 1),
+    ('notes', 'Updated notes', 1),
+    ('none', 'Please review', 0),
+])
+def test_submit_calculates_imps_once(client, any_indexer, any_added_issue,
+                                     edit, comment, points):
+    """Reject empty submissions but accept real changes worth zero IMPs."""
     first = _add_story(any_added_issue, any_indexer, 0)
     second = _add_story(any_added_issue, any_indexer, 1)
     any_indexer.is_superuser = True
@@ -39,7 +48,8 @@ def test_submit_without_comment_needs_a_change(client, any_indexer,
                                 'id': any_added_issue.id}))
     changeset = Changeset.objects.get(issuerevisions__issue=any_added_issue,
                                       state=states.OPEN)
-    if swap:
+    assert changeset.comments.count() == 1
+    if edit == 'swap':
         # a new order of the sequences gives no IMPs
         client.post(
           reverse('reorder_stories', kwargs={'issue_id': any_added_issue.id,
@@ -49,14 +59,28 @@ def test_submit_without_comment_needs_a_change(client, any_indexer,
            'sequence_number_%d' % changeset.storyrevisions.get(
              story=second).id: '1'})
 
-    response = client.post(reverse('submit', kwargs={'id': changeset.id}),
-                           {'comments': ''},
-                           HTTP_REFERER=reverse('edit',
-                                                kwargs={'id': changeset.id}))
+    elif edit == 'notes':
+        changeset.storyrevisions.filter(story=first).update(notes='A note')
 
-    assert (EMPTY_CHANGE_ERROR in response.content.decode()) is not swap
-    changeset = Changeset.objects.get(id=changeset.id)
-    assert changeset.state == (states.PENDING if swap else states.OPEN)
+    # Stored points from an earlier submission are not a fresh calculation.
+    Changeset.objects.filter(pk=changeset.pk).update(imps=99)
+    with patch.object(Changeset, 'calculate_imps', autospec=True,
+                      side_effect=Changeset.calculate_imps) as calculate:
+        response = client.post(reverse('submit', kwargs={'id': changeset.id}),
+                               {'comments': comment})
+
+    calculate.assert_called_once_with(changeset)
+    changeset.refresh_from_db()
+    if points is None:
+        assert EMPTY_CHANGE_ERROR in response.content.decode()
+        assert changeset.state == states.OPEN
+        assert changeset.comments.count() == 1
+    else:
+        assert response.status_code == 302
+        assert response.url == reverse('editing')
+        assert changeset.state == states.PENDING
+        assert changeset.imps == points
+        assert changeset.comments.latest('id').text == comment
 
 
 @pytest.mark.django_db

@@ -1,4 +1,5 @@
 import os
+import secrets
 import tempfile
 import chardet
 
@@ -127,6 +128,18 @@ def display_message(request):
     return render(request, MESSAGE_TEMPLATE, {})
 
 
+def get_share_key(request, collection):
+    """
+    Returns the key given in the request when it opens the secret link of
+    the collection. A wrong or withdrawn key gives a 404.
+    """
+    key = request.GET['key']
+    if not collection.share_key or not secrets.compare_digest(
+      key.encode(), collection.share_key.encode()):
+        raise Http404
+    return key
+
+
 @login_required
 def collections_list(request):
     def_have = request.user.collector.default_have_collection
@@ -140,10 +153,18 @@ def collections_list(request):
 
 def view_collection(request, collection_id):
     collection = get_object_or_404(Collection, id=collection_id)
+    share_key, share_url = '', ''
     if request.user.is_authenticated and \
        collection.collector == request.user.collector:
         collection_list = request.user.collector.ordered_collections()
+        if collection.share_key:
+            share_url = request.build_absolute_uri(
+              '%s?key=%s' % (collection.get_absolute_url(),
+                             collection.share_key))
     elif collection.public is True:
+        collection_list = Collection.objects.none()
+    elif 'key' in request.GET:
+        share_key = get_share_key(request, collection)
         collection_list = Collection.objects.none()
     elif not request.user.is_authenticated:
         return redirect('%s?next=%s' % (settings.LOGIN_URL, request.path))
@@ -169,31 +190,40 @@ def view_collection(request, collection_id):
             'collection_list': collection_list,
             'base_url': base_url,
             'deleted_items': items.filter(issue__deleted=True)
-                                  .select_related('issue__series__publisher'),
+                                  .select_related('issue__series__publisher')
+                                  .prefetch_related(
+                                    *CollectionItemCoverTable.name_lookups()),
             'needed_covers_url': needed_covers_url,
             'unindexed_issues_url': unindexed_issues_url}
-    data = set(items.values_list('issue__series__publisher'))
-    publishers = []
-    for i in data:
-        publishers.append(i[0])
-    data = set(items.values_list('issue__series'))
-    series = []
-    for i in data:
-        series.append(i[0])
+    # the ids of the publishers and series of the items, for the choices
+    # of the filter, which keep their own order: no sort of the items
+    publishers = list(items.values_list('issue__series__publisher',
+                                        flat=True).order_by().distinct())
+    series = list(items.values_list('issue__series',
+                                    flat=True).order_by().distinct())
     if request.user.is_authenticated and \
        collection.collector == request.user.collector:
         locations = request.user.collector.location_set.all()
         purchase_locations = request.user.collector.purchaselocation_set.all()
         csrf_token = csrf.get_token(request)
     else:
-        locations = None
-        purchase_locations = None
+        # only the owner sees locations; None would list those of all users
+        locations = Location.objects.none()
+        purchase_locations = PurchaseLocation.objects.none()
         csrf_token = None
     f = CollectionItemFilter(request.GET, queryset=items,
                              collection=collection, publishers=publishers,
                              series=series, locations=locations,
                              purchase_locations=purchase_locations)
     vars['filter'] = f
+    # a reader with the secret link keeps its key on the next pages
+    vars['share_key'] = share_key
+    vars['key_query'] = '?key=' + share_key if share_key else ''
+    vars['share_url'] = share_url
+    if share_key:
+        # the item pages show no own/want status to a reader with the
+        # secret link, so the page has no filter for it
+        f.filters.pop('own', None)
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
                                   alpha=True)
@@ -213,8 +243,10 @@ def view_collection(request, collection_id):
     table = CollectionItemCoverTable(f.qs,
                                      template_name=TW_SORT_GRID_TEMPLATE,
                                      collection=collection,
-                                     csrf_token=csrf_token)
+                                     csrf_token=csrf_token,
+                                     key_query=vars['key_query'])
     configure_table(request, table, page)
+    f.load_added_variants([row.record for row in table.paginated_rows])
     vars['table'] = table
 
     return render(request, COLLECTION_TEMPLATE, vars)
@@ -302,7 +334,7 @@ def delete_collection(request, collection_id):
     CollectionItem.objects.filter(collections=None).delete()
     messages.success(
       request,
-      mark_safe(_('Collection <b>%s</b> deleted.' % esc(collection.name))))
+      mark_safe(_('Collection <b>%s</b> deleted.') % esc(collection.name)))
     return HttpResponseRedirect(urlresolvers.reverse('collections_list'))
 
 
@@ -461,9 +493,9 @@ def delete_item(request, item_id, collection_id):
 
     messages.success(
       request,
-      mark_safe(_("Item <b>%s</b> removed from %s" % (
+      mark_safe(_("Item <b>%s</b> removed from %s") % (
                   esc(item.issue.full_name()),
-                  esc(collection)))))
+                  esc(collection))))
     if not remove_items_from_collection([item], collection):
         return HttpResponseRedirect(urlresolvers.reverse(
           'view_item',
@@ -514,7 +546,7 @@ def move_item(request, item_id, collection_id):
                       request,
                       mark_safe(_("Item status for own/want differed from"
                                   " default of new collection <b>%s</b> and "
-                                  "was changed." % esc(to_collection.name))))
+                                  "was changed.") % esc(to_collection.name)))
             if to_collection.for_sale_used and \
                to_collection.for_sale_default is True:
                 if to_collection.for_sale_default != item.for_sale:
@@ -523,8 +555,8 @@ def move_item(request, item_id, collection_id):
                     messages.warning(
                       request,
                       mark_safe(_("Item status is set to for sale due to "
-                                  "default of new collection <b>%s</b>."
-                                  % esc(to_collection.name))))
+                                  "default of new collection <b>%s</b>.")
+                                % esc(to_collection.name)))
             return HttpResponseRedirect(
               urlresolvers.reverse('view_item',
                                    kwargs={'item_id': item_id,
@@ -545,8 +577,8 @@ def move_item(request, item_id, collection_id):
                     messages.warning(
                       request,
                       mark_safe(_("Item status is set to for sale due to "
-                                  "default of new collection <b>%s</b>."
-                                  % esc(to_collection.name))))
+                                  "default of new collection <b>%s</b>.")
+                                % esc(to_collection.name)))
 
         else:
             messages.error(request, _("Item unchanged"))
@@ -625,20 +657,23 @@ def move_or_delete_items(request, collection_id):
 def view_item(request, item_id, collection_id):
     collection = get_object_or_404(Collection, id=collection_id)
     collector = collection.collector
-    if request.user.is_authenticated and \
-       collector == request.user.collector:
-        item = get_item_for_collector(item_id, request.user.collector)
-    elif collection.public is True:
-        item = get_item_for_collector(item_id, collector)
-    elif not request.user.is_authenticated:
-        return redirect('%s?next=%s' % (settings.LOGIN_URL, request.path))
-    else:
-        raise PermissionDenied
+    is_owner = request.user.is_authenticated and \
+        collector == request.user.collector
+    share_key = ''
+    # the owner, a public collection and the secret link show the item
+    if not is_owner and collection.public is not True:
+        if 'key' in request.GET:
+            share_key = get_share_key(request, collection)
+        elif not request.user.is_authenticated:
+            return redirect('%s?next=%s' % (settings.LOGIN_URL,
+                                            request.path))
+        else:
+            raise PermissionDenied
+    item = get_item_for_collector(item_id, collector)
 
     check_item_is_in_collection(request, item, collection)
 
-    if request.user.is_authenticated and \
-       collector == request.user.collector:
+    if is_owner:
         collection_form = CollectionSelectForm(
           collector, excluded_collections=item.collections.all())
         other_collections = item.collections.exclude(id=collection.id)
@@ -674,11 +709,18 @@ def view_item(request, item_id, collection_id):
     if item_after:
         item_after = item_after[0]
 
+    # a reader with the secret link keeps its key on the next pages
+    key_query = '?key=' + share_key if share_key else ''
+    page_query = '?page=%d' % page
+    if share_key:
+        page_query += '&key=' + share_key
+
     return render(request, COLLECTION_ITEM_TEMPLATE,
                   {'item': item,
                    'item_before': item_before,
                    'item_after': item_after,
-                   'page': page,
+                   'key_query': key_query,
+                   'page_query': page_query,
                    'collection': collection,
                    'other_collections': other_collections,
                    'collection_form': collection_form})
@@ -735,17 +777,13 @@ def edit_item(request, item_id, collection_id):
         elif not all([form.is_valid() for form in date_forms]):
             messages.error(request, _('Date was entered in wrong format.'))
         else:
-            if sell_date_form:
-                sell_date = sell_date_form.save()
-            else:
-                sell_date = None
-            if acquisition_date_form:
-                acquisition_date = acquisition_date_form.save()
-            else:
-                acquisition_date = None
             item = item_form.save(commit=False)
-            item.acquisition_date = acquisition_date
-            item.sell_date = sell_date
+            # A date whose field no collection of the item shows has no
+            # form and keeps its value, as the other hidden fields do.
+            if sell_date_form:
+                item.sell_date = sell_date_form.save()
+            if acquisition_date_form:
+                item.acquisition_date = acquisition_date_form.save()
             item.save()
             item_form.save_m2m()
 
@@ -1220,16 +1258,16 @@ def subscribe_series(request, series_id):
     if subscription.exists():
         messages.error(
           request, mark_safe(_('%s is already subscribed for the '
-                             'collection %s.' % (esc(series),
-                                                 esc(collection)))))
+                             'collection %s.') % (esc(series),
+                                                  esc(collection))))
     elif series.is_current:
         Subscription.objects.create(series=series,
                                     collection=collection,
                                     last_pulled=datetime.today())
         messages.success(
           request, mark_safe(_('Series %s is now subscribed for the '
-                             'collection %s.' % (esc(series),
-                                                 esc(collection)))))
+                             'collection %s.') % (esc(series),
+                                                  esc(collection))))
     else:
         messages.error(request, _('Selected series is not ongoing.'))
 
@@ -1331,8 +1369,8 @@ def delete_reading_order(request, reading_order_id):
     # delete also deletes items due to delete cascade
     messages.success(
       request,
-      mark_safe(_('Reading Order <b>%s</b> deleted.'
-                  % esc(reading_order.name))))
+      mark_safe(_('Reading Order <b>%s</b> deleted.')
+                % esc(reading_order.name)))
     return HttpResponseRedirect(urlresolvers.reverse('reading_orders_list'))
 
 
@@ -1568,8 +1606,8 @@ def save_reading_order_item(request, item_id, reading_order_id):
                            'reading_order': reading_order})
         item = item_form.save(commit=False)
         item.save()
-        messages.success(request, _('Item %s saved.' %
-                                    esc(item.issue.full_name())))
+        messages.success(request, _('Item %s saved.') %
+                         esc(item.issue.full_name()))
 
         return HttpResponseRedirect(
             urlresolvers.reverse('view_reading_order',
@@ -1597,9 +1635,9 @@ def delete_reading_order_item(request, item_id, reading_order_id):
     item.delete()
     messages.success(
       request,
-      mark_safe(_("Item <b>%s</b> removed from Reading List %s" % (
+      mark_safe(_("Item <b>%s</b> removed from Reading List %s") % (
                   esc(item.issue.full_name()),
-                  esc(reading_order)))))
+                  esc(reading_order))))
     response = HttpResponse(urlresolvers.reverse('view_reading_order',
                             kwargs={'reading_order_id': reading_order.id}))
     response['HX-Refresh'] = 'true'

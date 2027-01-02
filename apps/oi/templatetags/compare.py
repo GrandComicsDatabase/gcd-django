@@ -2,7 +2,6 @@ from django import template
 from django.db.models import Sum
 from diff_match_patch import diff_match_patch
 from django.conf import settings
-from django.urls import reverse
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
                                            pluralize
 from django.utils.safestring import mark_safe
@@ -112,6 +111,20 @@ def _sum_page_counts(sequences):
     """
     return sequences.filter(deleted=False).aggregate(
       total=Sum('page_count'))['total'] or 0
+
+
+@register.filter
+def cell_value(revision, field):
+    """
+    The value of a field as its cell of the compare page shows it: by
+    field_value, but nothing for a year, a month or a day that is missing,
+    None or 0. The flag of a year stays. Used by compare_field.html.
+    """
+    value = field_value(revision, field)
+    if not value and ('year' in field or field.endswith('_on_sale')) \
+       and not field.endswith('_uncertain'):
+        return ''
+    return value
 
 
 # display certain similar fields' data in the same way
@@ -293,11 +306,7 @@ def field_value(revision, field):
                 key_date = ''
         if universes and key_date:
             for universe in value.all():
-                if universe.year_first_published and \
-                  int(key_date[:4]) < universe.year_first_published:
-                    universes += '<br><br>Note: Universe "%s" used ' \
-                        'before its year first published %d.' % (
-                         universe, universe.year_first_published)
+                universes += universe.early_use_note(key_date)
         return mark_safe(universes)
     elif field in ['no_editing', 'no_script', 'no_pencils', 'no_inks',
                    'no_colors', 'no_letters']:
@@ -869,29 +878,6 @@ def get_source_revisions(changeset, field):
 
 
 @register.filter
-def possible_duplicates(revision):
-    '''
-    A box with the possible duplicates that an added object names: links
-    to the existing objects, then to the compare pages of the revisions
-    in the queue, with the state of their changeset. Nothing for an edit
-    or once the changeset has left the queue.
-    '''
-    if not revision.added or revision.changeset.state not in states.ACTIVE:
-        return ''
-    heading, existing, queued = revision.possible_duplicates()
-    links = [absolute_url(item) for item in existing] + [
-      '<a href="%s">%s, %s</a>' % (
-        reverse('compare', kwargs={'id': queued_revision.changeset_id}),
-        esc(queued_revision), queued_revision.changeset.display_state())
-      for queued_revision in queued]
-    if not links:
-        return ''
-    return mark_safe('<div class="edit"><h3>%s</h3>'
-                     '<ul class="list-disc ps-4"><li>%s</li></ul></div>'
-                     % (esc(heading), '</li><li>'.join(links)))
-
-
-@register.filter
 def lookup(d, key):
     return d[key]
 
@@ -926,13 +912,14 @@ def relation_source_is_in(value, relation_objs):
 def objects_to_compare(revision):
     '''
     The objects that the type of the revision lists on its compare page,
-    each linked and followed by its note or else by its thumbnail.
+    such as the possible duplicates of an added object, each linked and
+    followed by its note or else by its thumbnail.
     '''
     heading, rows = revision.objects_to_compare()
     if not rows:
         return ''
     items = []
-    for data_object, name, image, note in rows:
+    for url, name, image, note in rows:
         if note:
             shown = format_html(' [{}]', note)
         elif image:
@@ -940,7 +927,7 @@ def objects_to_compare(revision):
                                 image.thumbnail_url, name)
         else:
             shown = ''
-        items.append((absolute_url(data_object, descriptor=esc(name)), shown))
-    return format_html('<h3>{}:</h3>'
-                       '<ol class="object-page-numbered-list">{}</ol>',
-                       heading, format_html_join('', '<li>{}{}</li>', items))
+        items.append((url, name, shown))
+    return format_html(
+      '<h3>{}:</h3><ol class="object-page-numbered-list">{}</ol>', heading,
+      format_html_join('', '<li><a href="{}">{}</a>{}</li>', items))

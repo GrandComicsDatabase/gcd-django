@@ -1,6 +1,8 @@
 import calendar
 import django.urls as urlresolvers
 from django.db import models
+from django.contrib.contenttypes.prefetch import GenericPrefetch
+from django.db.models import Prefetch
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
@@ -13,7 +15,7 @@ from .award import ReceivedAward
 from .datasource import DataSource, ExternalLink
 from .image import Image
 from apps.stddata.models import Country, Date, Script
-from .support_tables import TW_COLUMN_ALIGN_RIGHT
+from .support_tables import TW_COLUMN_ALIGN_RIGHT, _display_year
 from apps.oi import states
 
 MONTH_CHOICES = [(i, calendar.month_name[i]) for i in range(1, 13)]
@@ -29,8 +31,7 @@ NAME_TYPES = {
 
 def _display_day(date, table=False):
     if date.year:
-        display = '%s%s ' % (date.year,
-                             '?' if date.year_uncertain else '')
+        display = '%s ' % _display_date_year(date)
     else:
         if table:
             return mark_safe('&mdash;')
@@ -54,6 +55,18 @@ def _display_day(date, table=False):
         display += 'day? '
 
     return display
+
+
+def _display_date_year(date):
+    """
+    The year of a Date, '1978?' when it is a guess. A year with an unknown
+    digit, '19??', holds its mark already. Used in the birth and death
+    dates of a creator and in the name of the creator. No space comes before
+    the mark, unlike _display_year: year, month and day each have a mark of
+    their own, and a space would hide which of them it belongs to.
+    """
+    guess = date.year_uncertain and '?' not in date.year
+    return '%s?' % date.year if guess else date.year
 
 
 def _display_place(self, type, table=False):
@@ -539,17 +552,38 @@ class Creator(GcdData):
     official_creator_detail = property(_official_creator_detail)
 
     def active_art_influences(self):
+        """
+        Return the art influences the creator states, for the Art
+        Influences list of the creator page. A linked influence comes
+        with its creator and birth date, which its name shows.
+        """
         return self.art_influences.exclude(deleted=True)\
+                   .select_related('influence_link__birth_date')\
                    .order_by('influence_link__sort_name', 'influence_name')
 
     def active_influenced_creators(self):
+        """
+        Return the art influences that name the creator, for the Art
+        Influences list of the creator page. Each comes with the creator
+        that states it and its birth date, which its name shows.
+        """
         return self.influenced_creators.exclude(deleted=True)\
+                   .select_related('creator__birth_date')\
                    .order_by('creator__sort_name')
 
     def active_awards(self):
-        return self.awards.exclude(deleted=True)
+        """
+        Return the awards of the creator, for the creator page, which
+        shows each with its award.
+        """
+        return self.awards.exclude(deleted=True).select_related('award')
 
     def active_awards_for_issues(self):
+        """
+        Return the awards of the issues with a story the creator worked
+        on, for the creator page, which shows each with its award and its
+        issue, named with its series.
+        """
         from .issue import Issue
         issues = Issue.objects.filter(story__credits__creator__creator=self,
                                       story__type_id__in=[10, 19, 20, 21, 27],
@@ -557,37 +591,92 @@ class Creator(GcdData):
         content_type = ContentType.objects.get(model='Issue')
         awards = ReceivedAward.objects.filter(content_type=content_type,
                                               object_id__in=issues,
-                                              deleted=False)
+                                              deleted=False)\
+                                      .select_related('award')\
+                                      .prefetch_related(GenericPrefetch(
+                                        'recipient',
+                                        [Issue.objects.select_related(
+                                          'series')]))
         return awards
 
     def active_awards_for_stories(self):
+        """
+        Return the awards of the stories the creator worked on, for the
+        creator page, which shows each with its award and its story,
+        named with its type and features.
+        """
         from .story import Story
         stories = Story.objects.filter(credits__creator__creator=self,
                                        awards__isnull=False).distinct()
         content_type = ContentType.objects.get(model='Story')
         awards = ReceivedAward.objects.filter(content_type=content_type,
                                               object_id__in=stories,
-                                              deleted=False)
+                                              deleted=False)\
+                                      .select_related('award')\
+                                      .prefetch_related(GenericPrefetch(
+                                        'recipient',
+                                        [Story.objects.select_related('type')
+                                         .prefetch_related('feature_name')]))
         return awards
 
     def active_degrees(self):
-        return self.degree_set.exclude(deleted=True)
+        """
+        Return the degrees of the creator, for the creator page, which
+        shows each with its degree and school.
+        """
+        return self.degree_set.exclude(deleted=True)\
+                   .select_related('degree', 'school')
 
     def active_memberships(self):
-        return self.membership_set.exclude(deleted=True)
+        """
+        Return the memberships of the creator, for the creator page, which
+        shows each with its type.
+        """
+        return self.membership_set.exclude(deleted=True)\
+                   .select_related('membership_type')
 
     def active_non_comic_works(self):
-        return self.non_comic_work_set.exclude(deleted=True)
+        """
+        Return the non-comic works of the creator that are not deleted.
+        The creator page lists them with their type, role and years, so
+        they come with these, in a number of queries that does not grow
+        with the works.
+        """
+        return self.non_comic_work_set.exclude(deleted=True)\
+                   .select_related('work_type', 'work_role')\
+                   .prefetch_related('noncomicworkyears')
 
     def active_relations(self):
-        return self.from_related_creator.exclude(deleted=True) | \
-               self.to_related_creator.exclude(deleted=True)
+        """
+        Return the relations of the creator with other creators. The
+        creator page shows each with its type, the other creator and its
+        birth date, and for a studio the names used, so they come with
+        the relations.
+        """
+        return (self.from_related_creator.exclude(deleted=True) |
+                self.to_related_creator.exclude(deleted=True))\
+            .select_related('relation_type', 'from_creator__birth_date',
+                            'to_creator__birth_date')\
+            .prefetch_related('creator_name')
 
     def active_schools(self):
-        return self.school_set.exclude(deleted=True)
+        """
+        Return the schools of the creator, for the creator page, which
+        shows each with its school.
+        """
+        return self.school_set.exclude(deleted=True).select_related('school')
 
     def active_signatures(self):
-        return self.signatures.exclude(deleted=True)
+        """
+        Return the signatures of the creator, for the creator page. Each
+        comes with its scan as signature_images, which the signature
+        property of CreatorSignature reads.
+        """
+        # type 7 is the scan of a signature
+        return self.signatures.exclude(deleted=True).prefetch_related(
+          Prefetch('image_resources',
+                   queryset=Image.objects.filter(deleted=False, type_id=7),
+                   to_attr='signature_images'))
 
     _update_stats = True
 
@@ -621,7 +710,7 @@ class Creator(GcdData):
 
     def __str__(self, extra=''):
         if self.birth_date.year:
-            extra += ' (b. %s)' % self.birth_date.year
+            extra += ' (b. %s)' % _display_date_year(self.birth_date)
         return '%s%s' % (str(self.gcd_official_name), extra)
 
 
@@ -781,22 +870,15 @@ class CreatorSchool(GcdData):
         return self.creator.pending_deletion()
 
     def display_years(self):
+        """The years at the school for the page of the school."""
         if not self.school_year_began and not self.school_year_ended:
             return '?'
 
-        if not self.school_year_began:
-            years = '? - '
-        else:
-            years = '%d%s - ' % (self.school_year_began,
-                                 '?' if self.school_year_began_uncertain
-                                 else '')
-        if not self.school_year_ended:
-            years = '%s ?' % (years)
-        else:
-            years = '%s%d%s' % (years, self.school_year_ended,
-                                '?' if self.school_year_ended_uncertain
-                                else '')
-        return years
+        return '%s - %s' % (
+          _display_year(self.school_year_began,
+                        self.school_year_began_uncertain),
+          _display_year(self.school_year_ended,
+                        self.school_year_ended_uncertain))
 
     def get_absolute_url(self):
         return urlresolvers.reverse(
@@ -958,22 +1040,15 @@ class CreatorMembership(GcdData):
                 kwargs={'creator_membership_id': self.id})
 
     def display_years(self):
+        """The years of the membership for the page of the creator."""
         if not self.membership_year_began and not self.membership_year_ended:
             return ''
 
-        if not self.membership_year_began:
-            years = '? - '
-        else:
-            years = '%d%s - ' % (self.membership_year_began,
-                                 '?' if self.membership_year_began_uncertain
-                                 else '')
-        if not self.membership_year_ended:
-            years = '%s ?' % (years)
-        else:
-            years = '%s%d%s' % (years, self.membership_year_ended,
-                                '?' if self.membership_year_ended_uncertain
-                                else '')
-        return years
+        return '%s - %s' % (
+          _display_year(self.membership_year_began,
+                        self.membership_year_began_uncertain),
+          _display_year(self.membership_year_ended,
+                        self.membership_year_ended_uncertain))
 
     def has_dependents(self):
         return self.creator.pending_deletion()
@@ -1045,7 +1120,13 @@ class CreatorNonComicWork(GcdData):
         return self.creator.pending_deletion()
 
     def display_years(self):
-        years = self.noncomicworkyears.all().order_by('work_year')
+        """
+        Return the years of the work as text, for the creator page and the
+        page of the work. The years come in work_year order, the ordering
+        of NonComicWorkYear, so years prefetched with the work are read
+        without a query.
+        """
+        years = self.noncomicworkyears.all()
         if not years:
             return ''
         year_string = '%d' % years[0].work_year
@@ -1173,6 +1254,15 @@ class CreatorSearchTable(CreatorBaseTable):
 
     def render_date_of_birth(self, value):
         return _display_day(value, table=True)
+
+    def value_date_of_birth(self, value):
+        """A download holds the text of the page, '' for a missing one."""
+        return _display_day(value, table=True).strip() if value.year else ''
+
+    def value_place_of_birth(self, record):
+        """A download holds the text of the page, '' for a missing one."""
+        shown = _display_place(record, 'birth', table=True)
+        return '' if shown == '&mdash;' else shown
 
     def render_place_of_birth(self, record):
         return _display_place(record, 'birth', table=True)

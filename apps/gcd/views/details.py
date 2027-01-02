@@ -20,13 +20,16 @@ from django.shortcuts import get_object_or_404, \
                              render
 from django.http import HttpResponseRedirect, Http404, JsonResponse, \
                         HttpResponse
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.template.defaultfilters import pluralize
 from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -102,7 +105,8 @@ from apps.gcd.models.publisher import BrandEmblemPublisherTable, \
                                       DailyChangesPublisherTable
 from apps.gcd.models.series import SeriesTable, CreatorSeriesTable, \
                                    CharacterSeriesTable, GroupSeriesTable, \
-                                   DailyChangesSeriesTable
+                                   DailyChangesSeriesTable, \
+                                   TypedSeriesPublisherTable
 from apps.gcd.models.story import CREDIT_TYPES, CORE_TYPES, AD_TYPES, \
                                   STORY_TYPES, StoryTable
 from apps.gcd.views import paginate_response, ORDER_CHRONO, \
@@ -389,7 +393,9 @@ def creator(request, creator_id):
 
 def show_creator(request, creator, preview=False):
     gcd_name = creator.active_names().get(is_official_name=True)
-    other_names = creator.active_names().filter(is_official_name=False)
+    # the page shows the type of each other name
+    other_names = creator.active_names().filter(is_official_name=False)\
+                         .select_related('type')
     vars = {'creator': creator,
             'gcd_name': gcd_name,
             'other_names': other_names,
@@ -1080,8 +1086,16 @@ def cover_checklist_by_id(request, creator_id, series_id=None,
     return generic_sortable_list(request, issues, table, template, context)
 
 
+@login_required
 def checklist_by_name(request, creator, country=None, language=None,
                       to_be_migrated=False):
+    """
+    Lists the issues with `creator` in the text of their story credits.
+
+    The checklist also adds the linked credits of a creator of that name.
+    The text search runs over the credits of all sequences, so only
+    signed-in users get it.
+    """
     creator = creator.replace('+', ' ').title()
     context = {
         'item_name': 'issue',
@@ -1105,7 +1119,9 @@ def checklist_by_name(request, creator, country=None, language=None,
     if creator and not to_be_migrated:
         q_objs_credits = Q(**{
           '%scredits__creator__creator__in' % (prefix): creator,
-          '%stype__id__in' % (prefix): CORE_TYPES})
+          '%stype__id__in' % (prefix): CORE_TYPES,
+          '%scredits__credit_type__id__lt' % (prefix): 6,
+          '%scredits__deleted' % (prefix): False})
         items2 = Issue.objects.filter(q_objs_credits).distinct()
     if country:
         country = get_object_or_404(Country, code=country)
@@ -1498,6 +1514,16 @@ def show_publisher_current_series(request, publisher_id):
                                  'gcd/search/tw_list_sortable.html', context)
 
 
+def _query_to_keep(request):
+    """
+    Return the query of a list without its page number: the filters, the
+    order and the view that the links from the list to another one keep.
+    """
+    query = request.GET.copy()
+    query.pop('page', None)
+    return query
+
+
 def _filter_issues_year_month(objects, year, month,
                               use_on_sale=False, cover=False, yearly=False):
     day = 99
@@ -1580,12 +1606,14 @@ def publisher_monthly_covers(request,
             year = return_val[0]
             month = return_val[1]
 
-    switch_date_link = "Show %s by <a href='%s'>%s</a>." % (
+    switch_date_link = format_html(
+      "Show {} by <a href='{}'>{}</a>.",
       'issues' if overview else 'covers',
       urlresolvers.reverse(url_name,
                            kwargs={'publisher_id': publisher_id,
                                    'year': year,
-                                   'month': month}),
+                                   'month': month},
+                           query=_query_to_keep(request)),
       'on-sale date' if not use_on_sale else 'publication date')
 
     start_date = datetime(year, month, 1)
@@ -2440,8 +2468,7 @@ def series_details(request, series_id, by_date=False):
     brand_present = (series.active_issues().filter(no_brand=False)
                            .exclude(brand_emblem__isnull=True).exists())
     # Each row shows the indicia publisher of its issue and, when the brand
-    # column is shown, its emblems: load them once for all the rows. A join
-    # would change the order of the rows that a sort leaves equal.
+    # column is shown, its emblems: load them once for all the rows.
     issues = series.active_issues().prefetch_related('indicia_publisher')
     if brand_present:
         issues = issues.prefetch_related('brand_emblem')
@@ -2813,6 +2840,9 @@ class KeywordTable(tables.Table):
 def keyword(request, keyword, model_name=''):
     """
     Display the objects associated to a keyword.
+
+    Each table gets its rows together with the records that it shows of
+    them, so the queries of a page do not grow with its rows.
     """
     if 'content_type' in request.GET:
         table_types = ContentType.objects.get_for_models(
@@ -2827,34 +2857,57 @@ def keyword(request, keyword, model_name=''):
           keywords__name=keyword, deleted=False)
         filter = None
 
+    # the name of an issue shows its publisher code number
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
     plural_suffix = 's'
     if model_name == 'story':
+        # the issues are read after the page: joined to the query of the
+        # page, their columns make its sorting of all the rows slower
+        objs = objs.select_related('type').prefetch_related(
+          'feature_name', 'issue__series__publisher__country',
+          'issue__variant_of', Prefetch(
+            'issue__code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = StoryTable(objs,
                            template_name=TW_SORT_TABLE_TEMPLATE,
                            order_by=('issue'))
         object_type = 'sequence'
     elif model_name == 'issue':
+        # read after the page, as for the sequences
+        objs = objs.prefetch_related(
+          'series__publisher__country', 'variant_of', Prefetch(
+            'code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = IssuePublisherTable(objs,
                                     template_name=TW_SORT_TABLE_TEMPLATE,
                                     order_by=('issue'))
         object_type = 'issue'
     elif model_name == 'series':
-        table = SeriesTable(objs,
-                            template_name=TW_SORT_TABLE_TEMPLATE,
-                            order_by=('name'))
+        objs = objs.select_related('publication_type').prefetch_related(
+          'first_issue', 'last_issue')
+        # this table counts the covers and indexed issues of all the rows
+        # of the page at once; the page has no publisher column
+        table = TypedSeriesPublisherTable(objs,
+                                          template_name=TW_SORT_TABLE_TEMPLATE,
+                                          order_by=('name'),
+                                          exclude=('publisher',))
         object_type = 'series'
         plural_suffix = ''
     elif model_name == 'character':
+        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'))
         object_type = 'character'
     elif model_name == 'group':
+        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'), group=True)
         object_type = 'group'
     elif model_name == 'feature':
+        objs = objs.select_related('language', 'feature_type')
         table = FeatureTable(objs,
                              template_name=TW_SORT_TABLE_TEMPLATE,
                              order_by=('name'))
@@ -2866,7 +2919,15 @@ def keyword(request, keyword, model_name=''):
         filter = KeywordUsedFilter(request.GET,
                                    queryset=objs,
                                    content_type=content_types)
-        objs = filter.qs
+        # one query for each kind of object, with what its name shows
+        objs = filter.qs.prefetch_related(GenericPrefetch(
+          'content_object', [
+            Issue.objects.select_related('series'),
+            Story.objects.select_related('type')
+                         .prefetch_related('feature_name'),
+            Character.objects.select_related('language', 'universe'),
+            Group.objects.select_related('language', 'universe'),
+            Feature.objects.select_related('language', 'feature_type')]))
         table = KeywordTable(objs,
                              attrs={'class': 'sortable_listing'},
                              template_name=TW_SORT_TABLE_TEMPLATE,
@@ -3152,6 +3213,9 @@ def scans(request, series_id):
 def covers_to_replace(request, starts_with=None):
     """
     Display the covers that are marked for replacement.
+
+    The covers can be filtered by the country, language and publisher of
+    their series, as on the page of the covers uploaded on a day.
     """
 
     covers = Cover.objects.filter(marked=True)
@@ -3164,11 +3228,14 @@ def covers_to_replace(request, starts_with=None):
                              "issue__key_date")
     covers = covers.select_related('issue__series__publisher__country')
 
+    filter, covers = filter_covers(request, covers)
+
     context = {
         'item_name': 'cover',
         'plural_suffix': 's',
         'heading': heading,
         'starts_with': starts_with,
+        'filter_form': filter.form,
         'result_disclaimer': 'A click on the cover leads to the large cover '
                              'view, a click on the issue name to the issue '
                              'data, or one can replace the cover directly.',
@@ -3215,17 +3282,17 @@ def daily_covers(request, show_date=None, user=False):
                              "issue__series__year_began",
                              "issue__sort_code")
 
-    filter = filter_covers(request, covers)
-    covers = filter.qs
+    filter, covers = filter_covers(request, covers)
 
     if request.user.is_authenticated and request.user.indexer.imps > 0:
         link_name = 'all uploaded covers' if user else 'my uploaded covers'
         other_url = urlresolvers.reverse(
           '%scovers_by_date' % ('my_' if user is False else ''),
-          kwargs={'show_date': requested_date})
+          kwargs={'show_date': requested_date},
+          query=_query_to_keep(request))
 
-        result_disclaimer = mark_safe('Switch to <a href="%s">%s</a>.' % (
-          other_url, link_name))
+        result_disclaimer = format_html(
+          'Switch to <a href="{}">{}</a>.', other_url, link_name)
     else:
         result_disclaimer = ''
 
@@ -3463,7 +3530,8 @@ def daily_changes(request, show_date=None, user=False):
         'choose_url_after': choose_url_after,
         'other_url': urlresolvers.reverse(
           '%schanges_by_date' % ('my_' if user is None else ''),
-          kwargs={'show_date': requested_date}),
+          kwargs={'show_date': requested_date},
+          query=_query_to_keep(request)),
         'creators': creators,
         'publisher_table': publisher_table,
         'brand_groups': brand_groups,
@@ -3480,16 +3548,71 @@ def daily_changes(request, show_date=None, user=False):
       })
 
 
-def _other_site_link(request, list_name):
-    """Return the box that opens the same list on the other site."""
+def _on_sale_url(request, url_name, **kwargs):
+    """
+    Return the address of another on-sale list with the
+    filters and the order of this one. Its page number stays behind, and
+    so does a date in the query: the path names the list to open.
+    """
+    query = _query_to_keep(request)
+    for name in ('year', 'month', 'week'):
+        query.pop(name, None)
+    return urlresolvers.reverse(url_name, kwargs=kwargs, query=query)
+
+
+def _other_site_link(request, text):
+    """
+    Return the box that opens the same list on the other site, with its
+    filters and its order. Only my.comics.org has the collection filter.
+    The text of the box takes the name of the other site at %(site)s.
+    """
     if settings.MYCOMICS:
         site, color = 'www.comics.org', 'bg-gcd'
     else:
         site, color = 'my.comics.org', 'bg-my-comics'
+    query = _query_to_keep(request)
+    query.pop('collection', None)
+    url = request.path
+    if query:
+        url += '?' + query.urlencode()
     return format_html(
       '<div class="{} mt-1 ml-1 font-bold px-2 py-1 text-center rounded">'
       '<a class="text-white visited:text-white" href="https://{}{}">'
-      '{} at {}</a></div>', color, site, request.path, list_name, site)
+      '{}</a></div>', color, site, url, text % {'site': site})
+
+
+def _on_sale_buttons(request, period, year, number, variant, other_date):
+    """
+    Return the buttons above an on-sale list: the same list with or without
+    variants, the list of the other period, and the box of the other site.
+    The period is 'week' or 'month' and the number is that of the week or
+    the month; without a year the list is that of today. The other_date
+    is the date that the list of the other period opens.
+    """
+    if year:
+        shown_list, shown_date = 'on_sale_%sly', {'year': year, period: number}
+    else:
+        shown_list, shown_date = 'on_sale_this_%s', {}
+    if period == 'week':
+        other_period, switch_text = 'month', _('Switch to Monthly')
+        box_text = _('Weekly on-sale list at %(site)s')
+    else:
+        other_period, switch_text = 'week', _('Switch to Weekly')
+        box_text = _('Monthly on-sale list at %(site)s')
+    same, other = '', '_no_variant'
+    if not variant:
+        same, other = other, same
+    return format_html(
+      '<div class="flex"><div class="mt-1 flex-1"><a href="{}">'
+      '<button class="btn btn-blue">{}</button></a></div>'
+      '<div class="mt-1"><a href="{}">'
+      '<button class="btn btn-blue">{}</button>'
+      '</a></div>{}</div>',
+      _on_sale_url(request, shown_list % period + other, **shown_date),
+      _('Show Without Variants') if variant else _('Show With Variants'),
+      _on_sale_url(request, 'on_sale_%sly' % other_period + same,
+                   **other_date),
+      switch_text, _other_site_link(request, box_text))
 
 
 def _select_on_sale_issues(request, context):
@@ -3557,9 +3680,7 @@ def do_on_sale_weekly(request, year=None, week=None):
     else:
         choose_url_after = ""
 
-    cross_link = urlresolvers.reverse("on_sale_monthly",
-                                      kwargs={'year': monday.year,
-                                              'month': monday.month})
+    cross_link = {'year': monday.year, 'month': monday.month}
 
     vars = {
         'items': issues_on_sale,
@@ -3595,32 +3716,8 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
                                           template_name=TW_SORT_TABLE_TEMPLATE,
                                           order_by=('issues'))
 
-    if variant:
-        if year:
-            switch_url = urlresolvers.reverse("on_sale_weekly_no_variant",
-                                              kwargs={'year': year,
-                                                      'week': week})
-        else:
-            switch_url = urlresolvers.reverse("on_sale_this_week_no_variant")
-        switch_name = 'Show Without Variants'
-    else:
-        if year:
-            switch_url = urlresolvers.reverse("on_sale_weekly",
-                                              kwargs={'year': year,
-                                                      'week': week})
-        else:
-            switch_url = urlresolvers.reverse("on_sale_this_week")
-        switch_name = 'Show With Variants'
-
-    switch_link = '<div class="flex"><div class="mt-1 flex-1"><a href="%s">' \
-                  '<button class="btn btn-blue">%s</button></a></div>' % (
-                    switch_url, switch_name)
-    cross_link = '<div class="mt-1"><a href="%s">' \
-                 '<button class="btn btn-blue">Switch to Monthly</button>' \
-                 '</a></div>%s</div>' % (
-                   context['cross_link'],
-                   _other_site_link(request, 'Weekly on-sale list'))
-    context['result_disclaimer'] = mark_safe(switch_link + cross_link)
+    context['result_disclaimer'] = _on_sale_buttons(
+      request, 'week', year, week, variant, context['cross_link'])
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
     context['filter_form'] = filter.form
@@ -3679,10 +3776,9 @@ def do_on_sale_monthly(request, year=None, month=None):
                           .exclude(on_sale_date__contains='?') \
                           .order_by('on_sale_date')[0]
 
-    cross_link = urlresolvers.reverse("on_sale_weekly",
-                                      kwargs={'year': start_date.year,
-                                              'week': start_date.isocalendar()
-                                                                .week+1})
+    # The 8th, unlike the 1st, is never in a week of another year.
+    cross_link = {'year': start_date.year,
+                  'week': (start_date + timedelta(weeks=1)).isocalendar()[1]}
 
     vars = {
         'items': issues_on_sale,
@@ -3716,34 +3812,8 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
         issues_on_sale = issues_on_sale.filter(variant_of=None)
     filter, issues_on_sale = filter_issues(request, issues_on_sale)
 
-    if variant:
-        if year:
-            switch_url = urlresolvers.reverse("on_sale_monthly_no_variant",
-                                              kwargs={'year': year,
-                                                      'month': month})
-        else:
-            switch_url = urlresolvers.reverse(
-              "on_sale_this_month_no_variant")
-        switch_name = 'Show Without Variants'
-    else:
-        if year:
-            switch_url = urlresolvers.reverse("on_sale_monthly",
-                                              kwargs={'year': year,
-                                                      'month': month})
-        else:
-            switch_url = urlresolvers.reverse("on_sale_this_month")
-        switch_name = 'Show With Variants'
-
-    switch_link = '<div class="flex"><div class="mt-1 flex-1"><a href="%s">' \
-                  '<button class="btn btn-blue">%s</button></a></div>' % (
-                    switch_url, switch_name)
-    cross_link = '<div class="mt-1"><a href="%s">' \
-                 '<button class="btn btn-blue">Switch to Weekly</button>' \
-                 '</a></div>%s</div>' % (
-                   context['cross_link'],
-                   _other_site_link(request, 'Monthly on-sale list'))
-
-    context['result_disclaimer'] = mark_safe(switch_link + cross_link)
+    context['result_disclaimer'] = _on_sale_buttons(
+      request, 'month', year, month, variant, context['cross_link'])
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
     context['filter_form'] = filter.form
@@ -4107,7 +4177,9 @@ def story_arc(request, story_arc_id):
 
 
 def show_story_arc(request, story_arc, preview=False):
-
+    """
+    Display the page of a story arc, with its stories and its reprints.
+    """
     query = {'story__story_arc': story_arc,
              'story__deleted': False,
              'cover__isnull': False,
@@ -4124,7 +4196,11 @@ def show_story_arc(request, story_arc, preview=False):
         image_tag = ''
         selected_issue = None
 
-    stories, reprinted_stories = story_arc.stories()
+    # the name of a story shows its type and its feature names: read them
+    # with the two lists, not story by story
+    stories, reprinted_stories = [
+      arc_stories.select_related('type').prefetch_related('feature_name')
+      for arc_stories in story_arc.stories()]
 
     context = {'story_arc': story_arc,
                'error_subject': '%s' % story_arc,
@@ -6366,6 +6442,20 @@ def _load_public_story_reprints(stories):
         )
 
 
+def _load_public_story_arcs(stories):
+    """Share the ordered arcs between the content check and display."""
+    for offset in range(0, len(stories), 250):
+        prefetch_related_objects(stories[offset:offset + 250], 'story_arc')
+
+
+def _load_public_story_universes(stories):
+    """Share Story universes and the multiverses used in their labels."""
+    universes = Prefetch('universe',
+                         queryset=Universe.objects.select_related('verse'))
+    for offset in range(0, len(stories), 250):
+        prefetch_related_objects(stories[offset:offset + 250], universes)
+
+
 def show_issue(request, issue, preview=False):
     """
     Helper function to handle the main work of displaying an issue.
@@ -6434,10 +6524,13 @@ def show_issue(request, issue, preview=False):
     indexed_pages = sum_page_counts(displayed_stories)
     if not preview:
         hidden_types = set(not_shown_types)
-        _load_public_story_reprints([
+        public_stories = [
             story for story in displayed_stories
             if story.type_id not in hidden_types
-        ])
+        ]
+        _load_public_story_reprints(public_stories)
+        _load_public_story_arcs(public_stories)
+        _load_public_story_universes(public_stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []

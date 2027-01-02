@@ -12,7 +12,7 @@
     {% with character|object_filter as character %}
     <tr>
       <td> <a href="{{ character.get_absolute_url }}">{{ character }}</a><td>
-      <td> {{ character.display_year_first_published }} </td>
+      <td> {{ character|uncertain_year:"year_first_published" }} </td>
     </tr>
     {% endwith %}
   {% endfor %}

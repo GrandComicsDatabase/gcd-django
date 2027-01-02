@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 from decimal import Decimal
+from urllib.parse import urlsplit
+
 from stdnum import ean as stdean
 from stdnum import isbn as stdisbn
 
@@ -8,6 +10,8 @@ from django.utils.html import conditional_escape as esc
 from django.conf import settings
 
 from django import template
+from django import urls as urlresolvers
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.template.defaultfilters import title
 
 from apps.oi import states
@@ -25,6 +29,7 @@ from apps.gcd.models import Publisher, IndiciaPublisher, Brand, BrandGroup, \
                             GroupRelation, GroupMembership, Universe, \
                             INDEXED, SeriesBond, BOND_TRACKING, \
                             SUBNUMBER_TRACKING, MERGE_TRACKING, REBOOT_TRACKING
+from apps.gcd.models.support_tables import uncertain_text
 from apps.gcd.views.covers import get_image_tag
 
 register = template.Library()
@@ -39,6 +44,51 @@ STATE_CSS_NAME = {
     states.APPROVED: 'approved',
     states.DISCARDED: 'discarded',
 }
+
+
+@register.simple_tag(takes_context=True)
+def back_url(context):
+    """
+    Where the Go Back button of indexer/error.html leads.
+
+    The page the user came from, when the referrer is a page of this site;
+    a redirect keeps the referrer, so after render_error it is still the
+    page before the error. Else the back_url the view puts in the context
+    (e.g. the edit page of a change for a refused submit), when it is a
+    page of this site too. Else, and without a request, the home page.
+    So the button never opens a page of another site.
+    """
+    home = urlresolvers.reverse('home')
+    request = context.get('request')
+    if request is None:
+        return home
+    for url in (request.META.get('HTTP_REFERER', ''),
+                context.get('back_url', '')):
+        if url_has_allowed_host_and_scheme(
+           url, allowed_hosts={request.get_host()},
+           require_https=request.is_secure()):
+            return url
+    return home
+
+
+@register.simple_tag(takes_context=True)
+def page_address(context):
+    """
+    The whole address of the page, for the links to report an error in
+    the page footer and on the "Page not found" page. It leaves out the
+    parameters key and next, which do not tell what the page shows.
+    Empty without a request.
+    """
+    request = context.get('request')
+    if request is None:
+        return ''
+    address = request.build_absolute_uri()
+    if 'key' not in request.GET and 'next' not in request.GET:
+        return address
+    query = request.GET.copy()
+    query.pop('key', None)
+    query.pop('next', None)
+    return urlsplit(address)._replace(query=query.urlencode()).geturl()
 
 
 @register.filter(name='split')
@@ -503,10 +553,8 @@ def uncertain_year(object, field_name):
     """
     display year with uncertain information
     """
-    year = object.__dict__[field_name] if object.__dict__[field_name] else ''
-    if object.__dict__[field_name + '_uncertain']:
-        year = '%s ?' % (year)
-    return year
+    return uncertain_text(getattr(object, field_name),
+                          getattr(object, field_name + '_uncertain'))
 
 
 @register.filter

@@ -1,7 +1,10 @@
 """Tests for the "Page not found" and "Internal Server Error" pages."""
 
+from urllib.parse import quote
+
 import pytest
 from django.core.cache import cache
+from django.template.loader import render_to_string
 from django.urls import get_resolver, reverse
 
 GITHUB_NEW_ISSUE = \
@@ -35,6 +38,41 @@ def test_page_not_found_offers_the_contact_form_before_github(client):
     assert GITHUB_NEW_ISSUE + \
         '?body=Occurred+at+http%3A//testserver/no-such-page/' in content
     assert content.index(_contact_link()) < content.index(GITHUB_NEW_ISSUE)
+
+
+@pytest.mark.django_db
+def test_the_links_to_report_an_error_keep_the_address_whole(client):
+    """The address of a page with parameters is given as it was asked, in
+    the link of the page footer and in the link to GitHub."""
+    path = '/no-such-page/?q=a+b%20c&sort=&page=2&page=3'
+    address = quote('http://testserver' + path)
+    response = client.get(path)
+    content = response.content.decode()
+
+    assert response.status_code == 404
+    assert 'bug_file_loc=%s&amp;' % address in content
+    assert '%s?body=Occurred+at+%s"' % (GITHUB_NEW_ISSUE, address) \
+        in content
+
+
+@pytest.mark.django_db
+def test_the_login_page_gives_its_own_address(client):
+    """The link of the page footer gives the address of the login page
+    without the parameter next, the page that opens after the login."""
+    path = reverse('login')
+    response = client.get(path, {'next': '/series/1/?page=2', 'a': 'b'})
+
+    assert response.status_code == 200
+    assert 'bug_file_loc=%s&amp;' % quote(
+      'http://testserver%s?a=b' % path) in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_without_a_request_the_footer_gives_no_address():
+    """A page rendered without a request still has the link of the page
+    footer to report an error, with an empty address."""
+    assert 'enter_bug.cgi?product=GCD&amp;bug_file_loc=&amp;short_desc=' in \
+        render_to_string('gcd/fine_print.html')
 
 
 @pytest.mark.django_db
