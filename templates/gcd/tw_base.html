@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 {% load compress %}
 {% load static %}
-<html>
+<html lang="{{ page_language }}">
 <head>
 {% block head %}
   <title>{% block title %}{% endblock %}</title>
@@ -18,7 +18,7 @@
 {% endblock %}
 </head>
 
-<body>
+<body {% block body_attrs %}{% endblock %}>
 <div class="flex flex-col min-h-dvh{% if preview %} bg-preview{% endif %}">
 {% if BETA %}
   {% include "gcd/bits/beta_banner.html" %}

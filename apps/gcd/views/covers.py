@@ -13,8 +13,8 @@ def get_generic_image_tag(image, alt_text):
         width = min(image.image_file.width, 400)
     except IOError:
         width = 0
-    return mark_safe('<img src="' + image.scaled_image.url + '?' +
-                     str(hash(image.modified)) + '" alt="' + esc(alt_text)
+    return mark_safe('<img src="' + image.scaled_image_url
+                     + '" alt="' + esc(alt_text)
                      + '" ' + ' class="' + img_class +
                      '" width="' + str(width) + '"/>')
 
@@ -120,19 +120,3 @@ def get_image_tags_per_issue(issue, alt_text, zoom_level, as_list=False,
         return cover_tags
     else:
         return mark_safe(tag)
-
-
-def get_image_tags_per_page(page, series=None):
-    """
-    Produces a list of cover tags for the covers in a page.
-    Intended for use as a callback with paginate_response().
-    """
-
-    cover_tags = []
-    for cover in page.object_list.select_related('issue__series__publisher'):
-        issue = cover.issue
-        alt_string = 'Cover for %s' % issue.full_name()
-        cover_tags.append([cover, issue, get_image_tag(cover,
-                                                       alt_string,
-                                                       ZOOM_SMALL)])
-    return cover_tags

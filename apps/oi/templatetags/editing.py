@@ -17,6 +17,13 @@ register = template.Library()
 DOC_URL = 'https://docs.comics.org/wiki/'
 
 
+@register.simple_tag
+def queue_section_count(section):
+    if 'pending_count' in section:
+        return section['pending_count']
+    return section['changesets'].count()
+
+
 @register.filter
 def header_link(changeset):
     if changeset.inline():

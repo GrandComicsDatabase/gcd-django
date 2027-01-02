@@ -11,7 +11,8 @@ import django_tables2 as tables
 from .gcddata import GcdData, GcdLink
 from apps.stddata.models import Language
 from .datasource import ExternalLink
-from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable
+from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable, \
+                            UncertainColumn, _display_year
 
 
 class Multiverse(GcdData):
@@ -74,6 +75,20 @@ class Universe(GcdData):
         else:
             display_name += self.designation
         return display_name
+
+    def early_use_note(self, key_date):
+        """
+        Return the note that the universe is used before its first year, or
+        '' if it is not. Used by the compare page of a sequence, for its
+        universes and for those of its characters. A guessed first year
+        cannot show an error and gets no note.
+        """
+        if self.year_first_published and \
+           not self.year_first_published_uncertain and \
+           int(key_date[:4]) < self.year_first_published:
+            return '<br><br>Note: Universe "%s" used before its year ' \
+                   'first published %d.' % (self, self.year_first_published)
+        return ''
 
     def has_dependents(self):
         from .story import Story
@@ -185,7 +200,7 @@ class CharacterGroupBase(GcdData):
         else:
             universe = ''
         if year and self.year_first_published:
-            year = ' (p. %s)' % self.year_first_published
+            year = ' (p. %s)' % self.display_year_first_published()
         else:
             year = ''
         if disambiguation and self.disambiguation:
@@ -212,6 +227,29 @@ class CharacterGroupBase(GcdData):
 
 class Character(CharacterGroupBase):
     class Meta(CharacterGroupBase.Meta):
+        indexes = [
+            models.Index(
+                fields=[
+                    'deleted',
+                    'sort_name',
+                    'year_first_published',
+                    'disambiguation',
+                    'id',
+                ],
+                name='gcd_character_v2_browse_idx',
+            ),
+            models.Index(
+                fields=[
+                    'deleted',
+                    'language',
+                    'sort_name',
+                    'year_first_published',
+                    'disambiguation',
+                    'id',
+                ],
+                name='gcd_char_v2_lang_browse_idx',
+            ),
+        ]
         verbose_name_plural = 'Characters'
 
     external_link = models.ManyToManyField(ExternalLink)
@@ -296,11 +334,13 @@ class Character(CharacterGroupBase):
             return Character.objects.filter(
               language=language,
               from_related_character__from_character=self,
+              from_related_character__relation_type_id=1,
               deleted=False)
         if relations.filter(from_character__language=language).count():
             return Character.objects.filter(
               language=language,
               to_related_character__to_character=self,
+              to_related_character__relation_type_id=1,
               deleted=False)
         return Character.objects.none()
 
@@ -417,6 +457,18 @@ class GroupNameDetail(GcdData):
 
 class Group(CharacterGroupBase):
     class Meta(CharacterGroupBase.Meta):
+        indexes = [
+            models.Index(
+                fields=[
+                    'deleted',
+                    'sort_name',
+                    'year_first_published',
+                    'disambiguation',
+                    'id',
+                ],
+                name='gcd_group_v2_browse_idx',
+            ),
+        ]
         verbose_name_plural = 'Groups'
 
     def active_names(self):
@@ -486,11 +538,13 @@ class Group(CharacterGroupBase):
             return Group.objects.filter(
               language=language,
               from_related_group__from_group=self,
+              from_related_group__relation_type_id=1,
               deleted=False)
         if relations.filter(from_group__language=language).count():
             return Group.objects.filter(
               language=language,
               to_related_group__to_group=self,
+              to_related_group__relation_type_id=1,
               deleted=False)
         return Group.objects.none()
 
@@ -652,19 +706,15 @@ class GroupMembership(GcdLink):
         return False
 
     def display_years(self):
-        if not self.year_joined:
-            years = '? - '
-        else:
-            years = '%d%s - ' % (self.year_joined,
-                                 '?' if self.year_joined_uncertain else '')
-        if self.year_left:
-            years += '%d%s' % (self.year_left,
-                               '?' if self.year_left_uncertain else '')
-        elif self.year_left_uncertain:
-            years += '?'
-        else:
-            years += 'present'
-        return years
+        """
+        The years of the membership for its page and for those of the
+        character and the group.
+        """
+        ended = 'present'
+        if self.year_left or self.year_left_uncertain:
+            ended = _display_year(self.year_left, self.year_left_uncertain)
+        return '%s - %s' % (
+          _display_year(self.year_joined, self.year_joined_uncertain), ended)
 
     def get_absolute_url(self):
         return urlresolvers.reverse(
@@ -686,7 +736,7 @@ class GroupMembership(GcdLink):
 
 class CharacterTable(tables.Table):
     name = tables.Column(verbose_name='Character')
-    year_first_published = tables.Column(verbose_name='First Published')
+    year_first_published = UncertainColumn(verbose_name='First Published')
 
     def __init__(self, *args, **kwargs):
         self.group = kwargs.pop('group', None)

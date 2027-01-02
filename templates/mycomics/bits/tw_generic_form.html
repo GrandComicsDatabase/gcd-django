@@ -1,0 +1,48 @@
+{% load i18n %}
+{% comment %}
+The form of tw_generic_edit_form.html, shared by the page and by the
+modal of tw_generic_form_modal.html; dialog=True gives a Cancel that
+closes the modal.
+{% endcomment %}
+{% if help_text %}
+<p>{{ help_text|safe }}</p>
+{% endif %}
+<form action="{{ request.get_full_path }}" method="POST">
+  {% csrf_token %}
+  <table class="editing">
+  {{ form.as_table }}
+  </table>
+  {% if reading_order.id %}
+  <table id="reorder_reading_list">
+    <thead>
+      <tr class="bg-blue-100">
+        <th class="sequence_number_col"> Sequence Number </th>
+        <th> Issue / Story </th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in reading_order.items.all %}
+      <tr class="[&>td]:pe-1 hover:bg-blue-50 cursor-move">
+        <td class="text-right">
+          <input type="text" class="w-16 sequence_number"
+                 id="sequence_number_{{ item.id }}"
+                 name="sequence_number_{{ item.id }}"
+                 value="{{ item.sequence_number }}">
+        </td>
+        <td> {{ item.issue }}
+          {% if item.story %} / {{ item.story.show_title }} {% endif %} </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <input class="btn-blue-editing inline w-24" type="submit" name="submit"
+         value="{% trans 'Submit' %}">
+  {% if dialog %}
+  <button class="btn-blue-editing inline w-24" type="button"
+          _="on click trigger closeModal">{% trans "Cancel" %}</button>
+  {% else %}
+  <input class="btn-blue-editing inline w-24" type="submit" name="cancel"
+         value="{% trans 'Cancel' %}" formnovalidate>
+  {% endif %}
+</form>

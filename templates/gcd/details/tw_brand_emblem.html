@@ -3,6 +3,7 @@
 {% load static %}
 {% load i18n %}
 {% load credits %}
+{% load display %}
 {% load editing %}
 {% load django_tables2 %}
 
@@ -41,7 +42,7 @@
               {{ brand.issue_count }} (not counting variants)</li>
             <li><span class="font-bold">Publisher's Brand Emblem:</span>
               {% if brand.emblem %}
-              <img src="{{ brand.emblem.scaled_image.url }}">
+              <img src="{{ brand.emblem.scaled_image_url }}">
               {% endif %}
               {% if brand.generic %}
               generic
@@ -97,8 +98,8 @@
     {% for use in uses %}
   <tr class="border border-gray-200">
     <td> <a href="{{ use.publisher.get_absolute_url }}">{{ use.publisher }}</a> </td>
-    <td> {{ use.year_began|default:"" }} </td>
-    <td> {{ use.year_ended|default:"" }} </td>
+    <td> {{ use|uncertain_year:"year_began" }} </td>
+    <td> {{ use|uncertain_year:"year_ended" }} </td>
     <td> {{ use.notes }} </td>
     <td class="px-2 sm:text-right text-left"> <a href="{{ use.get_absolute_url }}">{{ use.issue_count }}</a> </td>
       {% if user.is_authenticated and not MYCOMICS %}

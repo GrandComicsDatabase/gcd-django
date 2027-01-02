@@ -3,11 +3,12 @@ from django.urls import path, re_path
 from django.views.generic import base as bv
 from haystack.forms import FacetedSearchForm
 from haystack.views import search_view_factory
-from apps.gcd.views.search_haystack import PaginatedFacetedSearchView, \
+from apps.gcd.views.search_haystack import EverythingSearchView, \
      GcdSearchQuerySet
 from apps.gcd.views.health import health
 
 from apps.gcd import views as gcd_views
+from apps.gcd.views import search_preview
 import apps.gcd.views.search
 import apps.gcd.views.redirect
 
@@ -31,6 +32,11 @@ urlpatterns = [
     path('search/', gcd_views.search.search, name='basic_search'),
     path('search/advanced/', gcd_views.search.advanced_search,
          name='advanced_search'),
+    path('search/advanced/preview/', search_preview.advanced_search_preview,
+         name='advanced_search_preview'),
+    path('search/advanced/preview/results/',
+         gcd_views.search.process_advanced_preview,
+         name='process_advanced_search_preview'),
     path('search/advanced/process/csv/', gcd_views.search.process_advanced,
          {'export_csv': True}, name='process_advanced_search_csv'),
     path('search/advanced/process/', gcd_views.search.process_advanced,
@@ -220,7 +226,7 @@ urlpatterns = [
          gcd_views.details.creator_sequences, {'creator_name': True},
          name='creator_name_sequences'),
     path('creator_name/<int:creator_name_id>/series/<int:series_id>/issues/',
-         gcd_views.details.creator_sequences, {'creator_name': True},
+         gcd_views.details.creator_name_issues,
          name='creator_name_issues'),
     path('creator/name/',
          gcd_views.search.creator_by_name,
@@ -280,9 +286,10 @@ urlpatterns = [
       name='show_imprint'),
 
     # Series and Issue
-    path('series/name/<path:series_name>/issue/<str:issue_nr>/sort/<str:sort>/',
+    # issue numbers can contain a slash, e.g. '1/2'
+    path('series/name/<path:series_name>/issue/<path:issue_nr>/sort/<str:sort>/',
       gcd_views.search.series_and_issue, name='series_and_issue'),
-    path('series/name/<path:series_name>/issue/<str:issue_nr>/',
+    path('series/name/<path:series_name>/issue/<path:issue_nr>/',
       gcd_views.search.series_and_issue, name='series_and_issue'),
 
     # Series
@@ -299,6 +306,8 @@ urlpatterns = [
       gcd_views.details.series_details,
       {'by_date': True},
       name='series_timeline'),
+    path('series/<int:series_id>/details/index_status/',
+      gcd_views.details.series_index_status, name='series_index_status'),
     path('series/<int:series_id>/details/creators/',
       gcd_views.details.series_creators, name='series_creators'),
     path('series/<int:series_id>/details/creator_names/',
@@ -306,6 +315,9 @@ urlpatterns = [
       name='series_creator_names'),
     path('series/<int:series_id>/characters/',
       gcd_views.details.series_characters, name='series_characters'),
+    path('series/<int:series_id>/reprints_in_language/',
+      gcd_views.details.series_reprints_in_language,
+      name='series_reprints_in_language'),
     path('series/<int:series_id>/issues_to_migrate/',
       gcd_views.details.series_issues_to_migrate,
       name='series_migrate'),
@@ -385,6 +397,10 @@ urlpatterns = [
 
     path('story_arc/<int:story_arc_id>/',
       gcd_views.details.story_arc, name='show_story_arc'),
+    path('story_arc/<int:story_arc_id>/creators/',
+      gcd_views.details.story_arc_creators, name='story_arc_creators'),
+    path('story_arc/<int:story_arc_id>/creator/<int:creator_id>/issues/',
+      gcd_views.details.creator_issues, name='story_arc_creator_issues'),
     path('story_arc/search/',
          gcd_views.search.story_arc_search_hx, name='story_arc_search_hx'),
     path('story_arc_relation/<int:story_arc_relation_id>/',
@@ -413,6 +429,9 @@ urlpatterns = [
       gcd_views.details.feature_characters, name='feature_characters'),
     path('feature/<int:feature_id>/sequences/',
       gcd_views.details.feature_sequences, name='feature_sequences'),
+    path('feature/<int:feature_id>/reprints_in_language/',
+      gcd_views.details.feature_reprints_in_language,
+      name='feature_reprints_in_language'),
     path('feature/<int:feature_id>/covers/',
       gcd_views.details.feature_covers, name='feature_covers'),
     path('feature/<int:feature_id>/genres/',
@@ -786,9 +805,9 @@ urlpatterns = [
 
     # list covers marked for replacement
     path('covers_to_replace/',
-         gcd_views.details.covers_to_replace),
+         gcd_views.details.covers_to_replace, name='covers_to_replace'),
     path('covers_to_replace/with/<str:starts_with>/',
-         gcd_views.details.covers_to_replace),
+         gcd_views.details.covers_to_replace, name='covers_to_replace'),
 
     # calendar
     path('calendar/',
@@ -819,7 +838,7 @@ urlpatterns = [
 # haystack search
 urlpatterns += [re_path(r'^searchNew/',
                 search_view_factory(
-                  view_class=PaginatedFacetedSearchView,
+                  view_class=EverythingSearchView,
                   form_class=FacetedSearchForm,
                   template='search/tw_search.html',
                   searchqueryset=GcdSearchQuerySet()),

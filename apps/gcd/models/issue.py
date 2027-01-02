@@ -10,6 +10,8 @@ from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.html import escape, format_html
+from django.utils.translation import gettext as _
 import django.urls as urlresolvers
 
 import django_tables2 as tables
@@ -25,7 +27,9 @@ from .story import StoryType, STORY_TYPES, AD_TYPES, CreditType
 from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
-from .support_tables import render_publisher, DailyChangesTable
+from .support_tables import render_publisher, DailyChangesTable, \
+                            TW_COLUMN_ALIGN_RIGHT, UncertainColumn, \
+                            price_amount, volume_number
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -125,6 +129,20 @@ class IssueCredit(GcdData):
 class Issue(GcdData):
     class Meta:
         app_label = 'gcd'
+        indexes = [
+            models.Index(
+                fields=['deleted', 'series', 'sort_code', 'id'],
+                name='gcd_issue_v2_browse_idx',
+            ),
+            models.Index(
+                fields=['deleted', 'modified', 'id'],
+                name='gcd_issue_v2_modified_idx',
+            ),
+            models.Index(
+                fields=['deleted', 'variant_of', 'sort_code', 'id'],
+                name='gcd_issue_v2_variant_idx',
+            ),
+        ]
         ordering = ['series', 'sort_code']
         unique_together = ('series', 'sort_code')
 
@@ -266,16 +284,25 @@ class Issue(GcdData):
         return self.indicia_printer.all()
 
     def active_code_numbers(self):
-        return self.code_number.all()
+        return self.code_number.filter(deleted=False)
 
     def get_cover_sequence(self):
+        """
+        Return the first active cover sequence of the issue, for a variant
+        without its own cover that of its base issue, or None. A table that
+        prefetched the cover sequences as cover_sequence_list reads them
+        from there.
+        """
         if not self.variant_of or self.variant_cover_status == 3:
-            cover = self.active_stories().filter(type=STORY_TYPES['cover'])\
-                        .prefetch_related('credits__creator__creator')
+            issue = self
         else:
-            cover = self.variant_of.active_stories()\
-                        .filter(type=STORY_TYPES['cover'])\
-                        .prefetch_related('credits__creator__creator')
+            issue = self.variant_of
+        if hasattr(issue, 'cover_sequence_list'):
+            cover = issue.cover_sequence_list
+        else:
+            cover = issue.active_stories()\
+                         .filter(type=STORY_TYPES['cover'])\
+                         .prefetch_related('credits__creator__creator')
         if cover:
             return cover[0]
         else:
@@ -310,8 +337,17 @@ class Issue(GcdData):
         return cover_story, stories
 
     def _active_covers(self):
+        """
+        Return the covers of the issue that are not deleted. A table that
+        prefetched them as active_covers_list reads them from there.
+        """
         if self.can_have_cover():
-            return self.cover_set.exclude(deleted=True)
+            if hasattr(self, 'active_covers_list'):
+                return self.active_covers_list
+            # 'issue' first, so the covers of variants joined to these
+            # with | still come after them, as by the default ordering
+            return self.cover_set.exclude(deleted=True) \
+                                 .order_by('issue', 'position', 'id')
         else:
             return self.cover_set.none()
 
@@ -406,21 +442,16 @@ class Issue(GcdData):
         Find the issues immediately before and after the given issue.
         """
 
-        prev_issue = None
-        next_issue = None
-
         earlier_issues = self.series.active_base_issues()\
                              .filter(sort_code__lt=self.sort_code)\
                              .exclude(id=self.variant_of_id)
         earlier_issues = earlier_issues.order_by('-sort_code')
-        if earlier_issues:
-            prev_issue = earlier_issues[0]
+        prev_issue = earlier_issues.first()
 
         later_issues = self.series.active_base_issues()\
                            .filter(sort_code__gt=self.sort_code)
         later_issues = later_issues.order_by('sort_code')
-        if later_issues:
-            next_issue = later_issues[0]
+        next_issue = later_issues.first()
 
         return [prev_issue, next_issue]
 
@@ -582,13 +613,22 @@ class Issue(GcdData):
             'show_issue',
             kwargs={'issue_id': self.id})
 
+    def _publisher_code_suffix(self):
+        """Format the type-1 publisher code only when exactly one is active."""
+        codes = getattr(self, '_series_detail_publisher_codes', None)
+        if codes is None:
+            codes = getattr(self, '_story_search_publisher_codes', None)
+        if codes is not None:
+            return "(%s)" % codes[0].number if len(codes) == 1 else ''
+
+        active_codes = self.active_code_numbers().filter(number_type__id=1)
+        if active_codes.count() == 1:
+            return "(%s)" % active_codes.get().number
+        return ''
+
     def _descriptor_addon(self, show_code=True):
         add_on = ''
-        code_number = ''
-        if show_code and self.active_code_numbers().filter(number_type__id=1)\
-                                                   .count() == 1:
-            code_number = "(%s)" % (self.active_code_numbers()
-                                    .get(number_type__id=1).number)
+        code_number = self._publisher_code_suffix() if show_code else ''
         if self.variant_name:
             add_on = "[%s]" % (self.variant_name)
         elif self.variant_of:
@@ -624,9 +664,9 @@ class Issue(GcdData):
     @property
     def issue_descriptor_series_status(self):
         issue_descriptor = self.issue_descriptor
-        if self.active_code_numbers().filter(number_type__id=1).count() == 1:
-            issue_descriptor += " (%s)" % (self.active_code_numbers()
-                                           .get(number_type__id=1).number)
+        code_number = self._publisher_code_suffix()
+        if code_number:
+            issue_descriptor += ' ' + code_number
         return issue_descriptor
 
     @property
@@ -679,7 +719,7 @@ class Issue(GcdData):
         return mark_safe('<a href="%s">%s</a> (%s series) %s' %
                          (self.series.get_absolute_url(),
                           esc(self.series.name),
-                          esc(self.series.year_began),
+                          esc(self.series.display_year_began()),
                           issue_number))
 
     def short_name(self):
@@ -766,7 +806,7 @@ class IssueTable(tables.Table):
                         template_name='gcd/bits/sortable_issue_entry.html',
                         )
     publication_date = tables.Column(verbose_name='Publication Date')
-    on_sale_date = tables.Column(verbose_name='On-sale')
+    on_sale_date = UncertainColumn(verbose_name='On-sale')
 
     class Meta:
         model = Issue
@@ -837,11 +877,11 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
     issue = tables.Column(orderable=False)
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
     story = tables.Column(orderable=False)
-    publication_date = tables.Column(accessor='issue__key_date',
+    publication_date = tables.Column(accessor='issue__publication_date',
                                      verbose_name='Publication Date',
                                      orderable=False)
-    on_sale_date = tables.Column(accessor='issue__on_sale_date',
-                                 verbose_name='On-sale', orderable=False)
+    on_sale_date = UncertainColumn(accessor='issue__on_sale_date',
+                                   verbose_name='On-sale', orderable=False)
     was_read = tables.Column(verbose_name='Read', orderable=False)
     edit_item = tables.Column(accessor='id',
                               attrs={"div": {"class": "mt-auto"}},
@@ -910,6 +950,129 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
             else:
                 return 'was not read'
         return ''
+
+
+class CollectionItemCoverTable(IssueCoverTable):
+    """
+    The items of a collection as a grid of covers. The cover and the name
+    of an issue lead to the page of the item in the collection. The owner
+    of the collection also gets a box that selects the item and a button
+    that removes the item from it.
+    """
+    cover = tables.Column(accessor='issue__active_covers', orderable=False)
+    issue = tables.Column(orderable=False)
+    remove_item = tables.Column(accessor='id',
+                                attrs={"div": {"class": "mt-auto"}},
+                                orderable=False)
+
+    def __init__(self, *args, **kwargs):
+        """
+        Takes the collection and the CSRF token of its owner; without the
+        token the column of the boxes and remove buttons is hidden.
+        """
+        self.csrf_token = kwargs.pop('csrf_token')
+        self.collection = kwargs.pop('collection')
+        super().__init__(*args, **kwargs)
+        if not self.csrf_token:
+            self.columns.hide('remove_item')
+
+    @staticmethod
+    def name_lookups():
+        """
+        Returns the lookups that load for collection items what the full
+        names of their issues read: publisher and base issue, and the
+        active type 1 publisher codes as _publisher_code_suffix reads
+        them. Used for the rows of this table and for the deleted issues
+        that view_collection lists above it.
+        """
+        codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        return ['issue__series__publisher', 'issue__variant_of',
+                models.Prefetch('issue__code_number', queryset=codes,
+                                to_attr='_story_search_publisher_codes')]
+
+    def paginate(self, *args, **kwargs):
+        """
+        Chooses the page as every table does, then loads what its rows
+        show in a few queries, not per row: the names of the issues, and
+        the covers of the issues and of their base issues. This is done
+        on the rows, not with prefetch_related on the data: that makes a
+        new queryset, which sorts and reads the items again when the view
+        has already read them.
+        """
+        from apps.gcd.models.cover import Cover
+        super().paginate(*args, **kwargs)
+        covers = Cover.objects.filter(deleted=False).order_by(
+          'position', 'id')
+        # a variant can show the cover of its base issue
+        models.prefetch_related_objects(
+          [row.record for row in self.page.object_list],
+          *self.name_lookups(), 'issue__variant_of__series',
+          *[models.Prefetch(issue + 'cover_set', queryset=covers,
+                            to_attr='active_covers_list')
+            for issue in ['issue__', 'issue__variant_of__']])
+        return self
+
+    class Meta:
+        fields = ('cover', 'issue')
+        exclude = ('publication_date', 'on_sale_date')
+        row_attrs = {'class': 'w-[154px] md:w-[204px] shadow-md p-[2px] '
+                              'flex flex-col'}
+
+    def item_url(self, record):
+        """Returns the address of the page of the item in the collection."""
+        return urlresolvers.reverse(
+          'view_item', kwargs={'item_id': record.id,
+                               'collection_id': self.collection.id})
+
+    def render_cover(self, record):
+        """
+        Shows the first cover of the issue, linked to the item page. A cover
+        with a limited display may only be shown small, so it is.
+        """
+        from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
+        from apps.gcd.views.covers import get_image_tag
+        issue = record.issue
+        covers = issue.active_covers()
+        cover = covers[0] if covers else None
+        zoom_level = ZOOM_MEDIUM
+        if cover and cover.limit_display:
+            zoom_level = ZOOM_SMALL
+        image = get_image_tag(cover, zoom_level=zoom_level,
+                              alt_text='Cover for %s' % issue.full_name(),
+                              can_have_cover=issue.can_have_cover())
+        return format_html('<a href="{}">{}</a>', self.item_url(record),
+                           image)
+
+    def render_issue(self, record):
+        """Shows the name of the issue, linked to the item page."""
+        return format_html('<a href="{}">{}</a>', self.item_url(record),
+                           record.issue.full_name())
+
+    def render_remove_item(self, record):
+        """
+        Shows the box that selects the item for Move Selected and Remove
+        Selected of the page, and the button that removes the item from
+        the collection once the owner confirms it. The question goes in an
+        attribute and is shown as HTML, so its markup is escaped once more
+        for the attribute.
+        """
+        delete_link = urlresolvers.reverse(
+          'delete_item', kwargs={'item_id': record.id,
+                                 'collection_id': self.collection.id})
+        question = format_html(
+          _('Do you want to remove the issue <b>{issue}</b> from the '
+            'collection <b>{collection}</b>?'),
+          issue=record.issue.full_name(), collection=self.collection.name)
+        return format_html(
+          '<input type="checkbox" name="items" value="{}" aria-label="{}" '
+          'class="h-4 w-4 border-gray-300 rounded"> '
+          '<button type="button" class="btn-blue-editing inline-block w-24" '
+          'hx-headers=\'{{"X-CSRFToken": "{}"}}\' hx-post="{}" '
+          'hx-confirm="{}">{} {}</button>',
+          record.id, record.issue.full_name(),
+          self.csrf_token, delete_link, escape(question),
+          mark_safe(delete_icon_in_button), _('Remove'))
 
 
 class IssuePublisherTable(IssueTable):
@@ -1103,9 +1266,15 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def __init__(self, *args, **kwargs):
         exclude_columns = kwargs.pop('exclude_columns')
         super().__init__(*args, **kwargs)
+        # Issues alike in the sorted column follow the order of the series,
+        # else the pages repeat some of them and never show others. The
+        # columns with an order_ method do not use this.
+        for column in self.columns.iterall():
+            column.column.order_by = tables.utils.OrderByTuple(
+              (column.accessor, 'sort_code'))
         for column in exclude_columns:
             self.columns.hide(column)
-            self.columns[column].exclude_from_export = True
+            self.columns[column].column.exclude_from_export = True
 
     class Meta:
         model = Issue
@@ -1118,12 +1287,43 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         if is_descending:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .desc(nulls_last=True),
-                                           'sort_code')
+                                           '-sort_code')
         else:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'sort_code')
         return (query_set, True)
+
+    def order_volume(self, query_set, is_descending):
+        """
+        Sort by the first number in the volume, "Anno 11" as 11, or else
+        by its Roman numeral, "XVII" as 17. The number in brackets after a
+        misprint counts, "24 [34]" as 34. A volume with neither is last in
+        both directions.
+        """
+        volume = volume_number('volume')
+        if is_descending:
+            order = (volume.desc(nulls_last=True), '-sort_code')
+        else:
+            order = (volume.asc(nulls_last=True), 'sort_code')
+        return (query_set.order_by(*order), True)
+
+    def order_price(self, query_set, is_descending):
+        """
+        Sort by the amount of the first price, whatever its currency,
+        "0.00 FREE" as 0. The prices without an amount, such as "[none]",
+        are last in both directions.
+        """
+        # one key for the amount and for "last": with nulls_last the
+        # database would read each amount twice
+        last = -1 if is_descending else 10 ** 9
+        order = [models.functions.Coalesce(
+                   price_amount('price'), Value(last),
+                   output_field=models.DecimalField()),
+                 models.F('price'), models.F('sort_code')]
+        if is_descending:
+            order = [key.desc() for key in order]
+        return (query_set.order_by(*order), True)
 
     def render_isbn(self, value):
         from apps.gcd.templatetags.display import show_isbn
@@ -1146,3 +1346,73 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def render_page_count(self, record):
         from apps.gcd.templatetags.credits import show_page_count
         return show_page_count(record)
+
+
+def _aligned_page_count(page_count, uncertain=None):
+    """
+    Return a page count whose decimal point lines up in a right-aligned
+    column: invisible zeros fill it up to the three decimals a page count
+    can have, and an invisible " ?" stands in for a missing uncertain mark
+    where the column has such marks.
+    """
+    from apps.gcd.templatetags.credits import format_page_count
+    number = format_page_count(page_count)
+    if not number:
+        return '?' if uncertain else ''
+    _, point, decimals = number.partition('.')
+    hidden = ('' if point else '.') + '0' * (3 - len(decimals))
+    if uncertain is False:
+        hidden += ' ?'
+    shown = ' ?' if uncertain else ''
+    if not hidden:
+        return number + shown
+    return format_html('{}<span class="invisible">{}</span>{}', number,
+                       hidden, shown)
+
+
+class SeriesIndexStatusTable(tables.Table):
+    issue = tables.Column(accessor='number', order_by='sort_code',
+                          verbose_name='Issue')
+    page_count = tables.Column(verbose_name='Total Pages', empty_values=(),
+                               attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    # the page sums of a variant are None: their render shows the default
+    indexed_pages = tables.Column(verbose_name='Indexed Pages',
+                                  empty_values=(),
+                                  attrs={'td': {'class':
+                                                TW_COLUMN_ALIGN_RIGHT}})
+    comic_pages = tables.Column(verbose_name='Comic Pages', empty_values=(),
+                                attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    ad_pages = tables.Column(verbose_name='Ad Pages', empty_values=(),
+                             attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    unknown_credits = tables.Column(verbose_name='"?" Credits',
+                                    attrs={'td': {'class':
+                                                  TW_COLUMN_ALIGN_RIGHT}})
+    cover_sequence = tables.BooleanColumn(verbose_name='Cover Sequence',
+                                          yesno='Yes,No', null=True)
+    cover_scan = tables.BooleanColumn(verbose_name='Cover Scan',
+                                      yesno='Yes,No', null=True)
+    other_scans = tables.Column(verbose_name='Other Scans')
+
+    render_issue = SeriesDetailsIssueTable.render_issue
+    value_issue = SeriesDetailsIssueTable.value_issue
+    value_page_count = SeriesDetailsIssueTable.render_page_count
+
+    def render_page_count(self, record):
+        return _aligned_page_count(record.page_count,
+                                   record.page_count_uncertain)
+
+    def render_indexed_pages(self, value):
+        if value is None:
+            # the default of the tables, in line with the units digits
+            return format_html('{}<span class="invisible">.000</span>',
+                               self.default)
+        return _aligned_page_count(value)
+
+    def value_indexed_pages(self, value):
+        from apps.gcd.templatetags.credits import format_page_count
+        if value is None:
+            return None
+        return format_page_count(value)
+
+    render_comic_pages = render_ad_pages = render_indexed_pages
+    value_comic_pages = value_ad_pages = value_indexed_pages
