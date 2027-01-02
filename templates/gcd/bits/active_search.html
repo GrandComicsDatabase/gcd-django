@@ -1,43 +1,46 @@
+{% load i18n %}
 {% load static %}
 
 <div class="bg-blue-100 font-bold">
   <ul class="flex flex-wrap">
     <li><a class="block p-2 text-black cursor-pointer hover:bg-blue-300
       {% if object_name == "Barcode" %}bg-blue-200{% endif %}"
-      hx-get="/barcode/search/">Barcode</a></li>
+      hx-get="/barcode/search/">{% trans "Barcode" %}</a></li>
     <li><a class="block p-2 text-black cursor-pointer hover:bg-blue-300
       {% if object_name == "Characters" %}bg-blue-200{% endif %}"
-      hx-get="/character/search/">Characters</a></li>
+      hx-get="/character/search/">{% trans "Characters" %}</a></li>
     <li><a class="block p-2 text-black cursor-pointer hover:bg-blue-300
       {% if object_name == "Creators" %}bg-blue-200{% endif %}"
-      hx-get="/creator/search/">Creators</a></li>
+      hx-get="/creator/search/">{% trans "Creators" %}</a></li>
     <li><a class="block p-2 text-black cursor-pointer hover:bg-blue-300
       {% if object_name == "Groups" %}bg-blue-200{% endif %}"
-      hx-get="/group/search/">Groups</a></li>
+      hx-get="/group/search/">{% trans "Groups" %}</a></li>
     <li><a class="block p-2 text-black cursor-pointer hover:bg-blue-300
       {% if object_name == "ISBN" %}bg-blue-200{% endif %}"
-      hx-get="/isbn/search/">ISBN</a></li>
+      hx-get="/isbn/search/">{% trans "ISBN" %}</a></li>
     <li><a class="block p-2 text-black cursor-pointer hover:bg-blue-300
       {% if object_name == "Printers" %}bg-blue-200{% endif %}"
-      hx-get="/printer/search/">Printers</a></li>
+      hx-get="/printer/search/">{% trans "Printers" %}</a></li>
     <li><a class="block p-2 text-black cursor-pointer hover:bg-blue-300
       {% if object_name == "Publishers" %}bg-blue-200{% endif %}"
-      hx-get="/publisher/search/">Publishers</a></li>
+      hx-get="/publisher/search/">{% trans "Publishers" %}</a></li>
     <li><a class="block p-2 text-black cursor-pointer hover:bg-blue-300
       {% if object_name == "Story Arcs" %}bg-blue-200{% endif %}"
-      hx-get="/story_arc/search/">Story Arcs</a></li>
+      hx-get="/story_arc/search/">{% trans "Story Arcs" %}</a></li>
   </ul>
 </div>
-<div class="my-2"> <b>Search:</b> &nbsp;
+<div class="my-2"> <b>{% trans "Search:" %}</b> &nbsp;
 <input class="form-control border border-gray-400 px-1" type="text"
-       name="search" placeholder="Begin Typing To Search..."
+       name="search" aria-label="{% trans "Search" %}"
+       placeholder="{% trans "Begin Typing To Search..." %}"
        hx-post="/{{ object_type }}/search/"
        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
        hx-trigger="keyup changed delay:500ms"
        hx-target="#search-results"
        hx-indicator=".htmx-indicator">
   <span class="htmx-indicator">
-    <img class="inline" src="{% static "img/bars.svg" %}" alt=""> Searching...
+    <img class="inline" src="{% static "img/bars.svg" %}" alt="">
+    {% trans "Searching..." %}
    </span>
 </div>
 <table class="table">
