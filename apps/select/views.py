@@ -19,6 +19,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils.datastructures import MultiValueDictKeyError
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext_lazy
 from django import forms
 
 from django_filters import ChoiceFilter, FilterSet, ModelChoiceFilter, \
@@ -1750,9 +1751,13 @@ class CreditTypeFilter(FilterSet):
     the series Creator List, script when none is chosen.
     """
     credit_type = ChoiceFilter(
-      field_name='credit_type_id', label='Credit Type', empty_label=None,
-      choices=[(CREDIT_TYPES[name], name.capitalize()) for name in
-               ('script', 'pencils', 'inks', 'colors', 'letters')])
+      field_name='credit_type_id', label=gettext_lazy('Credit Type'),
+      empty_label=None,
+      choices=[(CREDIT_TYPES['script'], gettext_lazy('Script')),
+               (CREDIT_TYPES['pencils'], gettext_lazy('Pencils')),
+               (CREDIT_TYPES['inks'], gettext_lazy('Inks')),
+               (CREDIT_TYPES['colors'], gettext_lazy('Colors')),
+               (CREDIT_TYPES['letters'], gettext_lazy('Letters'))])
 
     class Meta:
         model = StoryCredit

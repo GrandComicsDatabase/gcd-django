@@ -30,6 +30,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _, gettext_lazy, ngettext
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -2731,9 +2732,26 @@ def series_creators(request, series_id, creator_names=False):
     return generic_sortable_list(request, creators, table, template, context)
 
 
+# The heading of the runs page for each credit type, one whole sentence
+# each, so that a translation is free in its order and its grammar.
+_RUNS_HEADINGS = {
+  CREDIT_TYPES['script']: gettext_lazy(
+    'of the script credits on the main stories of %(series)s'),
+  CREDIT_TYPES['pencils']: gettext_lazy(
+    'of the pencils credits on the main stories of %(series)s'),
+  CREDIT_TYPES['inks']: gettext_lazy(
+    'of the inks credits on the main stories of %(series)s'),
+  CREDIT_TYPES['colors']: gettext_lazy(
+    'of the colors credits on the main stories of %(series)s'),
+  CREDIT_TYPES['letters']: gettext_lazy(
+    'of the letters credits on the main stories of %(series)s'),
+}
+
+
 class SeriesRunsTable(tables.Table):
     """Runs of a series: consecutive issues with the same creators."""
-    issues = tables.Column(verbose_name='Issues', orderable=False)
+    issues = tables.Column(verbose_name=gettext_lazy('Issues'),
+                           orderable=False)
     no_export = True
 
     def __init__(self, *args, credit_name, **kwargs):
@@ -2752,10 +2770,10 @@ class SeriesRunsTable(tables.Table):
     def render_creators(self, value):
         """Link the creators of the run, or say why there are none."""
         if value is None:
-            return 'no main story'
+            return _('no main story')
         return format_html_join(', ', '<a href="{}">{}</a>', (
           (urlresolvers.reverse('show_creator', args=[creator]), name)
-          for creator, name in value.items())) or 'no linked credit'
+          for creator, name in value.items())) or _('no linked credit')
 
 
 def _creator_runs(issues, credits):
@@ -2792,8 +2810,8 @@ def series_runs(request, series_id):
     # the form is checked before its value is read; a value outside the
     # five has no cleaned value, so the page stops here, before the credits
     filter.is_valid()
-    credit_name = dict(filter.form.fields['credit_type'].choices)[
-      int(filter.form.cleaned_data['credit_type'])]
+    credit_type = int(filter.form.cleaned_data['credit_type'])
+    credit_name = dict(filter.form.fields['credit_type'].choices)[credit_type]
     story_credits = filter.qs.order_by(
       'creator__creator__sort_name', 'creator__creator_id').values_list(
       'story_id', 'creator__creator_id', 'creator__creator__gcd_official_name')
@@ -2802,14 +2820,14 @@ def series_runs(request, series_id):
         credits.setdefault(story, {})[creator] = name
     runs = _creator_runs(issues, credits)
     context = {
-        'item_name': 'run',
-        'plural_suffix': 's',
-        'heading': mark_safe('of the %s credits on the main stories of %s'
-                             % (credit_name.lower(),
-                                series.full_name_with_link(publisher=True))),
-        'result_disclaimer': 'A run is a sequence of issues with the same '
-                             'creators on the longest comic story; variants '
-                             'are left out.' + MIGRATE_DISCLAIMER,
+        # the plural is in the word itself, by the rule of the language
+        'item_name': ngettext('run', 'runs', len(runs)),
+        'plural_suffix': '',
+        'heading': mark_safe(_RUNS_HEADINGS[credit_type] % {
+          'series': series.full_name_with_link(publisher=True)}),
+        'result_disclaimer': _(
+          'A run is a sequence of issues with the same creators on the '
+          'longest comic story; variants are left out.') + MIGRATE_DISCLAIMER,
         'filter': filter,
     }
     table = SeriesRunsTable(runs, credit_name=credit_name,
