@@ -343,6 +343,8 @@ def export_collection(request, collection_id):
         export_data.append("grade")
     if collection.own_used:
         export_data.append("own")
+        # the same in every language, as all column names
+        field_header_map["own"] = "ownership"
     if collection.acquisition_date_used:
         export_data.append("acquisition_date")
     if collection.sell_date_used:
@@ -848,17 +850,27 @@ def edit_collection_items(request, collection_id):
         edit_form = CollectionItemsForm(collector, collection=collection,
                                         items=items)
 
-    help_text = _('<h3>This is new functionality being <b>TESTED</b>.</h3>'
-                  'You can edit the selected %(count)d items from the '
-                  'collection %(collection)s. '
-                  'You can change the values of the fields and save them. '
-                  '</p><p>Values already set for an item will not be changed. '
-                  '<br><b>Only</b> if all items have the <b>same value</b> '
-                  'for a field, the value of that field is pre-filled, and '
-                  'changing it will <b>override</b> the value for all '
-                  'selected items.') % {'count': items.count(),
-                                        'collection':
-                                        esc(collection.name)}
+    count = items.count()
+    help_text = ngettext(
+      '<h3>This is new functionality being <b>TESTED</b>.</h3>'
+      'You can edit the selected %(count)d item from the '
+      'collection %(collection)s. '
+      'You can change the values of the fields and save them. '
+      '</p><p>Values already set for an item will not be changed. '
+      '<br><b>Only</b> if all items have the <b>same value</b> '
+      'for a field, the value of that field is pre-filled, and '
+      'changing it will <b>override</b> the value for all '
+      'selected items.',
+      '<h3>This is new functionality being <b>TESTED</b>.</h3>'
+      'You can edit the selected %(count)d items from the '
+      'collection %(collection)s. '
+      'You can change the values of the fields and save them. '
+      '</p><p>Values already set for an item will not be changed. '
+      '<br><b>Only</b> if all items have the <b>same value</b> '
+      'for a field, the value of that field is pre-filled, and '
+      'changing it will <b>override</b> the value for all '
+      'selected items.',
+      count) % {'count': count, 'collection': esc(collection.name)}
 
     return render(request, generic_form_template(request),
                   {'form': edit_form,
