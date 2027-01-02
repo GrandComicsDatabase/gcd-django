@@ -3149,18 +3149,22 @@ def series_reprints(request, series_id):
     """
     series = get_gcd_object(Series, series_id)
     # the table reads the reprinted issues of the rows that it shows; of
-    # each issue it shows the number and the variant name (the series is
-    # read too, as Django gives the issues of a series their series)
+    # each issue it shows the name, made of the fields read here (the
+    # series is read too, as Django gives the issues of a series their
+    # series)
     issues = series.active_issues().filter(Exists(
       Reprint.objects.filter(target_issue=OuterRef('pk'),
-                             origin_issue__deleted=False))).only(
-      'number', 'variant_name', 'series')
+                             origin_issue__deleted=False))).select_related(
+      'variant_of').only(
+      'number', 'title', 'volume', 'display_volume_with_number',
+      'volume_not_printed', 'variant_name', 'variant_of__id', 'series')
 
     context = {
         'item_name': 'issue',
         'plural_suffix': 's',
-        'heading': mark_safe('of %s that reprint other issues' %
-                             series.full_name_with_link(publisher=True)),
+        'heading': mark_safe(
+          _('of %(series)s with reprints from other issues') %
+          {'series': series.full_name_with_link(publisher=True)}),
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = SeriesReprintsTable(issues, template_name=TW_SORT_TABLE_TEMPLATE,

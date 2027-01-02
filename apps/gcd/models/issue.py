@@ -13,7 +13,7 @@ from django.utils.encoding import force_str
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html, format_html_join
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy
 import django.urls as urlresolvers
 
 import django_tables2 as tables
@@ -1512,24 +1512,30 @@ class SeriesReprintsTable(tables.Table):
     grouped by their series.
     """
     issue = tables.Column(accessor='number', order_by='sort_code',
-                          verbose_name='Issue')
-    reprints = tables.Column(verbose_name='Reprints From', empty_values=(),
-                             orderable=False)
+                          verbose_name=gettext_lazy('Issue'))
+    reprints = tables.Column(verbose_name=gettext_lazy('Reprints From'),
+                             empty_values=(), orderable=False)
 
     render_issue = SeriesDetailsIssueTable.render_issue
-    value_issue = SeriesDetailsIssueTable.value_issue
 
     def __init__(self, *args, **kwargs):
         """Start with no reprinted issues read."""
         super().__init__(*args, **kwargs)
         self._reprinted = {}
 
+    def value_issue(self, record):
+        """
+        The name of the issue in the Issue column and in the downloads,
+        made as reprinted_issues names the issues of the other column.
+        """
+        return record.issue_page_descriptor or record.number
+
     def _origins(self, record, records):
         """
         The issues that the record reprints, grouped by their series. At
         the first record not yet read, those of all the records are read
         together: the rows of the shown page, or all the rows for a
-        download.
+        download. Only then are the records listed.
         """
         if record.pk not in self._reprinted:
             target_ids = [row.pk for row in records]
@@ -1545,8 +1551,7 @@ class SeriesReprintsTable(tables.Table):
                      ', '.join(absolute_url(issue, descriptor=esc(number))
                                for issue, number in issues))
           for series, issues in self._origins(
-            record, [row.record for row in self.page.object_list]
-            if hasattr(self, 'page') else self.data)))
+            record, (row.record for row in self.paginated_rows))))
 
     def value_reprints(self, record):
         """The series and their issues as text, for the downloads."""
