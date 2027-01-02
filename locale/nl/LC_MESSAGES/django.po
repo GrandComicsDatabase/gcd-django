@@ -165,7 +165,7 @@ msgstr "Bedankt voor het gebruik van onze website!"
 #: apps/indexer/templates/indexer/password_reset_email.html:12
 #, python-format
 msgid "The %(site_name)s team"
-msgstr "Het %(site_name)s Team"
+msgstr "Het %(site_name)s-team"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_form.html:11
@@ -316,13 +316,13 @@ msgstr "De gekozen serie loopt niet meer."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1152
 msgid "Reading order saved."
-msgstr "Leesvolgorde opgeslagen."
+msgstr "Leeslijst opgeslagen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1183
 #, python-format
 msgid "Reading Order <b>%s</b> deleted."
-msgstr "Leesvolgorde <b>%s</b> verwijderd."
+msgstr "Leeslijst <b>%s</b> verwijderd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1417
@@ -394,7 +394,7 @@ msgid ""
 "Enter an explanation in the comment field before selecting "
 "<strong>{send_back}</strong>."
 msgstr ""
-"Geef een toelichting in het commentaarveld voordat je "
+"Geef een toelichting in het reactieveld voordat je "
 "<strong>{send_back}</strong> kiest."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -653,13 +653,13 @@ msgstr "Verschijningsdatum"
 #: templates/gcd/bits/issue_data.html:25
 #: templates/gcd/bits/tw_issue_data.html:45
 msgid "Publisher's Age Guidelines"
-msgstr "Leeftijdsadvies van de uitgever"
+msgstr "Leeftijdsaanduiding van de uitgever"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/issue_data.html:29
 #: templates/gcd/bits/tw_issue_data.html:49
 msgid "Indicia&nbsp;/&nbsp;Colophon Publisher"
-msgstr "Uitgever&nbsp;volgens&nbsp;colofon"
+msgstr "Officiële&nbsp;uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/issue_data.html:32
@@ -1146,7 +1146,7 @@ msgstr "Dit deel is uit de GCD verwijderd."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:122
 msgid "See its change history."
-msgstr "Bekijk de veranderingsgeschiedenis van dit deel."
+msgstr "Bekijk de wijzigingsgeschiedenis van dit deel."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:133
@@ -1222,7 +1222,7 @@ msgstr "Verkoopdatum: "
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:171
 msgid "My rating: "
-msgstr "Mijn waardering: "
+msgstr "Mijn beoordeling: "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_series.html:13
@@ -1312,7 +1312,7 @@ msgstr ""
 "              Markeer daarin de delen die je in een collectie wilt "
 "importeren; van varianten wil je bijvoorbeeld\n"
 "              waarschijnlijk maar één exemplaar toevoegen. Na een klik op "
-"'Select issues' kun je\n"
+"'Delen selecteren' kun je\n"
 "              een collectie kiezen en de import bevestigen.</p>\n"
 "\n"
 "              <p>Om technische redenen kun je niet meer dan 500 regels per "
@@ -1321,20 +1321,20 @@ msgstr ""
 "\n"
 "              <p>Je kunt een csv-bestand importeren waarin elke regel de "
 "velden voor één deel bevat, gescheiden door tabs.\n"
-"              Het eerste veld is de naam van de serie, het tweede het "
-"nummer van het deel.\n"
-"              Een derde veld voor de naam van de uitgever en een vierde "
-"voor de taalcode zijn optioneel.</p>\n"
+"              Het eerste veld is de naam van de serie, het tweede het nummer "
+"van het deel.\n"
+"              Een derde veld voor de naam van de uitgever en een vierde voor "
+"de taalcode zijn optioneel.</p>\n"
 "\n"
-"              <p>Je kunt ook proberen een exportbestand van "
-"comicbookdb.com te importeren; dat wordt herkend aan een eerste regel die "
-"begint met \"Title,Issue Number,Issue Name\".\n"
+"              <p>Je kunt ook proberen een exportbestand van comicbookdb.com "
+"te importeren; dat wordt herkend aan een eerste regel die begint met "
+"\"Title,Issue Number,Issue Name\".\n"
 "              De naam van de serie, het nummer van het deel, de naam van de "
 "uitgever en het beginjaar van de serie worden uit de geëxporteerde lijsten "
 "gehaald.\n"
 "              Let op: namen van uitgevers moeten vóór een import misschien "
-"met zoeken-en-vervangen worden aangepast; enkele uitgevers (bijv. DC, "
-"Image) worden door de code afgehandeld.\n"
+"met zoeken-en-vervangen worden aangepast; enkele uitgevers (bijv. DC, Image) "
+"worden door de code afgehandeld.\n"
 "              Ook sommige namen van series moeten in het te importeren "
 "bestand met zoeken-en-vervangen worden aangepast, net als Annuals.</p>\n"
 "            "
@@ -1377,17 +1377,17 @@ msgstr ""
 #: templates/mycomics/reading_order.html:21
 #: templates/mycomics/reading_order_item.html:39
 msgid "Remove issue from reading order "
-msgstr "Deel verwijderen uit leesvolgorde "
+msgstr "Deel verwijderen uit leeslijst "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/reading_order.html:42
 msgid "Reading Order"
-msgstr "Leesvolgorde"
+msgstr "Leeslijst"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/reading_order_item.html:81
 msgid "Delete from reading order"
-msgstr "Uit leesvolgorde verwijderen"
+msgstr "Uit leeslijst verwijderen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/reading_order_item.html:98
@@ -1545,7 +1545,7 @@ msgstr "Scenario"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Pencils"
-msgstr "Tekeningen"
+msgstr "Potloodtekeningen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Inks"
@@ -1557,7 +1557,7 @@ msgstr "Inkleuring"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Letters"
-msgstr "Belettering"
+msgstr "Lettering"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Characters"
@@ -1589,7 +1589,7 @@ msgstr "ISBN"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Barcode"
-msgstr "Streepjescode"
+msgstr "Barcode"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[no name]"
@@ -1753,7 +1753,7 @@ msgstr "ISBN"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(name)s [generic]"
-msgstr "%(name)s [algemeen]"
+msgstr "%(name)s [generiek]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -1777,11 +1777,11 @@ msgstr "Merken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia / Colophon Publishers"
-msgstr "Uitgevers volgens colofon"
+msgstr "Officiële uitgeversnamen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia / Colophon Publisher"
-msgstr "Uitgever volgens colofon"
+msgstr "Officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Parent Publisher"
@@ -2048,7 +2048,7 @@ msgstr "geen paginatelling"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "numbering continues with %(number)s from %(issue)s"
-msgstr "nummering gaat verder met %(number)s vanaf %(issue)s"
+msgstr "nummering gaat verder met %(number)s in aansluiting op %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2058,7 +2058,7 @@ msgstr "nummering gaat verder met %(number)s vanuit %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "numbering continues from %(issue)s"
-msgstr "nummering loopt door vanaf %(issue)s"
+msgstr "nummering loopt door in aansluiting op %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2088,7 +2088,7 @@ msgstr "nummering gaat verder in %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues with %(number)s from %(issue)s"
-msgstr "subnummering gaat verder met %(number)s vanaf %(issue)s"
+msgstr "subnummering gaat verder met %(number)s in aansluiting op %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2098,7 +2098,7 @@ msgstr "subnummering gaat verder met %(number)s vanuit %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues from %(issue)s"
-msgstr "subnummering loopt door vanaf %(issue)s"
+msgstr "subnummering loopt door in aansluiting op %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2128,12 +2128,12 @@ msgstr "subnummering gaat verder in %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(issue)s"
-msgstr "samengevoegd met %(number)s van %(issue)s"
+msgstr "samengevoegd vanuit %(issue)s, verder met %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(series)s"
-msgstr "samengevoegd met %(number)s van %(series)s"
+msgstr "samengevoegd vanuit %(series)s, verder met %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2231,7 +2231,7 @@ msgstr "[EXTRA]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[none printed]"
-msgstr "[niets gedrukt]"
+msgstr "[niet gedrukt]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[ADDED]"
@@ -2267,7 +2267,7 @@ msgstr "Merkgroep toegevoegd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Publisher added"
-msgstr "Uitgever volgens colofon toegevoegd"
+msgstr "Officiële uitgeversnaam toegevoegd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Printer added"
@@ -2379,7 +2379,7 @@ msgstr "Merkgroep verwijderd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Publisher deleted"
-msgstr "Uitgever volgens colofon verwijderd"
+msgstr "Officiële uitgeversnaam verwijderd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Printer deleted"
@@ -2471,7 +2471,7 @@ msgstr "Samenvatting"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Issue After"
-msgstr "Deel hierna toevoegen"
+msgstr "Deel toevoegen na"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Award Name"
@@ -2535,7 +2535,7 @@ msgstr "Kleur"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Name"
-msgstr "Creditnaam"
+msgstr "Omschrijving van de credit"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Type"
@@ -2651,7 +2651,7 @@ msgstr "Van verhaallijn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Generic"
-msgstr "Algemeen"
+msgstr "Generiek"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Given Name"
@@ -2663,7 +2663,7 @@ msgstr "Universum van de groep"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has About Comics"
-msgstr "Bevat over strips"
+msgstr "Bevat teksten over strips"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has Barcode"
@@ -2703,11 +2703,11 @@ msgstr "Imprint"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In Script"
-msgstr "In schrift"
+msgstr "Schriftsoort"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Printer Not Printed"
-msgstr "Drukker volgens colofon niet gedrukt"
+msgstr "Naam van drukker volgens colofon niet afgedrukt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Printer Sourced By"
@@ -2715,7 +2715,7 @@ msgstr "Bron van drukker volgens colofon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Publisher Not Printed"
-msgstr "Uitgever volgens colofon niet gedrukt"
+msgstr "Officiële uitgeversnaam niet gedrukt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence Link"
@@ -2731,7 +2731,7 @@ msgstr "Is vermeld"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current?"
-msgstr "Actueel?"
+msgstr "Lopend?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Death"
@@ -2743,7 +2743,7 @@ msgstr "Flashback"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Master"
-msgstr "Is hoofdexemplaar"
+msgstr "Is hoofduitgever"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Official Name"
@@ -2763,7 +2763,7 @@ msgstr "Is eenmalige uitgave"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Sourced"
-msgstr "Is met bron"
+msgstr "Heeft een bron"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Leading Article"
@@ -2923,19 +2923,19 @@ msgstr "School"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began"
-msgstr "Beginjaar school"
+msgstr "Beginjaar op de school"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began Uncertain"
-msgstr "Beginjaar school onzeker"
+msgstr "Beginjaar op de school onzeker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended"
-msgstr "Eindjaar school"
+msgstr "Eindjaar op de school"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended Uncertain"
-msgstr "Eindjaar school onzeker"
+msgstr "Eindjaar op de school onzeker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed As"
@@ -2999,7 +2999,7 @@ msgstr "Naar verhaallijn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "Volgopmerkingen"
+msgstr "Opmerkingen over de opeenvolging"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -3027,7 +3027,7 @@ msgstr "Volume niet gedrukt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Whos Who"
-msgstr "Wie is wie"
+msgstr "Who's Who"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Urls"
@@ -3190,15 +3190,15 @@ msgstr[1] "groepen"
 msgctxt "items of a list"
 msgid "indicia / colophon publisher"
 msgid_plural "indicia / colophon publishers"
-msgstr[0] "uitgever volgens colofon"
-msgstr[1] "uitgevers volgens colofon"
+msgstr[0] "officiële uitgeversnaam"
+msgstr[1] "officiële uitgeversnamen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "indicia publisher"
 msgid_plural "indicia publishers"
-msgstr[0] "uitgever volgens colofon"
-msgstr[1] "uitgevers volgens colofon"
+msgstr[0] "officiële uitgeversnaam"
+msgstr[1] "officiële uitgeversnamen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
@@ -3356,7 +3356,7 @@ msgstr "drukker volgens colofon"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "kind of record"
 msgid "indicia publisher"
-msgstr "uitgever volgens colofon"
+msgstr "officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "kind of record"
@@ -3409,7 +3409,7 @@ msgstr "Willekeurige omslag van de uitgever"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Random Cover from Indicia Publisher"
-msgstr "Willekeurige omslag van de uitgever volgens colofon"
+msgstr "Willekeurige omslag bij de officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Random Cover from Brand"
@@ -3455,7 +3455,7 @@ msgstr "Beeldmerken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Publishers"
-msgstr "Uitgevers volgens colofon"
+msgstr "Officiële uitgeversnamen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series Bonds"
@@ -4256,7 +4256,7 @@ msgstr "Profiel bewerken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ongoing Reservations"
-msgstr "Lopende reserveringen"
+msgstr "Doorlopende reserveringen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Registration"
@@ -4388,7 +4388,7 @@ msgstr "Je bericht is verzonden."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Welcome to the %(site_name)s!"
-msgstr "Welkom bij %(site_name)s!"
+msgstr "Welkom bij de %(site_name)s!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4642,7 +4642,7 @@ msgstr "Uitloggen is niet mogelijk omdat je niet bent ingelogd."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Hello from the %(site)s!"
-msgstr "Hallo van %(site)s!"
+msgstr "Hallo van de %(site)s!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4695,16 +4695,16 @@ msgid_plural ""
 "\n"
 "within the next %(days)d days."
 msgstr[0] ""
-"We hebben een aanvraag ontvangen voor een account met dit e-mail-\n"
-"adres.  Als je inderdaad een account bij ons hebt geregistreerd,\n"
+"We hebben een aanvraag ontvangen voor een account met dit\n"
+"e-mailadres.  Als je inderdaad een account bij ons hebt geregistreerd,\n"
 "bevestig je account dan via:\n"
 "\n"
 "%(url)s\n"
 "\n"
 "binnen %(days)d dag."
 msgstr[1] ""
-"We hebben een aanvraag ontvangen voor een account met dit e-mail-\n"
-"adres.  Als je inderdaad een account bij ons hebt geregistreerd,\n"
+"We hebben een aanvraag ontvangen voor een account met dit\n"
+"e-mailadres.  Als je inderdaad een account bij ons hebt geregistreerd,\n"
 "bevestig je account dan via:\n"
 "\n"
 "%(url)s\n"
@@ -4982,7 +4982,7 @@ msgstr "aanschafdatum tonen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell data"
-msgstr "verkoopgegevens tonen"
+msgstr "verkoopdatum tonen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
@@ -5240,7 +5240,7 @@ msgstr "Leeslijst bewerken: %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the owner of a reading order can add issues to it."
-msgstr "Alleen de eigenaar van een leesvolgorde kan er delen aan toevoegen."
+msgstr "Alleen de eigenaar van een leeslijst kan er delen aan toevoegen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5249,7 +5249,7 @@ msgid ""
 "href='%(link_new)s'>%(name_new)s</a> reading order."
 msgstr ""
 "Een kopie van leeslijst <a href='%(link)s'>%(name)s</a> is toegevoegd als "
-"leesvolgorde <a href='%(link_new)s'>%(name_new)s</a>."
+"leeslijst <a href='%(link_new)s'>%(name_new)s</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5258,7 +5258,7 @@ msgid ""
 "href='%(list_link)s'>%(list)s</a> reading order."
 msgstr ""
 "Verhaallijn <a href='%(link)s'>%(story_arc)s</a> is toegevoegd aan je "
-"leesvolgorde <a href='%(list_link)s'>%(list)s</a>."
+"leeslijst <a href='%(list_link)s'>%(list)s</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5266,7 +5266,7 @@ msgid ""
 "Issue <a href='%(link)s'>%(issue)s</a> was added to your <a "
 "href='%(list_link)s'>%(list)s</a> reading order."
 msgstr ""
-"Deel <a href='%(link)s'>%(issue)s</a> is toegevoegd aan je leesvolgorde <a "
+"Deel <a href='%(link)s'>%(issue)s</a> is toegevoegd aan je leeslijst <a "
 "href='%(list_link)s'>%(list)s</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5277,7 +5277,7 @@ msgstr "Item van leeslijst bewerken: %(issue)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(id)d is not the ID of a valid %(target)s"
-msgstr "%(id)d is niet de ID van een geldige %(target)s"
+msgstr "%(id)d is geen geldige ID voor: %(target)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5289,8 +5289,8 @@ msgid ""
 "The numeric database ID of a series that does not already have an ongoing "
 "reservation"
 msgstr ""
-"De numerieke databank-ID van een serie waarvoor nog geen lopende reservering "
-"bestaat"
+"De numerieke databank-ID van een serie waarvoor nog geen doorlopende "
+"reservering bestaat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5406,7 +5406,9 @@ msgstr "In de westerse cultuur meestal \"achternaam, voornaam\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character names with existing credits cannot be removed."
-msgstr "Personagenamen met bestaande credits kunnen niet worden verwijderd."
+msgstr ""
+"Personagenamen die al in verhalen worden gebruikt, kunnen niet worden "
+"verwijderd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5437,7 +5439,9 @@ msgstr "Selecteer eventueel het universum waaruit het personage afkomstig is."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group names with existing credits cannot be removed."
-msgstr "Groepsnamen met bestaande credits kunnen niet worden verwijderd."
+msgstr ""
+"Groepsnamen die al in verhalen worden gebruikt, kunnen niet worden "
+"verwijderd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5555,7 +5559,7 @@ msgstr "Nieuwe maker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comments"
-msgstr "Commentaar"
+msgstr "Reacties"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The name already belongs to this creator."
@@ -5576,7 +5580,8 @@ msgid ""
 "creator, discard this change and move the name again."
 msgstr ""
 "Deze naam gaat naar {creator}, dus dit veld kan niet worden gewijzigd. Voor "
-"een andere maker verwerp je deze verandering en verplaats je de naam opnieuw."
+"een andere maker gooi je deze verandering weg en verplaats je de naam "
+"opnieuw."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signature"
@@ -5600,7 +5605,9 @@ msgstr "Eindjaar onzeker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature names with existing credits cannot be removed."
-msgstr "Featurenamen met bestaande credits kunnen niet worden verwijderd."
+msgstr ""
+"Featurenamen die al in verhalen worden gebruikt, kunnen niet worden "
+"verwijderd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5638,13 +5645,13 @@ msgstr "Selecteer een bestand als je de bestaande afbeelding wilt vervangen."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Either mark the feature logo as generic or upload an image, not both."
 msgstr ""
-"Markeer het featurelogo als algemeen of upload een afbeelding, niet allebei."
+"Markeer het featurelogo als generiek of upload een afbeelding, niet allebei."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature logo image exists, cannot mark the feature logo as generic."
 msgstr ""
 "Er bestaat een afbeelding van het featurelogo, het featurelogo kan niet als "
-"algemeen worden gemarkeerd."
+"generiek worden gemarkeerd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature logo image"
@@ -5660,7 +5667,7 @@ msgid ""
 "presented on the story, without recording a specific visual appearance of "
 "the name."
 msgstr ""
-"Een algemeen featurelogo legt de gedrukte naam van een feature vast zoals "
+"Een generiek featurelogo legt de gedrukte naam van een feature vast zoals "
 "die bij het verhaal staat, zonder een specifiek uiterlijk van de naam vast "
 "te leggen."
 
@@ -5829,7 +5836,7 @@ msgstr "Vink bij weken hieronder de weekdagen aan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "On weekdays"
-msgstr "Op weekdagen"
+msgstr "Op deze dagen van de week"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5863,7 +5870,8 @@ msgstr "Maandnamen"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The twelve month names as printed, January first, separated by commas."
 msgstr ""
-"De twaalf maandnamen zoals gedrukt, januari eerst, gescheiden door komma's."
+"De twaalf maandnamen zoals gedrukt, te beginnen met januari, gescheiden door "
+"komma's."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5882,7 +5890,8 @@ msgstr "Voer ook de dag in, als JJJJ-MM-DD: de datums hebben die nodig."
 #, python-format
 msgid "The weekday of this date (%s) is not ticked in On weekdays."
 msgstr ""
-"De weekdag van deze datum (%s) is niet aangevinkt bij \"Op weekdagen\"."
+"De weekdag van deze datum (%s) is niet aangevinkt bij \"Op deze dagen van de "
+"week\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -6225,7 +6234,7 @@ msgid ""
 "A generic signature is used to record the text of a signature without being "
 "specific about the individual visual form."
 msgstr ""
-"Een algemene handtekening legt de tekst van een handtekening vast zonder de "
+"Een generieke handtekening legt de tekst van een handtekening vast zonder de "
 "afzonderlijke visuele vorm te specificeren."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6383,7 +6392,7 @@ msgid ""
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
 "Geeft de aard van deze publicatie als serie (of niet-serie) aan, zoals "
-"doorlopende serie, beperkte serie, miniserie, maxiserie, one-shot, graphic "
+"ongoing series, limited series, miniseries, maxiseries, one-shot, graphic "
 "novel.  \"was ongoing series\" kan worden gebruikt als de publicatie is "
 "gestaakt."
 
@@ -6504,11 +6513,11 @@ msgstr "Volume bij nummer tonen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia/colophon publisher"
-msgstr "Uitgever volgens colofon"
+msgstr "Officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia/colophon pub. not printed"
-msgstr "Uitgever volgens colofon niet gedrukt"
+msgstr "Officiële uitgeversnaam niet gedrukt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year on sale"
@@ -6648,7 +6657,7 @@ msgstr ""
 "Vink aan om de site het volume als deel van het deelnummer te laten tonen.  "
 "Bij bijvoorbeeld volume \"2\" en deelnummer \"1\" toont de site met dit "
 "vakje aangevinkt \"v2#1\" in plaats van alleen \"1\" in de statusrasters en "
-"deellijsten van de serie."
+"lijsten met delen van de serie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6849,10 +6858,10 @@ msgid ""
 "<i>variant with cover artwork different to base</i> (Artwork Difference)."
 msgstr ""
 "Kies uit <i>variant waarvan zowel de omslagtekening als de omslagscan gelijk "
-"is aan het basisdeel</i> (No Difference), <i>variant met een andere "
-"omslagscan, maar dezelfde omslagtekening als het basisdeel</i> (Only Scan "
-"Difference) en <i>variant met een andere omslagtekening dan het "
-"basisdeel</i> (Artwork Difference)."
+"is aan het basisdeel</i> (Geen verschil), <i>variant met een andere "
+"omslagscan, maar dezelfde omslagtekening als het basisdeel</i> (Alleen een "
+"andere scan) en <i>variant met een andere omslagtekening dan het "
+"basisdeel</i> (Ander artwork)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -6893,7 +6902,7 @@ msgid ""
 "’ Also a linebreak is not allowed."
 msgstr ""
 "De volgende tekens zijn niet toegestaan in een trefwoord: < > { } : / \\ | @ "
-", � Ook een regeleinde is niet toegestaan."
+", ’ Ook een regeleinde is niet toegestaan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A keyword cannot be longer than 100 characters."
@@ -7174,7 +7183,7 @@ msgid ""
 "(note: indicia publishers, brand groups, brand uses and comics series with a "
 "year before %(year)d: %(total)d)"
 msgstr ""
-"(let op: uitgevers volgens colofon, merkgroepen, merkgebruiken en "
+"(let op: officiële uitgeversnamen, merkgroepen, gebruik van beeldmerken en "
 "stripseries met een jaar vóór %(year)d: %(total)d)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -7183,7 +7192,7 @@ msgid ""
 "(note: indicia publishers, brand groups, brand uses and comics series with a "
 "year after %(year)d: %(total)d)"
 msgstr ""
-"(let op: uitgevers volgens colofon, merkgroepen, merkgebruiken en "
+"(let op: officiële uitgeversnamen, merkgroepen, gebruik van beeldmerken en "
 "stripseries met een jaar na %(year)d: %(total)d)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -7196,11 +7205,11 @@ msgstr "Nieuwe uitgever indienen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Indicia / Colophon Publisher"
-msgstr "Uitgever volgens colofon toevoegen"
+msgstr "Officiële uitgeversnaam toevoegen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Indicia / Colophon Publisher"
-msgstr "Nieuwe uitgever volgens colofon indienen"
+msgstr "Nieuwe officiële uitgeversnaam indienen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Brand Group"
@@ -7535,7 +7544,7 @@ msgstr "merk"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "indicia_publisher"
-msgstr "uitgever volgens colofon"
+msgstr "officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7829,7 +7838,7 @@ msgid ""
 "it again from the form of the sequence."
 msgstr ""
 "De personages van het onderdeel zijn gewijzigd sinds deze pagina werd "
-"geopend. Open ze opnieuw vanuit het formulier van het onderdeel."
+"geopend. Open de pagina opnieuw vanuit het formulier van het onderdeel."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Awards"
@@ -7841,7 +7850,7 @@ msgstr "Handtekeningen van makers"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Brand Uses"
-msgstr "Merkgebruiken"
+msgstr "Gebruik van beeldmerken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Printers"
@@ -8430,7 +8439,7 @@ msgstr ""
 "Dit is een geheime stemming; om de geheimhouding te bewaren houdt het "
 "stemsysteem geen directe koppelingen bij tussen stemmers en stemmen. Je "
 "ontvangt een e-mail die je stem bevestigt, met gegevens waarmee de "
-"stemleiding je stem kan herkennen als er een probleem mee is."
+"stembeheerder je stem kan herkennen als er een probleem mee is."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Your current vote:"
@@ -9023,7 +9032,7 @@ msgstr "Naam van beeldmerk"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:88
 msgid "Indicia Publisher Name"
-msgstr "Naam van uitgever volgens colofon"
+msgstr "Officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_order.html:5
@@ -9360,11 +9369,11 @@ msgstr "Eerst gepubliceerd in:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including specifications"
-msgstr "Lijst van delen, inclusief specificaties"
+msgstr "Lijst van delen, inclusief specialisaties"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including generalisations"
-msgstr "Lijst van delen, inclusief generalisaties"
+msgstr "Lijst van delen, inclusief veralgemeningen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Characters Appeared With"
@@ -9549,7 +9558,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The site was busy and changed nothing. Try again."
-msgstr "De site was bezet en heeft niets gewijzigd. Probeer het opnieuw."
+msgstr "De site was te druk en heeft niets gewijzigd. Probeer het opnieuw."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -9629,7 +9638,7 @@ msgstr "Handtekeningen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "generic"
-msgstr "algemeen"
+msgstr "generiek"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Awards for Issues:"
@@ -9757,7 +9766,7 @@ msgstr "Naam van werkgever:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Role:"
-msgstr "Functie:"
+msgstr "Rol bij het werk:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Years:"
@@ -9955,7 +9964,7 @@ msgstr "Drukker volgens colofon toevoegen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia / Colophon Publishers:"
-msgstr "Uitgevers volgens colofon:"
+msgstr "Officiële uitgeversnamen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's Brand Groups:"
@@ -9991,7 +10000,7 @@ msgstr "Geen series gevonden."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Indicia / Colophon Publisher"
-msgstr "Uitgever volgens colofon toevoegen"
+msgstr "Officiële uitgeversnaam toevoegen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Publisher's Brand Group"
@@ -10123,11 +10132,11 @@ msgstr "zonder gegevens over uitgeversmerk"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Publishers:"
-msgstr "Uitgevers volgens colofon:"
+msgstr "Officiële uitgeversnamen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "without indicia publisher data"
-msgstr "zonder gegevens over uitgever volgens colofon"
+msgstr "zonder gegevens over officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Awards:"
@@ -10135,7 +10144,7 @@ msgstr "Prijzen:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Volgen:"
+msgstr "Opeenvolging:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -10168,7 +10177,7 @@ msgstr "Zie onze <a href=\"%(url)s\">documentatie</a> voor meer details."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Image Resources Status"
-msgstr "Status van afbeeldingsbronnen"
+msgstr "Status van het beeldmateriaal"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Issues"
@@ -10180,11 +10189,11 @@ msgstr "Delen herordenen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Edit Series Bonds"
-msgstr "Serieverbindingen bewerken"
+msgstr "Serieverbanden bewerken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Series Bond"
-msgstr "Serieverbinding toevoegen"
+msgstr "Serieverband toevoegen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reserve Upcoming Issues"
@@ -10464,7 +10473,7 @@ msgid ""
 "change</a>."
 msgstr ""
 "Gebruik dit zoekresultaat voor een <a "
-"href=\"%(bulk_edit)s?%(query_string)s\">bulkverandering</a>."
+"href=\"%(bulk_edit)s?%(query_string)s\">bulkwijziging</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -10523,7 +10532,7 @@ msgstr "Merkgroep"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Parent"
-msgstr "Bovenliggend"
+msgstr "Moederuitgever"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "#&nbsp;Issues"
@@ -10547,11 +10556,11 @@ msgstr "Groep"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Publisher"
-msgstr "Uitgever volgens colofon"
+msgstr "Officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate?"
-msgstr "Surrogaat?"
+msgstr "Vervangende uitgever?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Yes,-"
@@ -10581,7 +10590,7 @@ msgstr "Statistieken van strips verschenen in %(object_link)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Statistics for comics in %(object_link)s"
-msgstr "Statistieken van strips in %(object_link)s"
+msgstr "Statistieken van strips in het %(object_link)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10653,8 +10662,8 @@ msgid ""
 "    Untick the box to withdraw the link."
 msgstr ""
 "Wil je een privécollectie alleen aan sommige mensen laten zien,\n"
-"    bewerk ze dan en vink \"Collection can be viewed by anyone with its "
-"secret link\" aan.\n"
+"    bewerk ze dan en vink \"De collectie kan door iedereen met de geheime "
+"link worden bekeken\" aan.\n"
 "    De link staat daarna onderaan de collectiepagina.\n"
 "    Haal het vinkje weg om de link in te trekken."
 
@@ -10947,7 +10956,7 @@ msgstr "Ik heb deze strip."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:101
 msgid "I want this comic."
-msgstr "Ik wil deze strip."
+msgstr "Ik zoek deze strip."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11064,15 +11073,15 @@ msgstr "deel"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue skeletons"
-msgstr "skeletdelen"
+msgstr "skeletten van delen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue bulk changes"
-msgstr "bulkveranderingen van delen"
+msgstr "bulkwijzigingen van delen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue variant add (with base)"
-msgstr "variant van deel toevoegen (met basis)"
+msgstr "toevoeging van een variant van een deel (met basisdeel)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Unassign"
@@ -11345,7 +11354,7 @@ msgid ""
 "parent publisher."
 msgstr ""
 "Delen worden toegevoegd vanaf de bijbehorende seriepagina, series vanaf de "
-"uitgeverspagina, en merken en uitgevers volgens colofon vanaf de pagina van "
+"uitgeverspagina, en merken en officiële uitgeversnamen vanaf de pagina van "
 "hun bovenliggende uitgever."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11443,7 +11452,7 @@ msgstr "Uitgevers worden niet ondersteund in groepsveranderingen."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia publishers not supported in group changesets."
 msgstr ""
-"Uitgevers volgens colofon worden niet ondersteund in groepsveranderingen."
+"Officiële uitgeversnamen worden niet ondersteund in groepsveranderingen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Brands not supported in group changesets."
@@ -11518,7 +11527,7 @@ msgstr "Volgende verandering"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The following fields are set for all issues in the issue range."
-msgstr "De volgende velden worden voor alle delen in het bereik ingesteld."
+msgstr "De volgende velden worden voor alle delen in de reeks ingesteld."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Keep in mind that notes will always be blank."
@@ -11569,7 +11578,7 @@ msgstr "Bespreken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Discard All Changes"
-msgstr "Alle veranderingen weggooien"
+msgstr "Alle wijzigingen weggooien"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11663,7 +11672,7 @@ msgstr "Voer de id van de serie uit de URL in: www.comics.org/series/#id"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "brand/indicia publisher values might reset"
-msgstr "waarden voor merk/uitgever volgens colofon kunnen worden gereset"
+msgstr "waarden voor merk/officiële uitgeversnaam kunnen worden gereset"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11783,12 +11792,12 @@ msgstr "Volgorde van personages in %(sequence)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(sequence)s Character Appearance"
-msgstr "Verschijning van personages in %(sequence)s"
+msgstr "Personages op volgorde van verschijnen in %(sequence)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(sequence)s Character Importance"
-msgstr "Belangrijkheid van personages in %(sequence)s"
+msgstr "Personages op volgorde van belangrijkheid in %(sequence)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -11865,7 +11874,7 @@ msgstr "Omslagen die op goedkeuring wachten"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "reviewed by %(approver)s"
-msgstr "beoordeeld door %(approver)s"
+msgstr "in beoordeling bij %(approver)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Editing Queue"
@@ -11885,7 +11894,7 @@ msgstr "Mentorschap voor nieuwe indexeerders"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "My mentees"
-msgstr "Mijn mentees"
+msgstr "Mijn pupillen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Last Login"
@@ -11930,7 +11939,7 @@ msgstr "Delen met meerdere omslagen om naar varianten te verplaatsen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Stories with type filler"
-msgstr "Verhalen van het type filler"
+msgstr "Verhalen van het type bladvulling"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Special projects page in the wiki"
@@ -12052,7 +12061,7 @@ msgstr "UITGEVER"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "INDICIA PUBLISHER"
-msgstr "UITGEVER VOLGENS COLOFON"
+msgstr "OFFICIËLE UITGEVERSNAAM"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "BRAND EMBLEM"
@@ -12283,7 +12292,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only PENDING changes may be retracted."
-msgstr "Alleen veranderingen met status PENDING kunnen worden ingetrokken."
+msgstr "Alleen veranderingen IN AFWACHTING kunnen worden ingetrokken."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only changes with no approver may be retracted."
@@ -12292,8 +12301,8 @@ msgstr "Alleen veranderingen zonder approver kunnen worden ingetrokken."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only OPEN, PENDING, DISCUSSED, or REVIEWING changes may be discarded."
 msgstr ""
-"Alleen veranderingen met status OPEN, PENDING, DISCUSSED of REVIEWING kunnen "
-"worden weggegooid."
+"Alleen veranderingen die OPEN, IN AFWACHTING, IN BESPREKING of IN "
+"BEOORDELING zijn, kunnen worden weggegooid."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only changes with an approver may be unassigned."
@@ -12307,25 +12316,24 @@ msgstr "Alleen veranderingen met een approver kunnen worden besproken."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only REVIEWING changes with an approver can be approved."
 msgstr ""
-"Alleen veranderingen met status REVIEWING en een approver kunnen worden "
+"Alleen veranderingen IN BEOORDELING met een approver kunnen worden "
 "goedgekeurd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only REVIEWING changes with an approver can be disapproved."
 msgstr ""
-"Alleen veranderingen met status REVIEWING en een approver kunnen worden "
-"afgekeurd."
+"Alleen veranderingen IN BEOORDELING met een approver kunnen worden afgekeurd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only PENDING changes can be reviewed."
-msgstr "Alleen veranderingen met status PENDING kunnen worden beoordeeld."
+msgstr "Alleen veranderingen IN AFWACHTING kunnen worden beoordeeld."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "This indicia publisher cannot be deleted while issues, or changes of issues, "
 "use it; please discard this change."
 msgstr ""
-"Deze uitgever volgens colofon kan niet worden verwijderd zolang delen of "
+"Deze officiële uitgeversnaam kan niet worden verwijderd zolang delen of "
 "veranderingen van delen hem gebruiken; gooi deze verandering weg."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -12473,11 +12481,11 @@ msgstr "Omslagdatum"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of the issue are reprints"
-msgstr "delen van het deel zijn herdrukken"
+msgstr "onderdelen van het deel zijn herdrukken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of the issue are reprinted"
-msgstr "delen van het deel zijn herdrukt"
+msgstr "onderdelen van het deel zijn herdrukt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue level reprints from sequences"
@@ -12572,8 +12580,8 @@ msgid ""
 "Page count must be a decimal number or a pair of decimal numbers separated "
 "by a hyphen."
 msgstr ""
-"Het aantal pagina's moet een decimaal getal zijn of een paar decimale "
-"getallen gescheiden door een koppelteken."
+"Het aantal pagina's moet een decimaal getal zijn of twee decimale getallen "
+"gescheiden door een koppelteken."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -12717,7 +12725,7 @@ msgstr "geassocieerd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "uncertain"
-msgstr "onzeker"
+msgstr "mogelijk"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12756,7 +12764,7 @@ msgstr "Voornaam (bij geboorte) (type is verouderd)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "House Name"
-msgstr "Huisnaam"
+msgstr "Huispseudoniem"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Other Language (type is deprecated)"
@@ -12797,11 +12805,11 @@ msgstr "Verkeerd gespelde naam"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(credit_name)s, house name"
-msgstr "%(credit_name)s, huisnaam"
+msgstr "%(credit_name)s, huispseudoniem"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "house name"
-msgstr "huisnaam"
+msgstr "huispseudoniem"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12837,7 +12845,7 @@ msgstr "als ghost voor %(name)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "under house name %(name)s"
-msgstr "onder de huisnaam %(name)s"
+msgstr "onder het huispseudoniem %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12896,7 +12904,7 @@ msgstr "Ouder van"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ghosted by"
-msgstr "Als ghost vervangen door"
+msgstr "Ghostwerk gedaan door"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Similar Name"
@@ -13041,7 +13049,7 @@ msgstr "assistent"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Book citation"
-msgstr "Boekcitaat"
+msgstr "Boekverwijzing"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comic credit"
@@ -13061,7 +13069,7 @@ msgstr "Archief van de maker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Internet citation"
-msgstr "Internetcitaat"
+msgstr "Internetverwijzing"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Interview"
@@ -13073,7 +13081,7 @@ msgstr "Juridisch document"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "News citation"
-msgstr "Nieuwscitaat"
+msgstr "Nieuwsverwijzing"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's records"
@@ -13304,7 +13312,7 @@ msgstr "(onbekend)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "related main arc of"
-msgstr "verwante hoofdlijn van"
+msgstr "verwante hoofdverhaallijn van"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "as story arc in another language"
@@ -13312,7 +13320,7 @@ msgstr "als verhaallijn in een andere taal"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "related sub arc of"
-msgstr "verwante zijlijn van"
+msgstr "verwante deelverhaallijn van"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "as story arc in original language"
@@ -13520,11 +13528,11 @@ msgstr "niet ondersteund voor dit type feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Name does not exist at character generalization."
-msgstr "Bij de veralgemening van het personage bestaat geen naam."
+msgstr "De naam bestaat niet bij de veralgemening van het personage."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Name does not exist at group generalization."
-msgstr "Bij de veralgemening van de groep bestaat geen naam."
+msgstr "De naam bestaat niet bij de veralgemening van de groep."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13572,7 +13580,7 @@ msgid ""
 "Cannot search for Indicia Publishers by Publisher's Brand attributes, as "
 "they are not directly related"
 msgstr ""
-"Je kunt niet naar uitgevers volgens colofon zoeken op eigenschappen van het "
+"Je kunt niet naar officiële uitgeversnamen zoeken op eigenschappen van het "
 "uitgeversmerk, omdat ze niet rechtstreeks verbonden zijn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -13580,8 +13588,8 @@ msgid ""
 "Cannot search for Publisher Brands by Indicia Publisher attributes, as they "
 "are not directly related"
 msgstr ""
-"Je kunt niet naar uitgeversmerken zoeken op eigenschappen van de uitgever "
-"volgens colofon, omdat ze niet rechtstreeks verbonden zijn"
+"Je kunt niet naar uitgeversmerken zoeken op eigenschappen van de officiële "
+"uitgeversnaam, omdat ze niet rechtstreeks verbonden zijn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story editing"
@@ -13709,7 +13717,7 @@ msgstr "Opmerkingen over het merk"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia publisher notes"
-msgstr "Opmerkingen over de uitgever volgens colofon"
+msgstr "Opmerkingen over de officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator name"
@@ -13780,11 +13788,11 @@ msgstr "Alleen featuretekst"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Fully indexed (non-variants)"
-msgstr "Volledig geïndexeerd (geen varianten)"
+msgstr "Volledig geïndexeerd (niet-varianten)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Not fully indexed (non-variants)"
-msgstr "Niet volledig geïndexeerd (geen varianten)"
+msgstr "Niet volledig geïndexeerd (niet-varianten)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In collections"
@@ -13870,7 +13878,7 @@ msgstr "Is digitaal"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Grade system"
-msgstr "Waarderingssysteem"
+msgstr "Schaal voor de staat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default have collection"
@@ -14103,7 +14111,7 @@ msgstr "Nederlands-Indië (1800-1949)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "German Empire (1871-1918)"
-msgstr "Duitse Keizerrijk (1871-1918)"
+msgstr "Duits Keizerrijk (1871-1918)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Austria-Hungary (1867-1918)"
@@ -14171,7 +14179,7 @@ msgstr "Oranje Vrijstaat (1854–1902)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ottoman Empire (1299-1922)"
-msgstr "Ottomaanse Rijk (1299-1922)"
+msgstr "Ottomaans Rijk (1299-1922)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Free City of Frankfurt (1816-1866)"
@@ -14522,7 +14530,7 @@ msgstr "GCD :: %(description)s :: %(name)s :: Wijzigingsgeschiedenis"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Published in %(name)s"
-msgstr "Verschenen in %(name)s"
+msgstr "Verschenen in het %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Series Data"
@@ -14542,12 +14550,11 @@ msgstr "Wijzigingsgeschiedenis van de scan van de eigendomsverklaring"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Series Bonds"
-msgstr "Wijzigingsgeschiedenis van de serieverbindingen"
+msgstr "Wijzigingsgeschiedenis van de serieverbanden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Publisher's Brand Emblem Scan"
-msgstr ""
-"Wijzigingsgeschiedenis van de scan van het beeldmerk van het uitgeversmerk"
+msgstr "Wijzigingsgeschiedenis van de scan van het beeldmerk van de uitgever"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Creator Portrait Image"
@@ -14610,7 +14617,7 @@ msgstr "Omslagen bewerken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Who's Who of American Comic Books"
-msgstr "Who's Who van Amerikaanse comicboeken"
+msgstr "Who's Who of American Comic Books"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sources"
@@ -14669,7 +14676,7 @@ msgstr "Uitgeversmerk:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia&nbsp;/&nbsp;Colophon Publisher:"
-msgstr "Uitgever volgens colofon:"
+msgstr "Officiële&nbsp;uitgeversnaam:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Frequency:"
@@ -14765,7 +14772,7 @@ msgstr "opent in een nieuw venster"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Editing Series Data"
-msgstr "Seriegegevens worden bewerkt"
+msgstr "Seriegegevens bewerken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -14824,7 +14831,7 @@ msgstr "Gesorteerd op:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Appearance"
-msgstr "Optreden"
+msgstr "Verschijning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Importance"
@@ -14869,11 +14876,11 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query"
-msgstr "Zoekopdracht"
+msgstr "Zoeken"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query Control"
-msgstr "Besturing van de zoekopdracht"
+msgstr "Instellingen van de zoekopdracht"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Fields"
@@ -14893,7 +14900,7 @@ msgstr "Inhoud"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Fields"
-msgstr "Deelvelden"
+msgstr "Velden van het deel"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ordering"
@@ -14917,7 +14924,7 @@ msgstr "Velden van het uitgeversmerk"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia / Colophon Publisher Fields"
-msgstr "Velden van de uitgever volgens colofon"
+msgstr "Velden van de officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series Fields"
@@ -15042,9 +15049,9 @@ msgid ""
 "searching for publisher brands."
 msgstr ""
 "Let op: omdat er geen rechtstreekse relatie is tussen uitgeversmerken en "
-"uitgevers volgens colofon, kun je de merkvelden niet gebruiken bij het "
-"zoeken naar uitgevers volgens colofon, en de velden van de uitgever volgens "
-"colofon niet bij het zoeken naar uitgeversmerken."
+"officiële uitgeversnamen, kun je de merkvelden niet gebruiken bij het zoeken "
+"naar officiële uitgeversnamen, en de velden van de officiële uitgeversnaam "
+"niet bij het zoeken naar uitgeversmerken."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "GCD :: Query Preview"
@@ -15462,7 +15469,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Remove issue from reading order %(reading_order_name)s"
-msgstr "Deel verwijderen uit leesvolgorde %(reading_order_name)s"
+msgstr "Deel verwijderen uit leeslijst %(reading_order_name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -15849,8 +15856,8 @@ msgid ""
 "For employee, ghosts, or user of house name relations also add the involved "
 "creator name(s)."
 msgstr ""
-"Voeg bij relaties als werknemer, ghost of gebruiker van een huisnaam ook de "
-"namen van de betrokken makers toe."
+"Voeg bij relaties als werknemer, ghost of gebruiker van een huispseudoniem "
+"ook de namen van de betrokken makers toe."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator A and Creator B cannot be the same creator."
@@ -15862,7 +15869,7 @@ msgid ""
 "names."
 msgstr ""
 "Selecteer alleen een makersnaam voor eigenaars of werknemers van een studio "
-"of voor huisnamen."
+"of voor huispseudoniemen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Selected creator name is from a different creator."
@@ -16197,8 +16204,8 @@ msgid ""
 "then."
 msgstr ""
 "Vink dit vakje aan om dit deel bij goedkeuring automatisch voor jou te laten "
-"reserveren, tenzij iemand vóór die tijd de lopende reservering van de serie "
-"heeft verkregen."
+"reserveren, tenzij iemand vóór die tijd de doorlopende reservering van de "
+"serie heeft verkregen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[add as first issue]"
@@ -16478,7 +16485,7 @@ msgstr "Geboorteprovincie onzeker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Bond type"
-msgstr "Type verbinding"
+msgstr "Type verband"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit type"
@@ -16610,7 +16617,7 @@ msgstr "Hoogte"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In script"
-msgstr "In schrift"
+msgstr "Schriftsoort"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia printer"
@@ -16754,19 +16761,19 @@ msgstr "Scan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began"
-msgstr "Beginjaar van de school"
+msgstr "Beginjaar op de school"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began uncertain"
-msgstr "Beginjaar van de school onzeker"
+msgstr "Beginjaar op de school onzeker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended"
-msgstr "Eindjaar van de school"
+msgstr "Eindjaar op de school"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended uncertain"
-msgstr "Eindjaar van de school onzeker"
+msgstr "Eindjaar op de school onzeker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed as"
@@ -16794,7 +16801,7 @@ msgstr "Opmerkingen over de opeenvolging"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
-msgstr "Uitgeschakelde hulp"
+msgstr "Hulp over uitgeschakelde velden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Url"
@@ -16826,23 +16833,23 @@ msgstr "URL's van het werk"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work years"
-msgstr "Werkjaren"
+msgstr "Jaren van het werk"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began"
-msgstr "Beginjaar in totaal"
+msgstr "Algeheel beginjaar"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began uncertain"
-msgstr "Beginjaar in totaal onzeker"
+msgstr "Algeheel beginjaar onzeker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended"
-msgstr "Eindjaar in totaal"
+msgstr "Algeheel eindjaar"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended uncertain"
-msgstr "Eindjaar in totaal onzeker"
+msgstr "Algeheel eindjaar onzeker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publishing of comics cannot start before publishing at all."
@@ -17040,9 +17047,9 @@ msgid ""
 "you when it is approved, unless you have gone over your ongoing reservation "
 "limit at that time."
 msgstr ""
-"Vink dit vakje aan om de lopende reservering voor deze serie bij goedkeuring "
-"aan jou toe te wijzen, tenzij je op dat moment je limiet voor lopende "
-"reserveringen hebt overschreden."
+"Vink dit vakje aan om de doorlopende reservering voor deze serie bij "
+"goedkeuring aan jou toe te wijzen, tenzij je op dat moment je limiet voor "
+"doorlopende reserveringen hebt overschreden."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Move to publisher with id"
@@ -17062,7 +17069,7 @@ msgid ""
 "indicia publisher entries of the issues will be reset."
 msgstr ""
 "Een serie kan alleen worden verplaatst als er geen delen gereserveerd zijn. "
-"De merken en uitgevers volgens colofon van de delen worden teruggezet."
+"De merken en officiële uitgeversnamen van de delen worden gewist."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes for singleton series are stored on the issue level."
@@ -17086,7 +17093,7 @@ msgid ""
 "this case."
 msgstr ""
 "De serienaam bestaat uit slechts één woord; je kunt in dit geval geen "
-"beginlidwoord opgeven."
+"voorafgaand lidwoord opgeven."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A reservation can only be requested for currently ongoing series."
@@ -17120,7 +17127,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes about the series bond."
-msgstr "Opmerkingen over de serieverbinding."
+msgstr "Opmerkingen over het serieverband."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17246,32 +17253,32 @@ msgid ""
 "\"Credit description\" cannot be \"credited\". Please tick \"Is credited\" "
 "instead."
 msgstr ""
-"‘Creditbeschrijving’ mag niet \"credited\" zijn. Vink in plaats daarvan ‘Is "
-"vermeld’ aan."
+"‘Beschrijving van de credit’ mag niet \"credited\" zijn. Vink in plaats "
+"daarvan ‘Is vermeld’ aan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot end with \"(credited\". Please tick \"Is "
 "credited\" instead."
 msgstr ""
-"‘Creditbeschrijving’ mag niet op \"(credited\" eindigen. Vink in plaats "
-"daarvan ‘Is vermeld’ aan."
+"‘Beschrijving van de credit’ mag niet op \"(credited\" eindigen. Vink in "
+"plaats daarvan ‘Is vermeld’ aan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot end with \", credited\". Please tick \"Is "
 "credited\" instead."
 msgstr ""
-"‘Creditbeschrijving’ mag niet op \", credited\" eindigen. Vink in plaats "
-"daarvan ‘Is vermeld’ aan."
+"‘Beschrijving van de credit’ mag niet op \", credited\" eindigen. Vink in "
+"plaats daarvan ‘Is vermeld’ aan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot start with \"credited as\". Please use the "
 "\"credited as\" field and tick \"Is credited\" instead."
 msgstr ""
-"‘Creditbeschrijving’ mag niet met \"credited as\" beginnen. Gebruik het veld "
-"‘vermeld als’ en vink ‘Is vermeld’ aan."
+"‘Beschrijving van de credit’ mag niet met \"credited as\" beginnen. Gebruik "
+"het veld ‘vermeld als’ en vink ‘Is vermeld’ aan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17335,7 +17342,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select a group the character is appearing as a member of."
-msgstr "Selecteer een groep als lid waarvan het personage optreedt."
+msgstr "Selecteer een groep waarvan het personage als lid optreedt."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Click to enter role, group, flashback, origin, death, or notes."
@@ -17403,9 +17410,9 @@ msgid ""
 "ordered alphabetically ---\" on either the Appearance Order or the "
 "Importance Order cannot be removed."
 msgstr ""
-"Personages die in de volgorde van optreden of in de volgorde van belang "
-"boven de regel ‘--- onderstaande personages worden alfabetisch gesorteerd "
-"---’ staan, kunnen niet worden verwijderd."
+"Personages die in de verschijningsvolgorde of in de volgorde van "
+"belangrijkheid boven de regel ‘--- onderstaande personages worden "
+"alfabetisch gesorteerd ---’ staan, kunnen niet worden verwijderd."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Set Character Universe"
@@ -17416,8 +17423,8 @@ msgid ""
 "Set the above universe for the characters below that do not already have an "
 "assigned universe."
 msgstr ""
-"Het bovenstaande universum instellen voor de onderstaande personages die nog "
-"geen universum toegewezen hebben."
+"Het bovenstaande universum instellen voor de onderstaande personages aan wie "
+"nog geen universum is toegewezen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence Details"
@@ -17575,8 +17582,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Note that data from a) and b) will appear in section c) after a save."
-msgstr ""
-"Let op: gegevens uit a) en b) verschijnen na het opslaan in onderdeel c)."
+msgstr "Let op: gegevens uit a) en b) verschijnen na het opslaan onder c)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "c)"
@@ -17613,8 +17619,8 @@ msgid ""
 "Check this box if there is no separate editor for this sequence. This is "
 "common when there is an editor for the whole issue."
 msgstr ""
-"Vink dit vakje aan als er geen aparte editor voor dit onderdeel is. Dat komt "
-"vaak voor als er een editor voor het hele deel is."
+"Vink dit vakje aan als er geen aparte redacteur voor dit onderdeel is. Dat "
+"komt vaak voor als er een redacteur voor het hele deel is."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17737,7 +17743,7 @@ msgstr "Dit type onderdeel kan geen genre hebben."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature for a letters page."
-msgstr "Selecteer de juiste feature voor een lezersbriefpagina."
+msgstr "Selecteer de juiste feature voor een brievenpagina."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature for an in-house column."
@@ -17753,7 +17759,7 @@ msgstr "Geen featurelogo's bij omslagonderdelen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature logo for a letters page."
-msgstr "Selecteer het juiste featurelogo voor een lezersbriefpagina."
+msgstr "Selecteer het juiste featurelogo voor een brievenpagina."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature logo for an in-house column."
@@ -17911,11 +17917,11 @@ msgstr "Ja,Nee"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid " (ongoing reservation held by %(first_name)s %(last_name)s)"
-msgstr " (lopende reservering van %(first_name)s %(last_name)s)"
+msgstr " (doorlopende reservering van %(first_name)s %(last_name)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia publisher"
-msgstr "Uitgever volgens colofon"
+msgstr "Officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Not Printed,Printed"
@@ -18175,7 +18181,7 @@ msgid ""
 "\"back\" button and use the comments field for the explanation."
 msgstr ""
 "Je moet uitleggen waarom je deze verandering afwijst.  Druk op de knop "
-"‘terug’ en gebruik het opmerkingenveld voor de uitleg."
+"‘terug’ en gebruik het reactieveld voor de uitleg."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You may not approve your own changes."
@@ -18206,7 +18212,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
-msgstr "Een verandering mag alleen door de approver ervan worden vrijgegeven."
+msgstr "Alleen de approver van een verandering kan de toewijzing opheffen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be put into discussion by its indexer or approver."
@@ -18281,7 +18287,7 @@ msgid ""
 "Cannot add indicia / colophon publishers since \"%(parent)s\" is deleted or "
 "pending deletion."
 msgstr ""
-"Er kunnen geen uitgevers volgens colofon worden toegevoegd, omdat "
+"Er kunnen geen officiële uitgeversnamen worden toegevoegd, omdat "
 "\"%(parent)s\" verwijderd is of op verwijdering wacht."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -18517,7 +18523,7 @@ msgstr "een serie of deel"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select other side of the bond for %(series)s"
-msgstr "Selecteer de andere kant van de verbinding voor %(series)s"
+msgstr "Selecteer de andere kant van het verband voor %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -18786,7 +18792,7 @@ msgid ""
 "this time.  If you are a new user this number is very low or even zero, but "
 "will increase as your first few changes are approved."
 msgstr ""
-"Je hebt het maximale aantal lopende reserveringen bereikt dat je op dit "
+"Je hebt het maximale aantal doorlopende reserveringen bereikt dat je op dit "
 "moment mag hebben.  Als je een nieuwe gebruiker bent, is dit aantal heel "
 "laag of zelfs nul, maar het wordt verhoogd naarmate je eerste veranderingen "
 "worden goedgekeurd."
@@ -18886,7 +18892,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select recipient for an %(award)s award"
-msgstr "Selecteer de ontvanger van een prijs %(award)s"
+msgstr "Selecteer een ontvanger voor de prijs ‘%(award)s’"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "a story, issue, or series"
@@ -18925,8 +18931,8 @@ msgid ""
 "Cannot add School Degree for creator \"%(creator)s\" since the record is "
 "pending deletion."
 msgstr ""
-"Er kan geen schooldiploma voor de maker \"%(creator)s\" worden toegevoegd, "
-"omdat het record op verwijdering wacht."
+"Er kan geen diploma voor de maker \"%(creator)s\" worden toegevoegd, omdat "
+"het record op verwijdering wacht."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19434,7 +19440,7 @@ msgstr "Herdrukkoppelingen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comment:"
-msgstr "Opmerking:"
+msgstr "Reactie:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Discard all changes"
@@ -19508,8 +19514,8 @@ msgid ""
 "class=\"added_highlight\">new variant</span> is against the <span "
 "class=\"comparison_highlight\">current issue data of the base issue</span>."
 msgstr ""
-"De vergelijking van het volgende deelrecord voor de <span "
-"class=\"added_highlight\">nieuwe variant</span> is ten opzichte van de <span "
+"Het volgende deelrecord voor de <span class=\"added_highlight\">nieuwe "
+"variant</span> wordt vergeleken met de <span "
 "class=\"comparison_highlight\">huidige deelgegevens van het basisdeel</span>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19721,8 +19727,8 @@ msgstr "Tekens: %(length)s / %(limit)s"
 #, python-format
 msgid "Possible keydate: %(date)s - please verify and copy in field manually"
 msgstr ""
-"Mogelijke sleuteldatum: %(date)s - controleer deze en kopieer hem handmatig "
-"in het veld"
+"Mogelijke key date: %(date)s - controleer deze en kopieer hem handmatig in "
+"het veld"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Auto-set from publication and on-sale dates"
@@ -19772,7 +19778,7 @@ msgstr ""
 "Onregelmatig genummerde delen moeten één voor één worden toegevoegd. Let op: "
 "je kunt alleen vragen om een deel bij goedkeuring automatisch voor jou te "
 "laten reserveren als je delen één voor één toevoegt (en de bovenliggende "
-"serie niet al onder een lopende reservering valt)."
+"serie niet al onder een doorlopende reservering valt)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19947,7 +19953,7 @@ msgid ""
 "given in the comments section:"
 msgstr ""
 "Deze bulkwijziging betreft de volgende delen; de gebruikte zoektermen staan "
-"bij de opmerkingen:"
+"bij de reacties:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Previous Change"
@@ -20147,8 +20153,7 @@ msgid ""
 "mind that publication date, key date and notes will always be blank."
 msgstr ""
 "De volgende velden worden voor alle delen in de reeks ingesteld.  Houd er "
-"rekening mee dat publicatiedatum, sleuteldatum en opmerkingen altijd leeg "
-"zijn."
+"rekening mee dat publicatiedatum, key date en opmerkingen altijd leeg zijn."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20341,7 +20346,7 @@ msgid ""
 "(older than three weeks / nine for issues from ongoing reservations)"
 msgstr ""
 "Reservering van delen opheffen, omslaguploads in bewerking weggooien (ouder "
-"dan drie weken / negen voor delen uit lopende reserveringen)"
+"dan drie weken / negen voor delen uit doorlopende reserveringen)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create Matching Sequence"
@@ -20407,7 +20412,7 @@ msgstr "Markering voor vervanging verwijderen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show First"
-msgstr "Eerst tonen"
+msgstr "Als eerste tonen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover changes pending"
@@ -20454,19 +20459,19 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of this issue are reprinted <i>from</i> the sequence"
-msgstr "delen van dit deel zijn herdrukt <i>uit</i> het onderdeel"
+msgstr "gedeelten van dit deel zijn herdrukt <i>uit</i> het onderdeel"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of this issue are reprinted <i>from</i> the issue"
-msgstr "delen van dit deel zijn herdrukt <i>uit</i> het deel"
+msgstr "gedeelten van dit deel zijn herdrukt <i>uit</i> het deel"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of this issue are reprinted <i>in</i> the sequence"
-msgstr "delen van dit deel zijn herdrukt <i>in</i> het onderdeel"
+msgstr "gedeelten van dit deel zijn herdrukt <i>in</i> het onderdeel"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of this issue are reprinted <i>in</i> the issue"
-msgstr "delen van dit deel zijn herdrukt <i>in</i> het deel"
+msgstr "gedeelten van dit deel zijn herdrukt <i>in</i> het deel"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current reprint notes:"
@@ -20491,7 +20496,7 @@ msgstr "onderdeel herdrukt <i>in</i> het deel:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Series bonds for %(series)s"
-msgstr "Serieverbindingen voor %(series)s"
+msgstr "Serieverbanden voor %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20541,7 +20546,7 @@ msgid ""
 "sequence (or more) to the correct position."
 msgstr ""
 "Je kunt de volgorde van de personages in een verhaal wijzigen door een (of "
-"meer) onderdelen aan te klikken en naar de juiste positie te verplaatsen."
+"meer) personages aan te klikken en naar de juiste positie te verplaatsen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20596,12 +20601,12 @@ msgstr "--- onderstaande personages worden alfabetisch gesorteerd ---"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(series)s Issue Order"
-msgstr "Deelvolgorde van %(series)s"
+msgstr "Volgorde van de delen van %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<a href=\"%(url)s\">%(series)s</a> Issue Order"
-msgstr "Deelvolgorde van <a href=\"%(url)s\">%(series)s</a>"
+msgstr "Volgorde van de delen van <a href=\"%(url)s\">%(series)s</a>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20622,13 +20627,13 @@ msgid ""
 "further changes in the \"custom reordering\" section before committing the "
 "entire change or even previewing a second time."
 msgstr ""
-"Je kunt het voorbeeld van sorteren op sleuteldatum of deelnummer gebruiken "
-"en daarna nog wijzigingen aanbrengen in het onderdeel ‘Aangepaste volgorde’ "
+"Je kunt het voorbeeld van sorteren op key date of deelnummer gebruiken en "
+"daarna nog wijzigingen aanbrengen in het gedeelte ‘Aangepaste volgorde’ "
 "voordat je de hele wijziging vastlegt of zelfs een tweede voorbeeld bekijkt."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Preview Reorder By Key Date"
-msgstr "Voorbeeld van sorteren op sleuteldatum"
+msgstr "Voorbeeld van sorteren op key date"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20636,9 +20641,8 @@ msgid ""
 "unpredictable results, and may not even sort the same way if you try it "
 "multiple times."
 msgstr ""
-"Sorteren op sleuteldatum bij dubbele sleuteldatums geeft onvoorspelbare "
-"resultaten en sorteert misschien niet eens hetzelfde als je het meerdere "
-"keren probeert."
+"Sorteren op key date bij dubbele key dates geeft onvoorspelbare resultaten "
+"en sorteert misschien niet eens hetzelfde als je het meerdere keren probeert."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Preview Reorder By Issue Number"
@@ -21129,7 +21133,7 @@ msgstr "prijs"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "brand"
-msgstr "merk"
+msgstr "beeldmerk"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "brand_group"
@@ -21205,7 +21209,7 @@ msgstr "groepsrelatie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "indicia_publisher"
-msgstr "uitgever volgens colofon"
+msgstr "officiële uitgeversnaam"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Edit Cover"
@@ -21481,10 +21485,10 @@ msgstr[0] "toevoeging van variant in afwachting"
 msgstr[1] "toevoegingen van varianten in afwachting"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Existing variant with covers"
-msgid_plural "Existing variants with covers"
-msgstr[0] "Bestaande variant met omslagen"
-msgstr[1] "Bestaande varianten met omslagen"
+msgid "Existing variant without cover"
+msgid_plural "Existing variants without covers"
+msgstr[0] "Bestaande variant zonder omslagen"
+msgstr[1] "Bestaande varianten zonder omslagen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

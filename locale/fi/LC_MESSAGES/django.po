@@ -610,7 +610,7 @@ msgstr "Hae"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/front_page_search_box.html:17
 msgid "Sort by"
-msgstr "Järjestä"
+msgstr "Järjestys"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/front_page_search_box.html:20
@@ -1119,7 +1119,7 @@ msgstr "Numeron muokkaus kokoelmassa"
 #: templates/mycomics/settings.html:128
 #: templates/mycomics/tw_generic_edit_form.html:42
 msgid "Submit"
-msgstr "Tallenna"
+msgstr "Lähetä"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:75
@@ -1321,7 +1321,7 @@ msgstr ""
 "              Merkitse niistä ne numerot, jotka haluat tuoda kokoelmaan; "
 "esimerkiksi\n"
 "              varianteista haluat luultavasti lisätä vain yhden. Kun olet "
-"napsauttanut 'Select issues',\n"
+"napsauttanut 'Valitse numerot',\n"
 "              voit valita kokoelman ja vahvistaa tuonnin.</p>\n"
 "\n"
 "              <p>Laskentasyistä älä tuo yli 500 riviä tiedostoa kohden.\n"
@@ -1335,8 +1335,8 @@ msgstr ""
 "kielikoodi.</p>\n"
 "\n"
 "              <p>Voit myös yrittää tuoda comicbookdb.com-sivustolta viedyn "
-"tiedoston. Se tunnistetaan ensimmäisestä rivistä, joka alkaa "
-"\"Title,Issue Number,Issue Name\".\n"
+"tiedoston. Se tunnistetaan ensimmäisestä rivistä, joka alkaa \"Title,Issue "
+"Number,Issue Name\".\n"
 "              Sarjan nimi, numero, kustantajan nimi ja sarjan aloitusvuosi "
 "luetaan viedyistä luetteloista.\n"
 "              Huomaa, että kustantajien nimet voivat vaatia etsi ja korvaa "
@@ -1424,7 +1424,7 @@ msgstr "Lukulistat"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "Poista paikka"
+msgstr "Poista säilytyspaikka"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
@@ -1766,7 +1766,7 @@ msgstr "ISBN"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(name)s [generic]"
-msgstr "%(name)s [yleisnimi]"
+msgstr "%(name)s [yleinen]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -1847,7 +1847,7 @@ msgstr "Galleria (%(count)d)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Have %(count)d"
-msgstr "Omistettuja %(count)d"
+msgstr "On %(count)d"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -1983,7 +1983,7 @@ msgstr "lukijakirjesivu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "insert or dust jacket"
-msgstr "liite tai suojapaperi"
+msgstr "liite tai suojakansi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "filler"
@@ -2141,22 +2141,22 @@ msgstr "alinumerointi jatkuu sarjassa %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(issue)s"
-msgstr "yhdistyy numerolla %(number)s julkaisusta %(issue)s"
+msgstr "tähän yhdistetty numerolla %(number)s alkaen: %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(series)s"
-msgstr "yhdistyy numerolla %(number)s sarjasta %(series)s"
+msgstr "tähän yhdistetty numerolla %(number)s alkaen: %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(issue)s"
-msgstr "yhdistyy julkaisusta %(issue)s"
+msgstr "tähän yhdistetty: %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(series)s"
-msgstr "yhdistyy sarjasta %(series)s"
+msgstr "tähän yhdistetty: %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2548,7 +2548,7 @@ msgstr "Väri"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Name"
-msgstr "Tekijätiedon nimi"
+msgstr "Tekijätiedon kuvaus"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Type"
@@ -2664,7 +2664,7 @@ msgstr "Tarinakaaresta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Generic"
-msgstr "Yleisnimi"
+msgstr "Yleinen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Given Name"
@@ -2740,15 +2740,15 @@ msgstr "On sarjakuvajulkaisu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Credited"
-msgstr "Tekijätieto merkitty"
+msgstr "Mainittu tekijänä"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current?"
-msgstr "Nykyinen?"
+msgstr "Ilmestyy yhä?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Death"
-msgstr "Koskee kuolemaa"
+msgstr "Hahmo kuolee"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Flashback"
@@ -2756,7 +2756,7 @@ msgstr "On takauma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Master"
-msgstr "On päätietue"
+msgstr "On pääkustantaja"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Official Name"
@@ -2876,7 +2876,7 @@ msgstr "Ilmestymispäivä epävarma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Origin"
-msgstr "Alkuperä"
+msgstr "Syntytarina"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Origin Issue"
@@ -2920,7 +2920,7 @@ msgstr "Julkaisuformaatti"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Rating"
-msgstr "Ikäsuositus"
+msgstr "Luokitus"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Relation Type"
@@ -2936,19 +2936,19 @@ msgstr "Koulu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began"
-msgstr "Koulun alkamisvuosi"
+msgstr "Opintojen alkamisvuosi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began Uncertain"
-msgstr "Koulun alkamisvuosi epävarma"
+msgstr "Opintojen alkamisvuosi epävarma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended"
-msgstr "Koulun päättymisvuosi"
+msgstr "Opintojen päättymisvuosi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended Uncertain"
-msgstr "Koulun päättymisvuosi epävarma"
+msgstr "Opintojen päättymisvuosi epävarma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed As"
@@ -3040,7 +3040,7 @@ msgstr "Volyymia ei ole painettu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Whos Who"
-msgstr "Kuka kukin on"
+msgstr "Who's Who"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Urls"
@@ -3154,8 +3154,8 @@ msgstr[1] "kantta"
 msgctxt "items of a list"
 msgid "covers for issue"
 msgid_plural "covers for issues"
-msgstr[0] "numeron kansi"
-msgstr[1] "numeron kantta"
+msgstr[0] "kansi numeroille"
+msgstr[1] "kantta numeroille"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
@@ -3238,7 +3238,7 @@ msgstr[1] "kohdetta"
 msgctxt "items of a list"
 msgid "objects"
 msgid_plural "objects"
-msgstr[0] "kohteet"
+msgstr[0] "kohde"
 msgstr[1] "kohdetta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -4100,7 +4100,7 @@ msgstr "Kansallinen sijoitus:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "<span class=\"font-bold\">%(rank)s</span>. sija"
+msgstr "<span class=\"font-bold\">%(rank)s</span> sija"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -4162,7 +4162,7 @@ msgstr ""
 "Ennen kuin voit alkaa käyttää tiliäsi, sähköpostiosoitteesi on "
 "vahvistettava.  Lähetimme antamaasi osoitteeseen automaattisen sähköpostin, "
 "jossa on URL-osoite tilin aktivoimiseksi.  Käy osoitteessa sähköpostissa "
-"mainitun päivämäärän kuluessa.  Heti sen jälkeen voit alkaa käyttää tiliäsi!"
+"mainitun määräajassa.  Heti sen jälkeen voit alkaa käyttää tiliäsi!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You might need to check your spam folder."
@@ -4973,7 +4973,7 @@ msgstr "näytä hankintapäivä"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell data"
-msgstr "näytä myyntitiedot"
+msgstr "näytä myyntipäivä"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
@@ -5292,7 +5292,7 @@ msgstr "Sekä lähteen kuvaus että lähteen tyyppi on annettava."
 msgid ""
 "Matching phrase \"%(phrase)s\" from \"%(site)s\" is not in \"%(link)s\"."
 msgstr ""
-"Hakufraasia \"%(phrase)s\" sivustolta \"%(site)s\" ei ole osoitteessa "
+"Sivuston \"%(site)s\" vaatimaa tekstiä \"%(phrase)s\" ei ole osoitteessa "
 "\"%(link)s\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5370,7 +5370,8 @@ msgid ""
 "A description or common name for the universe, e.g. mainstream, Ultimate, "
 "Absolute, MC2"
 msgstr ""
-"Universumin kuvaus tai yleisnimi, esim. mainstream, Ultimate, Absolute, MC2"
+"Universumin kuvaus tai yleisesti käytetty nimi, esim. mainstream, Ultimate, "
+"Absolute, MC2"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The designation of the universe, e.g. Earth-1610, Earth 1, Earth-982"
@@ -5386,7 +5387,7 @@ msgstr "Länsimaisessa kulttuurissa yleensä \"sukunimi, etunimi\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character names with existing credits cannot be removed."
-msgstr "Hahmon nimiä, joilla on jo tekijätietoja, ei voi poistaa."
+msgstr "Hahmon nimiä, joita on jo käytetty tarinoissa, ei voi poistaa."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5406,9 +5407,9 @@ msgid ""
 "vs. a formal full name, or a maiden vs. a married name). One name is marked "
 "as the official name."
 msgstr ""
-"Hahmolle voi syöttää useita nimiä (esimerkiksi yleisnimi ja virallinen koko "
-"nimi tai tyttönimi ja avioliittonimi). Yksi nimi merkitään viralliseksi "
-"nimeksi."
+"Hahmolle voi syöttää useita nimiä (esimerkiksi yleisesti käytetty nimi ja "
+"virallinen koko nimi tai tyttönimi ja avioliittonimi). Yksi nimi merkitään "
+"viralliseksi nimeksi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the universe, if any, from which the character originates."
@@ -5416,7 +5417,7 @@ msgstr "Valitse universumi, josta hahmo on peräisin, jos sellainen on."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group names with existing credits cannot be removed."
-msgstr "Ryhmän nimiä, joilla on jo tekijätietoja, ei voi poistaa."
+msgstr "Ryhmän nimiä, joita on jo käytetty tarinoissa, ei voi poistaa."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5436,8 +5437,9 @@ msgid ""
 "formal name, or different translations). One name is marked as the official "
 "name."
 msgstr ""
-"Ryhmälle voi syöttää useita nimiä (esimerkiksi yleisnimi ja virallinen nimi "
-"tai eri käännöksiä). Yksi nimi merkitään viralliseksi nimeksi."
+"Ryhmälle voi syöttää useita nimiä (esimerkiksi yleisesti käytetty nimi ja "
+"virallinen nimi tai eri käännöksiä). Yksi nimi merkitään viralliseksi "
+"nimeksi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5577,7 +5579,7 @@ msgstr "Päättymisvuosi epävarma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature names with existing credits cannot be removed."
-msgstr "Aiheen nimiä, joilla on jo tekijätietoja, ei voi poistaa."
+msgstr "Aiheen nimiä, joita on jo käytetty tarinoissa, ei voi poistaa."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5778,7 +5780,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Repeat every"
-msgstr "Toista välein"
+msgstr "Toistoväli"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "days"
@@ -6339,7 +6341,7 @@ msgid ""
 msgstr ""
 "Sidontatyyppi, kuten selkästiftaus (niitattu selkätaitteesta, kuten useimmat "
 "yhdysvaltalaiset kuukausilehdet), sivustiftaus (niitattu etukannesta "
-"takakanteen selän läheltä), sidottu, liimasidottu, täysliimasidonta, "
+"takakanteen selän läheltä), sidottu, tasaselkäinen, liimasidottu, "
 "kovakantinen, trade paperback, massamarkkinapokkari. Tämä voi muuttua sarjan "
 "aikana."
 
@@ -6350,8 +6352,8 @@ msgid ""
 "novel.  \"was ongoing series\" may be used if it has ceased publication."
 msgstr ""
 "Ilmaisee julkaisun luonteen sarjana (tai ei-sarjana), kuten jatkuva sarja, "
-"rajattu sarja, minisarja, maxisarja, kertajulkaisu, sarjakuvaromaani.  \"oli "
-"jatkuva sarja\" -merkintää voi käyttää, jos julkaiseminen on lakannut."
+"rajattu sarja, minisarja, maxisarja, kertajulkaisu, sarjakuvaromaani.  \"was "
+"ongoing series\" -merkintää voi käyttää, jos julkaiseminen on lakannut."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -6453,7 +6455,7 @@ msgstr "Varianttikannen tila"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No title"
-msgstr "Ei otsikkoa"
+msgstr "Ei nimeä"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No volume"
@@ -6578,7 +6580,7 @@ msgstr "Numeron nimi. Katso wikistä, milloin numerolla voi olla nimi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Check if there is no title."
-msgstr "Valitse, jos otsikkoa ei ole."
+msgstr "Valitse, jos nimeä ei ole."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6809,8 +6811,8 @@ msgstr ""
 "Valitse seuraavista: <i>variantti, jonka sekä kansitaide että kansikuvan "
 "skannaus ovat samat kuin perusnumerossa</i> (Ei eroa), <i>variantti, jonka "
 "kansikuvan skannaus eroaa mutta kansitaide on sama kuin perusnumerossa</i> "
-"(Vain skannausero) ja <i>variantti, jonka kansitaide eroaa "
-"perusnumerosta</i> (Taide-ero)."
+"(Vain skannaus eroaa) ja <i>variantti, jonka kansitaide eroaa "
+"perusnumerosta</i> (Kuvitus eroaa)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -6843,7 +6845,7 @@ msgstr "Päättymisvuosi ei voi olla ennen alkamisvuotta."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended cannot be before year overall began."
-msgstr "Kokonaispäättymisvuosi ei voi olla ennen kokonaisalkamisvuotta."
+msgstr "Julkaisutoiminnan päättymisvuosi ei voi olla ennen sen alkamisvuotta."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -7468,7 +7470,7 @@ msgstr "Omistustietojen skannaus"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding"
-msgstr "Lisääminen:"
+msgstr "Lisääminen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Issue And Copy From Predecessor"
@@ -7972,8 +7974,8 @@ msgstr[1] "varianttinumeroa"
 msgctxt "statistics"
 msgid "issue index"
 msgid_plural "issue indexes"
-msgstr[0] "numeroindeksi"
-msgstr[1] "numeroindeksiä"
+msgstr[0] "indeksoitu numero"
+msgstr[1] "indeksoitua numeroa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
@@ -8197,7 +8199,7 @@ msgstr "Esityslista"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Quorum:"
-msgstr "Päätösvaltaisuus:"
+msgstr "Päätösvaltaisuusraja:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ballot Type:"
@@ -8221,7 +8223,7 @@ msgstr "Kohta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owner"
-msgstr "Vastuuhenkilö"
+msgstr "Omistaja"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes"
@@ -8304,7 +8306,7 @@ msgstr "Äänestys"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "My Ballots"
-msgstr "Omat äänestyslippuni"
+msgstr "Omat äänestykset"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Electorate"
@@ -8890,7 +8892,7 @@ msgstr "Sarjan nimi"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:21
 msgid "Series Name &amp; Issue #"
-msgstr "Sarjan nimi &amp; numero #"
+msgstr "Sarjan nimi ja numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:24
@@ -9325,7 +9327,7 @@ msgstr "Numeroluettelo, yleistykset mukana"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Characters Appeared With"
-msgstr "Yhdessä esiintyneet hahmot:"
+msgstr "Yhdessä esiintyneet hahmot"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group List"
@@ -10107,7 +10109,7 @@ msgstr "Kokoelman tila"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Index Status"
-msgstr "Indeksin tila"
+msgstr "Indeksoinnin tila"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover Status"
@@ -10165,7 +10167,7 @@ msgstr "Lisää tarinakaaren suhde"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sub Arc:"
-msgstr "Sivukaari:"
+msgstr "Alakaari:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(story arc relation)"
@@ -10485,7 +10487,7 @@ msgstr "Emokustantaja"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "#&nbsp;Issues"
-msgstr "Numeroita&nbsp;#"
+msgstr "Numeroiden&nbsp;määrä"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Began"
@@ -10509,7 +10511,7 @@ msgstr "Julkaisutietojen kustantaja"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate?"
-msgstr "Sijainen?"
+msgstr "Sijaiskustantaja?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Yes,-"
@@ -10534,12 +10536,12 @@ msgstr "Järjestä uudelleen"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Statistics for comics published in %(object_link)s"
-msgstr "Tilastot: kielellä %(object_link)s julkaistut sarjakuvat"
+msgstr "Tilastot: sarjakuvat, julkaisumaa %(object_link)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Statistics for comics in %(object_link)s"
-msgstr "Tilastot: sarjakuvat, maa %(object_link)s"
+msgstr "Tilastot: sarjakuvat, kieli %(object_link)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10652,9 +10654,9 @@ msgid ""
 "For other collections these will not be set automatically, but the defaults "
 "can be changed accordingly."
 msgstr ""
-"Oletuskokoelman \"omistan\" numerot saavat oletuksena tilan \"omistettu\" ja "
-"oletuskokoelman \"haluan\" numerot tilan \"haluttu\". Muissa kokoelmissa "
-"näitä ei aseteta automaattisesti, mutta oletuksia voi muuttaa vastaavasti."
+"Omistettujen oletuskokoelman numerot saavat oletuksena tilan ”omistettu” ja "
+"haluttujen oletuskokoelman numerot tilan ”haluttu”. Muissa kokoelmissa näitä "
+"ei aseteta automaattisesti, mutta oletuksia voi muuttaa vastaavasti."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "One can import existing collection data in two ways"
@@ -10669,7 +10671,7 @@ msgid ""
 "a cvs-file where each line consists of series name, issue number, publisher "
 "name (optional), language code (optional)"
 msgstr ""
-"cvs-tiedosto, jossa jokaisella rivillä on sarjan nimi, numeron tunnus, "
+"csv-tiedosto, jossa jokaisella rivillä on sarjan nimi, numeron tunnus, "
 "kustantajan nimi (valinnainen) ja kielikoodi (valinnainen)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -10814,7 +10816,7 @@ msgstr[1] "%(counter)s kappaletta merkitty myytäväksi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change"
-msgstr "Muuta"
+msgstr "Muutos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add This Issue To Collection"
@@ -10941,7 +10943,8 @@ msgstr ""
 "lisätty tietokantaan. Olemassa olevia kokoelmatietoja voi tuoda joillakin "
 "(rajoitetuilla) tavoilla, ja voit aina viedä kokoelmatietosi. Huomaa, että "
 "voit merkitä kokoelman julkiseksi ja antaa muille katseluoikeuden jakamalla "
-"linkin, esimerkiksi halutut- tai myytävänä-luettelosi levittämiseksi."
+"linkin, esimerkiksi haluttujen tai myytävien sarjakuvien luettelosi "
+"levittämiseksi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10949,7 +10952,7 @@ msgid ""
 "how to store information such as condition, location, or was read."
 msgstr ""
 "Lisätietoja ominaisuuksista, kuten kunnon, säilytyspaikan tai lukutilan "
-"tallentamisesta, saat napsauttamalla yllä olevaa <i>help</i>-linkkiä."
+"tallentamisesta, saat napsauttamalla yllä olevaa <i>Ohje</i>-linkkiä."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/tw_collection.html:31
@@ -10983,12 +10986,12 @@ msgstr "Lukulista:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "provided by <a href=\"%(url)s\">%(name)s</a>"
-msgstr "tarjoaja <a href=\"%(url)s\">%(name)s</a>"
+msgstr "laatija: <a href=\"%(url)s\">%(name)s</a>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "provided by %(name)s"
-msgstr "tarjoaja %(name)s"
+msgstr "laatija: %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Toggle navigation"
@@ -11517,7 +11520,7 @@ msgstr "(numeron %(base_issue)s variantti)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Migrate Editing"
-msgstr "Siirrä muokkaus"
+msgstr "Siirrä toimitustiedot"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Edit Issue Fields"
@@ -12244,7 +12247,8 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only REVIEWING changes with an approver can be disapproved."
 msgstr ""
-"Vain TARKASTETTAVANA olevia muutoksia, joilla on hyväksyjä, voi hylätä."
+"Vain TARKASTETTAVANA olevia muutoksia, joilla on hyväksyjä, voi palauttaa "
+"indeksoijalle."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only PENDING changes can be reviewed."
@@ -12403,7 +12407,7 @@ msgstr "Kansipäiväys"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of the issue are reprints"
-msgstr "numeron osia on julkaistu uudelleen aiemmasta"
+msgstr "numeron osat ovat uusintajulkaisuja"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of the issue are reprinted"
@@ -12785,7 +12789,8 @@ msgstr "nimellä %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Note: Non-official name selected without credited-flag."
-msgstr "Huomaa: on valittu epävirallinen nimi ilman tekijätiedon merkintää."
+msgstr ""
+"Huomaa: on valittu epävirallinen nimi ilman valintaa ”Mainittu tekijänä”."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12804,7 +12809,7 @@ msgstr "lähde: %(source)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owned by"
-msgstr "Omistaja"
+msgstr "Omistaja on"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Employer of"
@@ -12945,7 +12950,7 @@ msgstr "animaattori"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "writer"
-msgstr "käsikirjoittaja"
+msgstr "kirjoittaja"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "set designer"
@@ -13421,23 +13426,23 @@ msgstr "Vaihda näkymään <a href=\"{url}\">omat ladatut kannet</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "sequences"
-msgstr "osiot"
+msgstr "osiot, jotka ovat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues with all sequences"
-msgstr "numerot, joiden kaikki osiot"
+msgstr "numerot, joiden kaikki osiot ovat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues with some sequences"
-msgstr "numerot, joiden jotkin osiot"
+msgstr "numerot, joiden jotkin osiot ovat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not reprinted"
-msgstr "ei julkaistu uudelleen"
+msgstr "uudelleen julkaisematta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "reprinted"
-msgstr "julkaistu uudelleen"
+msgstr "uudelleen julkaistuja"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not supported for this feature type"
@@ -13671,8 +13676,8 @@ msgid ""
 "Use AND all fields to combine conditions. See the guide below for how OR "
 "works."
 msgstr ""
-"Yhdistä ehdot valinnalla JA kaikkien kenttien välillä. Katso TAI-haun "
-"toiminta alla olevasta ohjeesta."
+"Yhdistä ehdot valinnalla ”JA kaikille kentille”. Katso TAI-haun toiminta "
+"alla olevasta ohjeesta."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sign in to search your collections."
@@ -13820,7 +13825,7 @@ msgstr "Kokoelma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "Osion numero"
+msgstr "Järjestysnumero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -14149,7 +14154,7 @@ msgstr "Valitse yksi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ranked Choice"
-msgstr "Siirtoäänivaali"
+msgstr "Järjestysäänestys"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Board Election: Choose Four"
@@ -14164,8 +14169,8 @@ msgid ""
 "Having more votes than winners sets up ranked choice voting. Leave max votes "
 "blank to allow as many ranks as options."
 msgstr ""
-"Jos ääniä on enemmän kuin voittajia, käytetään siirtoäänivaalia. Jätä äänten "
-"enimmäismäärä tyhjäksi salliaksesi yhtä monta sijaa kuin vaihtoehtoja."
+"Jos ääniä on enemmän kuin voittajia, käytetään järjestysäänestystä. Jätä "
+"äänten enimmäismäärä tyhjäksi salliaksesi yhtä monta sijaa kuin vaihtoehtoja."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14217,9 +14222,9 @@ msgstr ""
 "\n"
 "Jos äänessäsi on jotain vikaa tai jos äänestys sallii äänen muuttamisen\n"
 "ja haluat muuttaa sitä, sinun on annettava seuraavat kaksi tietoa\n"
-"äänestyksen hoitajalle (%s),\n"
+"äänestyksen ylläpitäjälle (%s),\n"
 "jotta tilisi voidaan yhdistää ääniisi.  Huomaa, että äänen muuttaminen\n"
-"voi edellyttää, että kerrot valintasi äänestyksen hoitajalle.\n"
+"voi edellyttää, että kerrot valintasi äänestyksen ylläpitäjälle.\n"
 "\n"
 "salainen avain:\n"
 "'%s'\n"
@@ -14398,7 +14403,7 @@ msgstr "%(publisher)s, sarja %(display_year_began)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Related Links"
-msgstr "Aiheeseen liittyvät linkit"
+msgstr "Liittyvät linkit"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series Cover Gallery"
@@ -14449,7 +14454,7 @@ msgstr "GCD :: %(description)s :: %(name)s :: Muutoshistoria"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Published in %(name)s"
-msgstr "Julkaistu julkaisussa %(name)s"
+msgstr "Julkaisukieli: %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Series Data"
@@ -14795,7 +14800,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query"
-msgstr "Haku"
+msgstr "Hae"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query Control"
@@ -14957,7 +14962,7 @@ msgstr ""
 "hahmoissa. Siksi tavallinen hahmohaku (sivujen yläreunan hakukentällä) "
 "palauttaa osumia joko aiheen tai hahmojen kentästä. Tarkennettu haku ei "
 "teknisistä syistä tue tätä hakutapaa.  Voit jossain määrin jäljitellä sitä "
-"valinnalla \"TAI joidenkin kenttien välillä\"."
+"valinnalla \"TAI tekijätiedoille, JA muille kentille\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15081,7 +15086,7 @@ msgid ""
 "Match and sort. Word order and punctuation matter. Only the options labeled "
 "case sensitive distinguish uppercase from lowercase."
 msgstr ""
-"Valitse tekstikentille kohdassa Vertailu ja lajittelu Täsmällinen osuma, "
+"Valitse tekstikentille kohdassa Vertailu ja lajittelu Vastaa täsmälleen, "
 "Alkaa tai Sisältää. Sanajärjestys ja välimerkit vaikuttavat. Vain "
 "kirjainkoon huomioiviksi merkityt vaihtoehdot erottavat isot ja pienet "
 "kirjaimet."
@@ -15093,11 +15098,11 @@ msgid ""
 "credits; it can also treat some other filters within a group as "
 "alternatives. It is not a way to build arbitrary AND/OR expressions."
 msgstr ""
-"Käytä valintaa <strong>JA kaikkien kenttien välillä</strong>, kun haluat "
-"yhdistää ehtoja. Valinta <strong>TAI tekijätietojen, JA muiden kenttien "
-"välillä</strong> on tarkoitettu lähinnä vaihtoehtoisille tekijätiedoille; se "
-"voi myös käsitellä joitakin muita ryhmän suodattimia vaihtoehtoina. Sillä ei "
-"voi rakentaa mielivaltaisia JA/TAI-lausekkeita."
+"Käytä valintaa <strong>JA kaikille kentille</strong>, kun haluat yhdistää "
+"ehtoja. Valinta <strong>TAI tekijätiedoille, JA muille kentille</strong> on "
+"tarkoitettu lähinnä vaihtoehtoisille tekijätiedoille; se voi myös käsitellä "
+"joitakin muita ryhmän suodattimia vaihtoehtoina. Sillä ei voi rakentaa "
+"mielivaltaisia JA/TAI-lausekkeita."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15608,8 +15613,8 @@ msgid ""
 "Family or given name can only be entered for 'name at birth', 'changed "
 "name', or 'common alternate name'."
 msgstr ""
-"Sukunimen tai etunimen voi antaa vain tyypeille 'syntymänimi', 'muutettu "
-"nimi' tai 'yleinen vaihtoehtoinen nimi'."
+"Sukunimen tai etunimen voi antaa vain tyypeille 'name at birth', 'changed "
+"name' tai 'common alternate name'."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -15657,8 +15662,8 @@ msgid ""
 "Besides legal names we use 'pen name' and 'common alternative name' for "
 "known alias and common name variations."
 msgstr ""
-"Virallisten nimien lisäksi käytämme tyyppejä 'salanimi' ja 'yleinen "
-"vaihtoehtoinen nimi' tunnetuille peitenimille ja yleisille nimimuunnoksille."
+"Virallisten nimien lisäksi käytämme tyyppejä 'pen name' ja 'common "
+"alternative name' tunnetuille peitenimille ja yleisille nimimuunnoksille."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15693,16 +15698,16 @@ msgid ""
 "For each name we record the script, e.g. 'Japanese' for the name of a "
 "creator from Japan given in Japanese script."
 msgstr ""
-"Jokaisesta nimestä tallennetaan kirjoitusjärjestelmä, esim. 'japanilainen', "
-"kun japanilaisen tekijän nimi on kirjoitettu japanilaisella kirjoituksella."
+"Jokaisesta nimestä tallennetaan kirjoitusjärjestelmä, esim. 'Japanese', kun "
+"japanilaisen tekijän nimi on kirjoitettu japanilaisella kirjoituksella."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "'Latin' script is the default and for example used in West and Central "
 "Europe and the Americas."
 msgstr ""
-"'Latinalainen' kirjoitus on oletus, ja sitä käytetään esimerkiksi Länsi- ja "
-"Keski-Euroopassa sekä Amerikoissa."
+"Kirjoitusjärjestelmä 'Latin' on oletus, ja sitä käytetään esimerkiksi Länsi- "
+"ja Keski-Euroopassa sekä Amerikoissa."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15710,9 +15715,9 @@ msgid ""
 "are deprecated and need to be removed from old creator records, they are not "
 "available as selections for new ones."
 msgstr ""
-"Tyypit 'Sukunimi', 'Etunimi (syntymässä)', 'GCD:n virallinen' ja kielityypit "
-"ovat vanhentuneita, ja ne on poistettava vanhoista tekijätiedoista; niitä ei "
-"voi valita uusiin."
+"Tyypit 'Family', 'Given (birth)', 'GCD official' ja kielityypit ovat "
+"vanhentuneita, ja ne on poistettava vanhoista tekijätiedoista; niitä ei voi "
+"valita uusiin."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Either mark the signature as generic or upload an image."
@@ -15906,7 +15911,7 @@ msgid ""
 "missing data. Check this box to have the variant issue reserved to you "
 "automatically when it is approved."
 msgstr ""
-"Parhaimmillaan pyydät uuden variantin varausta, jotta voit täydentää "
+"Ihannetapauksessa pyydät uuden variantin varausta, jotta voit täydentää "
 "puuttuvat tiedot myöhemmin. Valitse tämä ruutu, niin varianttinumero "
 "varataan sinulle automaattisesti, kun se hyväksytään."
 
@@ -16149,7 +16154,7 @@ msgstr "Kirjoita nimi (tai sen osa) valitaksesi tekijän tietokannasta."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is credited needs to be selected when entering a name as credited."
 msgstr ""
-"Tekijätieto merkitty on valittava, kun annetaan nimi, jolla tekijä on "
+"Valinta ”Mainittu tekijänä” on tehtävä, kun annetaan nimi, jolla tekijä on "
 "merkitty."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16191,8 +16196,8 @@ msgid ""
 "The editor and any similar credits for the whole issue.  If no overall "
 "editor is known put a question mark in the text field below."
 msgstr ""
-"Koko numeron toimittaja ja vastaavat tekijätiedot.  Jos päätoimittajaa ei "
-"tiedetä, kirjoita alla olevaan tekstikenttään kysymysmerkki."
+"Koko numeron toimittaja ja vastaavat tekijätiedot.  Jos koko numeron "
+"toimittajaa ei tiedetä, kirjoita alla olevaan tekstikenttään kysymysmerkki."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Unknown method of adding issues."
@@ -16527,11 +16532,11 @@ msgstr "On sarjakuvajulkaisu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is credited"
-msgstr "Tekijätieto merkitty"
+msgstr "Mainittu tekijänä"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is current"
-msgstr "On jatkuva"
+msgstr "Ilmestyy edelleen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is signed"
@@ -16651,19 +16656,19 @@ msgstr "Skannaus"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began"
-msgstr "Koulun alkamisvuosi"
+msgstr "Opintojen alkamisvuosi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began uncertain"
-msgstr "Koulun alkamisvuosi epävarma"
+msgstr "Opintojen alkamisvuosi epävarma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended"
-msgstr "Koulun päättymisvuosi"
+msgstr "Opintojen päättymisvuosi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended uncertain"
-msgstr "Koulun päättymisvuosi epävarma"
+msgstr "Opintojen päättymisvuosi epävarma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed as"
@@ -16691,7 +16696,7 @@ msgstr "Seurannan huomautukset"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
-msgstr "Ohjetekstit pois käytöstä"
+msgstr "Ohje käytöstä poistetuista kentistä"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Url"
@@ -16723,23 +16728,23 @@ msgstr "Töiden URL-osoitteet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work years"
-msgstr "Työvuodet"
+msgstr "Työn vuodet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began"
-msgstr "Kokonaisalkamisvuosi"
+msgstr "Julkaisutoiminnan alkamisvuosi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began uncertain"
-msgstr "Kokonaisalkamisvuosi epävarma"
+msgstr "Julkaisutoiminnan alkamisvuosi epävarma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended"
-msgstr "Kokonaispäättymisvuosi"
+msgstr "Julkaisutoiminnan päättymisvuosi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended uncertain"
-msgstr "Kokonaispäättymisvuosi epävarma"
+msgstr "Julkaisutoiminnan päättymisvuosi epävarma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publishing of comics cannot start before publishing at all."
@@ -16979,7 +16984,7 @@ msgid ""
 "The series name is only one word, you cannot specify a leading article in "
 "this case."
 msgstr ""
-"Sarjan nimessä on vain yksi sana, joten etuartikkelia ei voi määrittää."
+"Sarjan nimessä on vain yksi sana, joten alkuartikkelia ei voi määrittää."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A reservation can only be requested for currently ongoing series."
@@ -17128,32 +17133,32 @@ msgid ""
 "\"Credit description\" cannot be \"credited\". Please tick \"Is credited\" "
 "instead."
 msgstr ""
-"\"Tekijätiedon kuvaus\" ei voi olla \"credited\". Rastita sen sijaan "
-"\"Tekijätieto merkitty\"."
+"”Tekijätiedon kuvaus” ei voi olla ”credited”. Rastita sen sijaan ”Mainittu "
+"tekijänä”."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot end with \"(credited\". Please tick \"Is "
 "credited\" instead."
 msgstr ""
-"\"Tekijätiedon kuvaus\" ei voi päättyä \"(credited\". Rastita sen sijaan "
-"\"Tekijätieto merkitty\"."
+"”Tekijätiedon kuvaus” ei voi päättyä ”(credited”. Rastita sen sijaan "
+"”Mainittu tekijänä”."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot end with \", credited\". Please tick \"Is "
 "credited\" instead."
 msgstr ""
-"\"Tekijätiedon kuvaus\" ei voi päättyä \", credited\". Rastita sen sijaan "
-"\"Tekijätieto merkitty\"."
+"”Tekijätiedon kuvaus” ei voi päättyä ”, credited”. Rastita sen sijaan "
+"”Mainittu tekijänä”."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot start with \"credited as\". Please use the "
 "\"credited as\" field and tick \"Is credited\" instead."
 msgstr ""
-"\"Tekijätiedon kuvaus\" ei voi alkaa \"credited as\". Käytä sen sijaan "
-"\"merkitty nimellä\" -kenttää ja rastita \"Tekijätieto merkitty\"."
+"”Tekijätiedon kuvaus” ei voi alkaa ”credited as”. Käytä sen sijaan ”merkitty "
+"nimellä” -kenttää ja rastita ”Mainittu tekijänä”."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17356,8 +17361,8 @@ msgid ""
 "For sequence types with non-optional fields the corresponding no-field is to "
 "be checked in case the type of credit does not apply."
 msgstr ""
-"Osiotyypeissä, joiden kentät ovat pakollisia, on rastitettava vastaava ei "
-"mitään -ruutu, jos kyseinen tekijätiedon tyyppi ei koske osiota."
+"Osiotyypeissä, joiden kentät ovat pakollisia, on rastitettava vastaava ”Ei "
+"…” -ruutu, jos kyseinen tekijätiedon tyyppi ei koske osiota."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17638,7 +17643,9 @@ msgstr "Väärä aiheen logo tälle osiolle."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(credit)s field and No %(credit)s checkbox cannot both be filled in."
-msgstr "Kenttää %(credit)s ja ruutua Ei %(credit)s ei voi täyttää yhtä aikaa."
+msgstr ""
+"Kenttää %(credit)s ei voi täyttää, jos kenttää %(credit)s vastaava ”Ei …” "
+"-ruutu on rastitettu."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18062,7 +18069,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
-msgstr "Muutoksen voi vapauttaa vain sen hyväksyjä."
+msgstr "Vain muutoksen hyväksyjä voi poistaa määrityksen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be put into discussion by its indexer or approver."
@@ -18323,7 +18330,7 @@ msgstr "Virhe toimintoa käytettäessä."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence with this number does not exist."
-msgstr "Tällä numerolla ei ole osiota."
+msgstr "Osiota, jolla on tämä järjestysnumero, ei ole."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may access this page."
@@ -18419,8 +18426,8 @@ msgid ""
 "Sequences of type \"about comics\" can only be copied to a series which has "
 "\"about comics\" sequences."
 msgstr ""
-"Tyypin \"about comics\" osioita voi kopioida vain sarjaan, jossa on \"about "
-"comics\" -osioita."
+"Tyypin \"tietoa sarjakuvista\" osioita voi kopioida vain sarjaan, jossa on "
+"\"tietoa sarjakuvista\" -osioita."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may copy stories."
@@ -19119,7 +19126,7 @@ msgstr "Haku: %(heading)s, osio nro %(sequence_number)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(heading)s"
-msgstr "haun osuma: %(heading)s"
+msgstr "haulla: %(heading)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19134,7 +19141,7 @@ msgstr "%(series_name)s (%(publisher_name)s, sarja %(year)s)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(publisher)s"
-msgstr "haun osuma: %(publisher)s"
+msgstr "haulla: %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."
@@ -19342,8 +19349,8 @@ msgid ""
 "This is a <span class=\"comparison_highlight\">variant of "
 "%(variant_of)s</span>."
 msgstr ""
-"Tämä on <span class=\"comparison_highlight\">variantti kohteesta "
-"%(variant_of)s</span>."
+"Tämä on <span class=\"comparison_highlight\">kohteen %(variant_of)s "
+"variantti</span>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes for this reprint link:"
@@ -20348,7 +20355,7 @@ msgid ""
 "sequence (or more) to the correct position."
 msgstr ""
 "Voit järjestää tarinan hahmot uudelleen napsauttamalla yhtä (tai useampaa) "
-"osiota ja siirtämällä sen oikeaan kohtaan."
+"hahmoa ja siirtämällä sen oikeaan kohtaan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20550,8 +20557,7 @@ msgstr ""
 msgid ""
 "Change <span class=\"changed\">target</span> of <br>%(reprint_revision)s"
 msgstr ""
-"Vaihda <span class=\"changed\">kohde</span> kohteessa "
-"<br>%(reprint_revision)s"
+"Vaihda <span class=\"changed\">kohde</span> linkissä <br>%(reprint_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select Sequence"
@@ -20729,7 +20735,7 @@ msgid ""
 "leave this page without clicking \"Submit\", your upload will be lost."
 msgstr ""
 "Valitse numeron %(issue)s kannen etuosa. Huomaa, että lataus menetetään, jos "
-"poistut sivulta napsauttamatta \"Tallenna\"."
+"poistut sivulta napsauttamatta \"Lähetä\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20781,7 +20787,7 @@ msgstr "lisättäväksi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(without variants) to"
-msgstr "(ilman variantteja) kohteeseen"
+msgstr "(ilman variantteja) kokoelmaan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Switch to Monthly"
@@ -21090,8 +21096,8 @@ msgstr "<a href=\"%(url)s\">%(name)s</a> (sarja %(year)s)"
 #, python-format
 msgid "%(issue_count)s issue (%(indexed)s&nbsp;indexed)"
 msgid_plural "%(issue_count)s issues (%(indexed)s&nbsp;indexed)"
-msgstr[0] "%(issue_count)s numero (%(indexed)s&nbsp;indeksoitu)"
-msgstr[1] "%(issue_count)s numeroa (%(indexed)s&nbsp;indeksoitu)"
+msgstr[0] "%(issue_count)s numero (indeksoituja:&nbsp;%(indexed)s)"
+msgstr[1] "%(issue_count)s numeroa (indeksoituja:&nbsp;%(indexed)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "pending cover"
@@ -21223,7 +21229,7 @@ msgid ""
 "reprinted in other comics,</li> <li>cover images from digital editions</li> "
 "</ul> as these can be or are different from the actual printed cover."
 msgstr ""
-"Älä <b>lataa</b> seuraavia: <ul class=\"object-page-link-list columns-1 "
+"<b>Älä</b> lataa seuraavia: <ul class=\"object-page-link-list columns-1 "
 "ps-8\"> <li>tuotantoa edeltäviä kansikuvia, ennakkomainonnassa käytettyjä "
 "kansikuvia jne.</li> <li>muokattuja skannauksia, vesileimallisia skannauksia "
 "tai muissa sarjakuvissa uudelleen julkaistun kannen skannauksia,</li> "
@@ -21277,10 +21283,10 @@ msgstr[0] "odottava variantin lisäys"
 msgstr[1] "odottavat varianttien lisäykset"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Existing variant with covers"
-msgid_plural "Existing variants with covers"
-msgstr[0] "Olemassa oleva variantti kansineen"
-msgstr[1] "Olemassa olevat variantit kansineen"
+msgid "Existing variant without cover"
+msgid_plural "Existing variants without covers"
+msgstr[0] "Olemassa oleva variantti ilman kantta"
+msgstr[1] "Olemassa olevat variantit ilman kansia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21514,7 +21520,8 @@ msgstr "merkitty korvattavaksi"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "marked for replacement for series starting with %(letter)s"
-msgstr "merkitty korvattavaksi, sarjat, joiden alku on %(letter)s"
+msgstr ""
+"merkitty korvattavaksi, sarjat, joiden nimi alkaa kirjaimella %(letter)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Statistics by language, ordered by number of"
@@ -21551,13 +21558,13 @@ msgstr "%(button)s %(which_issues)s lisättäväksi."
 msgid ""
 "%(button)s <span class=\"ms-1\">(without variants) to</span> %(collections)s"
 msgstr ""
-"%(button)s <span class=\"ms-1\">(ilman variantteja) kohteeseen</span> "
+"%(button)s <span class=\"ms-1\">(ilman variantteja) kokoelmaan</span> "
 "%(collections)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "for creator %(creator)s"
-msgstr "tekijälle %(creator)s"
+msgstr "tekijältä %(creator)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21616,7 +21623,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with covers and longest comic story for series %(series)s"
-msgstr "kansineen ja pisimpine sarjakuvatarinoineen sarjalle %(series)s"
+msgstr "kansineen ja pisimpine sarjakuvatarinoineen sarjasta %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "using the name:"

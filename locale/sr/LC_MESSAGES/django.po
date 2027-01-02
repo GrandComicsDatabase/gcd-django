@@ -122,7 +122,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_done.html:5
 msgid "Password reset successful"
-msgstr "Ресетовање лозинке је успело"
+msgstr "Захтев за ресетовање лозинке је примљен"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_done.html:9
@@ -612,7 +612,7 @@ msgstr "Претражи"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/front_page_search_box.html:17
 msgid "Sort by"
-msgstr "Сортирај по"
+msgstr "Сортирање:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/front_page_search_box.html:20
@@ -1323,7 +1323,7 @@ msgstr ""
 "              Међу њима означите бројеве које желите да увезете у колекцију; "
 "на пример, од\n"
 "              варијанти ћете вероватно хтети да додате само једну. Када "
-"кликнете на „Select issues“,\n"
+"кликнете на „Изабери бројеве“,\n"
 "              моћи ћете да изаберете колекцију и потврдите увоз.</p>\n"
 "\n"
 "              <p>Из техничких разлога не увозите више од 500 редова по "
@@ -1332,14 +1332,14 @@ msgstr ""
 "\n"
 "              <p>Можете да увезете CSV датотеку у којој сваки ред садржи "
 "податке о једном броју, раздвојене табулатором.\n"
-"              Први податак је назив едиције, други број свеске.\n"
+"              Први податак је назив едиције, друга ознака броја.\n"
 "              По жељи, трећи податак је назив издавача, а четврти код "
 "језика.</p>\n"
 "\n"
 "              <p>Можете покушати да увезете и датотеку извезену са сајта "
 "comicbookdb.com, која се препознаје по првом реду који почиње са "
 "\"Title,Issue Number,Issue Name\".\n"
-"              Назив едиције, број свеске, назив издавача и година почетка "
+"              Назив едиције, ознака броја, назив издавача и година почетка "
 "едиције биће преузети из извезених спискова.\n"
 "              Имајте у виду да ће називе издавача можда требати исправити "
 "претрагом и заменом пре увоза; неке издаваче (нпр. DC, Image) код обрађује "
@@ -1368,7 +1368,7 @@ msgstr "Списак колекција"
 #: templates/mycomics/collections.html:95
 #: templates/mycomics/reading_orders.html:51
 msgid "Add New"
-msgstr "Додај нову"
+msgstr "Додај ново"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/index.html:30 templates/mycomics/user_base.html:37
@@ -1768,13 +1768,15 @@ msgstr "ISBN"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(name)s [generic]"
-msgstr "%(name)s [генеричко]"
+msgstr "%(name)s [генерички]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid ""
 "emblem %(emblem)s was used from %(began)s to %(ended)s by %(publisher)s."
-msgstr "амблем %(emblem)s користио је %(publisher)s од %(began)s до %(ended)s."
+msgstr ""
+"издавач %(publisher)s користио је амблем %(emblem)s од %(began)s до "
+"%(ended)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Began"
@@ -1848,7 +1850,7 @@ msgstr "Галерија (%(count)d)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Have %(count)d"
-msgstr "Имам %(count)d"
+msgstr "Имамо %(count)d"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2144,22 +2146,22 @@ msgstr "поднумерација се наставља у едицији %(ser
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(issue)s"
-msgstr "спаја се са бројем %(number)s из %(issue)s"
+msgstr "од броја %(number)s овде се припаја %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(series)s"
-msgstr "спаја се са бројем %(number)s из едиције %(series)s"
+msgstr "од броја %(number)s овде се припаја едиција %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(issue)s"
-msgstr "спојено из %(issue)s"
+msgstr "овде се припаја %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(series)s"
-msgstr "спојено из едиције %(series)s"
+msgstr "овде се припаја едиција %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2551,7 +2553,7 @@ msgstr "Колор"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Name"
-msgstr "Име у ауторским подацима"
+msgstr "Опис ауторског податка"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Type"
@@ -2559,7 +2561,7 @@ msgstr "Врста ауторског податка"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credited As"
-msgstr "Потписан као"
+msgstr "Наведен као"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Day On Sale"
@@ -2747,7 +2749,7 @@ msgstr "Наведен у ауторским подацима"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current?"
-msgstr "Актуелно?"
+msgstr "Излази и даље?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Death"
@@ -2755,11 +2757,11 @@ msgstr "Смрт"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Flashback"
-msgstr "Ретроспектива"
+msgstr "Флешбек"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Master"
-msgstr "Главни"
+msgstr "Главни издавач"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Official Name"
@@ -2871,7 +2873,7 @@ msgstr "Без тома"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number Type"
-msgstr "Врста нумерације"
+msgstr "Врста шифре"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "On Sale Date Uncertain"
@@ -2879,7 +2881,7 @@ msgstr "Датум изласка је несигуран"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Origin"
-msgstr "Изворник"
+msgstr "Порекло"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Origin Issue"
@@ -2923,7 +2925,7 @@ msgstr "Издавачки формат"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Rating"
-msgstr "Узрасна ознака"
+msgstr "Оцена"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Relation Type"
@@ -3043,7 +3045,7 @@ msgstr "Том није одштампан"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Whos Who"
-msgstr "Ко је ко"
+msgstr "Who's Who"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Urls"
@@ -3091,19 +3093,19 @@ msgstr "Година изласка"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Overall Began"
-msgstr "Укупна година почетка"
+msgstr "Година почетка (све публикације)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Overall Began Uncertain"
-msgstr "Укупна година почетка је несигурна"
+msgstr "Година почетка (све публикације) је несигурна"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Overall Ended"
-msgstr "Укупна година завршетка"
+msgstr "Година завршетка (све публикације)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Overall Ended Uncertain"
-msgstr "Укупна година завршетка је несигурна"
+msgstr "Година завршетка (све публикације) је несигурна"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence added"
@@ -3960,7 +3962,7 @@ msgid ""
 "An account with email address \"%(email)s\" as its login name is already in "
 "use."
 msgstr ""
-"Налог са адресом е-поште \"%(email)s\" као именом за пријаву већ постоји."
+"Налог са адресом е-поште „%(email)s“ као именом за пријаву већ постоји."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4410,9 +4412,9 @@ msgid ""
 "have do-not-reply@comics.org as the recipient."
 msgstr ""
 "Ова порука послата је преко ваше профилне стране "
-"www.comics.org/accounts/profile/. Када одговарате, уверите се да је "
-"поштована адреса Reply-To постављена на %(email)s, тако да прималац поруке "
-"није do-not-reply@comics.org."
+"www.comics.org/accounts/profile/. Када одговарате, уверите се да је уважена "
+"адреса из поља Reply-To, %(email)s, тако да прималац поруке није "
+"do-not-reply@comics.org."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Your message was sent."
@@ -4429,7 +4431,7 @@ msgid ""
 "information and submit them for approval, a process we call indexing."
 msgstr ""
 "Сада сте регистровани као нови индексатор! Можете мењати наше информације и "
-"слати их на одобрење; тај поступак називамо индексирање."
+"слати их на одобрење; тај поступак називамо индексирањем."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4646,7 +4648,7 @@ msgid ""
 "The account with the email \"%(email)s\" was never confirmed and has "
 "expired.  You may <a href=\"%(url)s\">re-register</a>.  "
 msgstr ""
-"Налог са адресом е-поште \"%(email)s\" никада није потврђен и истекао је.  "
+"Налог са адресом е-поште „%(email)s“ никада није потврђен и истекао је.  "
 "Можете се <a href=\"%(url)s\">поново регистровати</a>.  "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -4658,7 +4660,7 @@ msgid ""
 "account.  Please <a href=\"mailto:%(contact)s\">contact us</a> if you do not "
 "receive the email within a few hours."
 msgstr ""
-"Налог са адресом \"%(email)s\" још није потврђен. Требало би да добијете "
+"Налог са адресом „%(email)s“ још није потврђен. Требало би да добијете "
 "е-поруку са URL адресом коју треба да посетите да бисте потврдили налог.  "
 "Након посете тој адреси моћи ћете да се пријавите и користите налог.  Ако не "
 "добијете поруку у року од неколико сати, <a "
@@ -4706,7 +4708,7 @@ msgid ""
 "href=\"mailto:%(contact)s\">%(contact)s</a>."
 msgstr ""
 "Није било могуће направити јединствено интерно име налога.  Ово је веома "
-"малo вероватна грешка и вероватно ће нестати ако поново покушате да се "
+"мало вероватна грешка и вероватно ће нестати ако поново покушате да се "
 "региструјете.  Извињавамо се због непријатности.  Ако не нестане, пишите на "
 "<a href=\"mailto:%(contact)s\">%(contact)s</a>."
 
@@ -4989,31 +4991,31 @@ msgid ""
 "To use \"Default ownership status\" the \"Show own/want status\" needs to be "
 "activated."
 msgstr ""
-"За коришћење поља \"Подразумевани статус власништва\" мора бити укључено "
-"\"Прикажи статус имам/желим\"."
+"За коришћење поља „Подразумевани статус власништва“ мора бити укључено "
+"„Прикажи статус имам/желим“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "To use \"Default for sale status\" the \"Show for sale status\" needs to be "
 "activated."
 msgstr ""
-"За коришћење поља \"Подразумевани статус продаје\" мора бити укључено "
-"\"Прикажи статус за продају\"."
+"За коришћење поља „Подразумевани статус продаје“ мора бити укључено „Прикажи "
+"статус за продају“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "To use \"Default location\" the \"Show location\" needs to be activated."
 msgstr ""
-"За коришћење поља \"Подразумевано место чувања\" мора бити укључено "
-"\"Прикажи место чувања\"."
+"За коришћење поља „Подразумевано место чувања“ мора бити укључено „Прикажи "
+"место чувања“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "To use \"Default purchase location\" the \"Show purchase location\" needs to "
 "be activated."
 msgstr ""
-"За коришћење поља \"Подразумевано место куповине\" мора бити укључено "
-"\"Прикажи место куповине\"."
+"За коришћење поља „Подразумевано место куповине“ мора бити укључено „Прикажи "
+"место куповине“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "collection is public and can be viewed by all"
@@ -5029,7 +5031,7 @@ msgstr "прикажи датум набавке"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell data"
-msgstr "прикажи податке о продаји"
+msgstr "прикажи датум продаје"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
@@ -5259,8 +5261,8 @@ msgid ""
 "The file could not be read. Please upload a text file with one issue number "
 "per line."
 msgstr ""
-"Датотеку није могуће прочитати. Отпремите текстуалну датотеку са једним "
-"бројем издања по реду."
+"Датотеку није могуће прочитати. Отпремите текстуалну датотеку са једном "
+"ознаком броја по реду."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "no corresponding issues found"
@@ -5349,8 +5351,8 @@ msgstr "Опис извора и врста извора морају оба б�
 msgid ""
 "Matching phrase \"%(phrase)s\" from \"%(site)s\" is not in \"%(link)s\"."
 msgstr ""
-"Одговарајућа фраза \"%(phrase)s\" са сајта \"%(site)s\" не налази се у "
-"\"%(link)s\"."
+"Одговарајућа фраза „%(phrase)s“ са сајта „%(site)s“ не налази се у "
+"„%(link)s“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Award name"
@@ -5438,11 +5440,11 @@ msgstr "Мора се унети назив или ознака"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In the Western culture usually  'family name, given name'."
-msgstr "У западној култури обично 'презиме, име'."
+msgstr "У западној култури обично „презиме, име“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character names with existing credits cannot be removed."
-msgstr "Имена ликова са постојећим ауторским подацима не могу се уклонити."
+msgstr "Имена ликова која су већ наведена у причама не могу се уклонити."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5471,7 +5473,7 @@ msgstr "Изаберите универзум, ако постоји, из ко�
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group names with existing credits cannot be removed."
-msgstr "Називи група са постојећим ауторским подацима не могу се уклонити."
+msgstr "Називи група који су већ наведени у причама не могу се уклонити."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5538,7 +5540,7 @@ msgstr "Језик B"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character B lists only the characters of this language."
-msgstr "Поље лик B приказује само ликове на овом језику."
+msgstr "Поље „Лик B“ приказује само ликове на овом језику."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character B"
@@ -5562,7 +5564,7 @@ msgstr "Група A"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group B lists only the groups of this language."
-msgstr "Поље група B приказује само групе на овом језику."
+msgstr "Поље „Група B“ приказује само групе на овом језику."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group B"
@@ -5606,8 +5608,8 @@ msgid ""
 "This name goes to {creator}, so this field cannot change. For another "
 "creator, discard this change and move the name again."
 msgstr ""
-"Ово име прелази на {creator}, па се ово поље не може мењати. За другог "
-"аутора одбаците ову измену и поново преместите име."
+"Ово име прелази на аутора {creator}, па се ово поље не може мењати. За "
+"другог аутора одбаците ову измену и поново преместите име."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signature"
@@ -5631,7 +5633,7 @@ msgstr "Година завршетка је несигурна"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature names with existing credits cannot be removed."
-msgstr "Називи фичера са постојећим ауторским подацима не могу се уклонити."
+msgstr "Називи фичера који су већ наведени у причама не могу се уклонити."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5714,7 +5716,7 @@ msgstr "Језик фичера"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To feature lists only the features of this language."
-msgstr "Поље ка фичеру приказује само фичере на овом језику."
+msgstr "Поље „Ка фичеру“ приказује само фичере на овом језику."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To feature"
@@ -5730,7 +5732,7 @@ msgid ""
 "The key date \"%(value)s\" is not valid: the day must exist, in a year from "
 "1700 to 2099. Enter it as YYYY-MM-DD, with 00 for an unknown month or day."
 msgstr ""
-"Кључни датум \"%(value)s\" није исправан: дан мора постојати, у години од "
+"Кључни датум „%(value)s“ није исправан: дан мора постојати, у години од "
 "1700. до 2099. Унесите га у облику ГГГГ-ММ-ДД, са 00 за непознат месец или "
 "дан."
 
@@ -5742,7 +5744,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "The date \"%(value)s\" is not valid: the month and the day must exist."
-msgstr "Датум \"%(value)s\" није исправан: месец и дан морају постојати."
+msgstr "Датум „%(value)s“ није исправан: месец и дан морају постојати."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5750,7 +5752,7 @@ msgid ""
 "The on-sale date \"%(value)s\" is not valid: the day must exist, in a year "
 "from %(first)d to %(last)d."
 msgstr ""
-"Датум изласка \"%(value)s\" није исправан: дан мора постојати, у години од "
+"Датум изласка „%(value)s“ није исправан: дан мора постојати, у години од "
 "%(first)d. до %(last)d."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5783,7 +5785,7 @@ msgid ""
 "The on-sale year \"%(value)s\" is not valid. Enter a year from %(first)d to "
 "%(last)d, or its first three digits for a decade."
 msgstr ""
-"Година изласка \"%(value)s\" није исправна. Унесите годину од %(first)d. до "
+"Година изласка „%(value)s“ није исправна. Унесите годину од %(first)d. до "
 "%(last)d, или њене прве три цифре за деценију."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6128,7 +6130,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Exactly one name needs to be marked with 'Is official name'."
-msgstr "Тачно једно име мора бити означено као 'Званично име'."
+msgstr "Тачно једно име мора бити означено као „Званично име“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6225,8 +6227,8 @@ msgid ""
 "The type of relation between the two creators, where 'Creator A' has the "
 "chosen relation with 'Creator B'"
 msgstr ""
-"Врста везе између два аутора, при чему 'аутор A' има изабрану везу са "
-"'аутором B'"
+"Врста везе између два аутора, при чему „Аутор A“ има изабрану везу са "
+"„Аутором B“"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6244,15 +6246,15 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The first year in which the publisher was active with comics."
-msgstr "Прва година у којој је издавач био активан са стриповима."
+msgstr "Прва година у којој је се издавач бавио стриповима."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "The last year in which the publisher was active with comics. Leave blank if "
 "the publisher is still active."
 msgstr ""
-"Последња година у којој је издавач био активан са стриповима. Оставите "
-"празно ако је издавач још активан."
+"Последња година у којој се издавач бавио стриповима. Оставите празно ако је "
+"издавач још активан."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Check if you are not certain of the beginning year."
@@ -6294,15 +6296,15 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The first year in which the printer was active with comics."
-msgstr "Прва година у којој је штампарија била активна са стриповима."
+msgstr "Прва година у којој се штампарија бавила стриповима."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "The last year in which the printer was active with comics. Leave blank if "
 "the printer is still active."
 msgstr ""
-"Последња година у којој је штампарија била активна са стриповима. Оставите "
-"празно ако је штампарија још активна."
+"Последња година у којој се штампарија бавила стриповима. Оставите празно ако "
+"је штампарија још активна."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6394,8 +6396,8 @@ msgid ""
 msgstr ""
 "Означава природу ове публикације као едиције (или не-едиције), нпр. текућа "
 "едиција, ограничена едиција, мини-серија, макси-серија, једнократно издање, "
-"графички роман.  Ако је престала да излази, може се користити \"била текућа "
-"едиција\"."
+"графички роман.  Ако је престала да излази, може се користити \"was ongoing "
+"series\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -6479,7 +6481,7 @@ msgid ""
 msgstr ""
 "Едиција по замисли садржи један и само један број. Имајте у виду да ће за "
 "додату едицију, или едицију без бројева, по одобрењу бити направљен број без "
-"броја издања."
+"ознаке броја."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reservation requested"
@@ -6603,10 +6605,10 @@ msgid ""
 "or the next logical number in brackets like <i>[2]</i> if there is no number "
 "printed anywhere on the issue."
 msgstr ""
-"Број издања (или друга ознака) како се појављује у импресуму. Ако нема "
-"импресума, може се користити број са насловне стране. Код едиција које "
-"бројеве нумеришу по годинама (углавном европских) годину треба писати после "
-"косе црте: <i>4/2009</i> за број 4 у години објављивања 2009.  Ставите "
+"Ознака броја (редни број или друга ознака) како се појављује у импресуму. "
+"Ако нема импресума, може се користити број са насловне стране. Код едиција "
+"које бројеве нумеришу по годинама (углавном европских) годину треба писати "
+"после косе црте: <i>4/2009</i> за број 4 у години објављивања 2009.  Ставите "
 "угласте заграде око броја ако постоји импресум, али се број у њему не "
 "појављује.  Користите <i>[nn]</i> или следећи логичан број у заградама, нпр. "
 "<i>[2]</i>, ако на свесци нигде није одштампан број."
@@ -6631,7 +6633,7 @@ msgid ""
 msgstr ""
 "Број тома (само ако је наведен на примерку). За збирна издања и друге "
 "примерке који имају само број тома или књиге, унесите исти број и у ово поље "
-"и у број издања и *немојте* означити \"Приказуј том уз број\". "
+"и у поље за ознаку броја и *немојте* означити „Приказуј том уз број“. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6650,8 +6652,8 @@ msgid ""
 "this box will display \"v2#1\" instead of just \"1\" in the status grids and "
 "issues lists for the series."
 msgstr ""
-"Означите да би сајт приказивао том као део броја издања.  На пример, са "
-"томом \"2\" и бројем издања \"1\", означавање овог поља приказаће \"v2#1\" "
+"Означите да би сајт приказивао том као део ознаке броја.  На пример, са "
+"томом „2“ и ознаком броја „1“, означавање овог поља приказаће \"v2#1\" "
 "уместо само \"1\" у табелама статуса и списковима бројева едиције."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6845,11 +6847,11 @@ msgid ""
 "scan, but cover artwork identical to base</i> (Only Scan Difference), and "
 "<i>variant with cover artwork different to base</i> (Artwork Difference)."
 msgstr ""
-"Изаберите између <i>варијанте чији су и илустрација и скен насловне стране "
-"исти као код основне</i> (Без разлике), <i>варијанте са другачијим скеном "
-"насловне стране, али истом илустрацијом као код основне</i> (Разлика само у "
-"скену) и <i>варијанте чија се илустрација насловне разликује од основне</i> "
-"(Разлика у илустрацији)."
+"Изаберите између <i>варијанте чији су и цртеж и скен насловне стране исти "
+"као код основне</i> (Нема разлике), <i>варијанте са другачијим скеном "
+"насловне стране, али истим цртежом као код основне</i> (Разликује се само "
+"скен) и <i>варијанте чији се цртеж насловне разликује од основне</i> "
+"(Разлика у цртежу)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -6882,7 +6884,9 @@ msgstr "Година завршетка не може бити пре годин
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended cannot be before year overall began."
-msgstr "Укупна година завршетка не може бити пре укупне године почетка."
+msgstr ""
+"Година завршетка укупног издавања не може бити пре године почетка укупног "
+"издавања."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -7049,7 +7053,7 @@ msgstr "Едиције са истим називом код овог издав
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues of this series with the same number"
-msgstr "Бројеви ове едиције са истим бројем издања"
+msgstr "Бројеви ове едиције са истим ознаком броја"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7092,7 +7096,7 @@ msgid ""
 "for a relation between creators, or has credits with a signature of its "
 "creator. Please discard this change."
 msgstr ""
-"Име \"%(name)s\" више се не може преместити другом аутору: оно означава везу "
+"Име „%(name)s“ више се не може преместити другом аутору: оно означава везу "
 "између аутора или има ауторске податке са потписом свог аутора. Одбаците ову "
 "измену."
 
@@ -7730,7 +7734,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No issue"
-msgstr "Без броја"
+msgstr "Нема броја"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -7759,7 +7763,7 @@ msgid ""
 "name, stands for a relation between creators, or has credits with a "
 "signature of this creator."
 msgstr ""
-"Име \"%(name)s\" не може се преместити другом аутору: то је званично име, "
+"Име „%(name)s“ не може се преместити другом аутору: то је званично име, "
 "означава везу између аутора или има ауторске податке са потписом овог аутора."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -7784,7 +7788,7 @@ msgstr "Потврдите уклањање варијанте %(variant)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "The code \"%(code)s\" is not a number."
-msgstr "Шифра \"%(code)s\" није број."
+msgstr "Шифра „%(code)s“ није број."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -7797,7 +7801,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "The sequence \"%(sequence)s\" is marked for deletion."
-msgstr "Секвенца \"%(sequence)s\" означена је за брисање."
+msgstr "Секвенца „%(sequence)s“ означена је за брисање."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7805,7 +7809,7 @@ msgid ""
 "The character order of type \"appearance\" of story \"%(story)s\" is marked "
 "for removal. Restore it first."
 msgstr ""
-"Редослед ликова врсте \"појављивање\" приче \"%(story)s\" означен је за "
+"Редослед ликова врсте „појављивање“ приче „%(story)s“ означен је за "
 "уклањање. Прво га вратите."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -7814,8 +7818,8 @@ msgid ""
 "The character order of type \"importance\" of story \"%(story)s\" is marked "
 "for removal. Restore it first."
 msgstr ""
-"Редослед ликова врсте \"важност\" приче \"%(story)s\" означен је за "
-"уклањање. Прво га вратите."
+"Редослед ликова врсте „важност“ приче „%(story)s“ означен је за уклањање. "
+"Прво га вратите."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -7855,7 +7859,7 @@ msgstr "Основни оквири бројева"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Bulk Changes"
-msgstr "Групне измене бројева"
+msgstr "Масовне измене бројева"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Received Awards"
@@ -8004,9 +8008,9 @@ msgstr[2] "варијантних бројева"
 msgctxt "statistics"
 msgid "issue index"
 msgid_plural "issue indexes"
-msgstr[0] "индекс броја"
-msgstr[1] "индекса бројева"
-msgstr[2] "индекса бројева"
+msgstr[0] "индексиран број"
+msgstr[1] "индексирана броја"
+msgstr[2] "индексираних бројева"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
@@ -8259,7 +8263,7 @@ msgstr "Тачка"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owner"
-msgstr "Носилац"
+msgstr "Власник"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes"
@@ -8347,11 +8351,11 @@ msgstr "Моја гласања"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Electorate"
-msgstr "Рок"
+msgstr "Бирачко тело"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Deadline"
-msgstr "Статус"
+msgstr "Рок"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "There are no topics awaiting your vote."
@@ -8609,7 +8613,7 @@ msgid ""
 "must have the \"%(permission)s\" permission."
 msgstr ""
 "Жао нам је, али немате дозволу да учествујете у овом гласању.  Морате имати "
-"дозволу \"%(permission)s\"."
+"дозволу „%(permission)s“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You must supply an authorization token in order to vote on this topic."
@@ -8619,7 +8623,7 @@ msgstr "Морате унети ауторизациони токен да би�
 #, python-format
 msgid "You may not vote for more than %(max)d option"
 msgid_plural "You may not vote for more than %(max)d options"
-msgstr[0] "Не можете гласати за више од %(max)d опцију"
+msgstr[0] "Не можете гласати за више од %(max)d опције"
 msgstr[1] "Не можете гласати за више од %(max)d опције"
 msgstr[2] "Не можете гласати за више од %(max)d опција"
 
@@ -8830,8 +8834,8 @@ msgid ""
 "This %(description)s has been deleted.  The most recent change in its "
 "history should include a comment explaining the deletion."
 msgstr ""
-"Овај %(description)s је обрисан.  Последња измена у његовој историји требало "
-"би да садржи коментар са објашњењем брисања."
+"Овај објекат (%(description)s) је обрисан.  Последња измена у историји "
+"требало би да садржи коментар са објашњењем брисања."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Date Approved"
@@ -8927,7 +8931,7 @@ msgstr "Назив едиције"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:21
 msgid "Series Name &amp; Issue #"
-msgstr "Назив едиције и бр. издања"
+msgstr "Назив едиције и број"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:24
@@ -9035,8 +9039,8 @@ msgid ""
 "Advanced search for %(shown_target)s with search method '%(shown_method)s', "
 "behavior '%(shown_logic)s' and the search terms:"
 msgstr ""
-"Напредна претрага за %(shown_target)s, начин претраге '%(shown_method)s', "
-"понашање '%(shown_logic)s', и појмови за претрагу:"
+"Напредна претрага за %(shown_target)s, начин претраге „%(shown_method)s“, "
+"понашање „%(shown_logic)s“, и појмови за претрагу:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indexed"
@@ -9275,7 +9279,7 @@ msgstr "Укупно издавање:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of Issues:"
-msgstr "Број издања:"
+msgstr "Укупно бројева:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's Brand Emblem:"
@@ -9299,7 +9303,7 @@ msgstr "Радња"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "is reserved"
-msgstr "је резервисано"
+msgstr "је резервисана"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Replace Publisher's Brand Image"
@@ -9352,7 +9356,7 @@ msgstr "(застарело)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First Published in:"
-msgstr "Прво објављено у:"
+msgstr "Година првог објављивања:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including specifications"
@@ -9480,7 +9484,7 @@ msgstr "Списак коаутора"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "via story credit search for \"%(name)s\""
-msgstr "преко претраге ауторских података прича за \"%(name)s\""
+msgstr "преко претраге ауторских података прича за „%(name)s“"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues to be Migrated"
@@ -9516,7 +9520,7 @@ msgstr "Презиме"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Disambiguation:"
-msgstr "Разликовање:"
+msgstr "Одредница за разликовање:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Other Names:"
@@ -9588,7 +9592,7 @@ msgstr "Додај потпис"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator portrait changes pending"
-msgstr "Измене портрета аутора чекају"
+msgstr "Измене портрета аутора чекају одобрење"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Replace Portrait Image"
@@ -9604,7 +9608,7 @@ msgstr "Додај слику портрета"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator sample scan changes pending"
-msgstr "Измене узорка скена аутора чекају"
+msgstr "Измене узорка скена аутора чекају одобрење"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Replace Sample Scan Image"
@@ -9753,7 +9757,7 @@ msgstr "Назив послодавца:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Role:"
-msgstr "Улога на раду:"
+msgstr "Улога у раду:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Years:"
@@ -9779,7 +9783,7 @@ msgstr "Веза:"
 msgid "Using Creator Name:"
 msgid_plural "Using Creator Names:"
 msgstr[0] "Користи ауторско име:"
-msgstr[1] "Користе ауторска имена:"
+msgstr[1] "Користи ауторска имена:"
 msgstr[2] "Користи ауторска имена:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -9792,7 +9796,7 @@ msgstr "Потпис аутора"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signature Name:"
-msgstr "Име у потпису:"
+msgstr "Назив потписа:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signature:"
@@ -9813,7 +9817,7 @@ msgstr "Врста:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Issues to be Migrated (text search for \"%(name)s\")"
-msgstr "Бројеви за пребацивање (текстуална претрага за \"%(name)s\")"
+msgstr "Бројеви за пребацивање (текстуална претрага за „%(name)s“)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Feature Logo"
@@ -9859,7 +9863,7 @@ msgstr "Списак секвенци (преко повезаних запис�
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Logo Changes Pending"
-msgstr "Измене логотипа чекају"
+msgstr "Измене логотипа чекају одобрење"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature Relation"
@@ -9871,7 +9875,7 @@ msgstr "Чланови групе"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Group Relation"
-msgstr "Додај везу групе"
+msgstr "Додај везу група"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Group Member"
@@ -10018,7 +10022,7 @@ msgstr "Година награде:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Published in %(language)s"
-msgstr "Објављено на %(language)s"
+msgstr "Језик издања: %(language)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover Gallery"
@@ -10170,7 +10174,7 @@ msgstr "За више детаља погледајте нашу <a href=\"%(url
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Image Resources Status"
-msgstr "Статус сликовних извора"
+msgstr "Статус сликовних материјала"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Issues"
@@ -10371,7 +10375,7 @@ msgstr ""
 "Када посетилац затражи или чита страну, не прикупља се више IP адреса и "
 "других техничких података него што веб сајтови уобичајено прикупљају. Можемо "
 "чувати сирове дневнике таквих радњи, али они неће бити објављивани нити "
-"коришћени за праћење правих корисника."
+"коришћени за праћење легитимних корисника."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10402,7 +10406,7 @@ msgstr "Година првог објављивања"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Displaying %(start)s to %(end)s of %(total)s %(noun)s"
-msgstr "Приказано %(start)s до %(end)s од %(total)s %(noun)s"
+msgstr "%(noun)s: приказано %(start)s–%(end)s од %(total)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence Name"
@@ -10434,7 +10438,7 @@ msgstr "Наслов дела"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Role"
-msgstr "Улога на раду"
+msgstr "Улога у раду"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10462,7 +10466,7 @@ msgid ""
 "change</a>."
 msgstr ""
 "Употребите овај резултат претраге за <a "
-"href=\"%(bulk_edit)s?%(query_string)s\">групну измену</a>."
+"href=\"%(bulk_edit)s?%(query_string)s\">масовну измену</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -10549,7 +10553,7 @@ msgstr "Издавач из импресума"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate?"
-msgstr "Сурогат?"
+msgstr "Заменски издавач?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Yes,-"
@@ -10597,7 +10601,7 @@ msgid ""
 "more can be created using the \"Add new\"-button on the main page."
 msgstr ""
 "Стрипови су организовани у колекције. На почетку постоје две колекције, али "
-"их се може направити више помоћу дугмета \"Додај нову\" на главној страни."
+"их се може направити више помоћу дугмета „Додај нову“ на главној страни."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -10649,8 +10653,8 @@ msgid ""
 "    Untick the box to withdraw the link."
 msgstr ""
 "Да бисте само неким особама омогућили да виде приватну колекцију,\n"
-"    измените је и означите \"Колекцију може видети свако ко има њену тајну "
-"везу\".\n"
+"    измените је и означите „Колекцију може видети свако ко има њену тајну "
+"везу“.\n"
 "    Веза се тада налази на дну стране колекције.\n"
 "    Уклоните ознаку да бисте повукли везу."
 
@@ -10694,8 +10698,8 @@ msgid ""
 "can be changed accordingly."
 msgstr ""
 "Примерци у подразумеваној колекцији „имам“ добијају подразумевано статус "
-"'имам', а сви примерци у подразумеваној колекцији „желим“ имаће статус "
-"'желим'. За друге колекције ово се неће постављати аутоматски, али се "
+"„имам“, а сви примерци у подразумеваној колекцији „желим“ имаће статус "
+"„желим“. За друге колекције ово се неће постављати аутоматски, али се "
 "подразумеване вредности могу променити у складу с тим."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -10704,14 +10708,14 @@ msgstr "Постојеће податке о колекцији можете у�
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "a list of issue numbers per series, one number per line"
-msgstr "списак бројева издања по едицији, један број по реду"
+msgstr "списак ознака бројева по едицији, једна ознака по реду"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "a cvs-file where each line consists of series name, issue number, publisher "
 "name (optional), language code (optional)"
 msgstr ""
-"cvs датотека у којој се сваки ред састоји од назива едиције, броја издања, "
+"CSV датотека у којој се сваки ред састоји од назива едиције, ознаке броја, "
 "назива издавача (необавезно), ознаке језика (необавезно)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11062,7 +11066,7 @@ msgstr "основни оквири бројева"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue bulk changes"
-msgstr "групне измене бројева"
+msgstr "масовне измене бројева"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue variant add (with base)"
@@ -11134,7 +11138,7 @@ msgstr "Додај још један"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Remove Above"
-msgstr "Уклони изнад"
+msgstr "Уклони ред изнад"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -11173,7 +11177,7 @@ msgid ""
 "Tick No issue for a date without an issue, then select Preview Dates again."
 msgstr ""
 "Проверите датуме: чувају се онако како су овде приказани. Датум исправите у "
-"његовом пољу. За датум без броја означите „Без броја“, затим поново "
+"његовом пољу. За датум без броја означите „Нема броја“, затим поново "
 "изаберите „Преглед датума“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11198,7 +11202,7 @@ msgstr "Број"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(uncertain)"
-msgstr "(несигурно)"
+msgstr "(несигуран)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11208,7 +11212,7 @@ msgstr "%(label)s за %(day)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "No issue on %(day)s"
-msgstr "Без броја на дан %(day)s"
+msgstr "Нема броја на дан %(day)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reviewing"
@@ -11252,11 +11256,11 @@ msgstr "Нема доступних радњи"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign And Mentor"
-msgstr "Додели и буди ментор"
+msgstr "Преузми и буди ментор"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign"
-msgstr "Додели"
+msgstr "Преузми"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11288,7 +11292,7 @@ msgstr "Нема измена које чекају преглед."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No changes are under your review."
-msgstr "Нема измена које проверавате."
+msgstr "Нема измена које прегледате."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Data Objects"
@@ -11358,13 +11362,13 @@ msgid_plural ""
 "this bulk change."
 msgstr[0] ""
 "Само %(count)s од ових бројева тренутно није резервисан и биће део ове "
-"групне измене."
+"масовне измене."
 msgstr[1] ""
 "Само %(count)s од ових бројева тренутно нису резервисана и биће део ове "
-"групне измене."
+"масовне измене."
 msgstr[2] ""
 "Само %(count)s од ових бројева тренутно није резервисано и биће део ове "
-"групне измене."
+"масовне измене."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11486,7 +11490,7 @@ msgstr[2] ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Number"
-msgstr "Број издања"
+msgstr "Ознака броја"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Display Number"
@@ -11570,7 +11574,7 @@ msgstr "(варијанта броја %(base_issue)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Migrate Editing"
-msgstr "Пребаци уређивање"
+msgstr "Пребаци податке о уређивању"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Edit Issue Fields"
@@ -11659,7 +11663,7 @@ msgstr "вредности издавачког знака/издавача из
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Cover is moved from %(from_issue)s."
-msgstr "Насловна страна премештена је из %(from_issue)s."
+msgstr "Насловна страна премештена је из броја %(from_issue)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Undo Cover Move"
@@ -11745,7 +11749,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Give the name \"%(name)s\" of %(creator)s to another creator"
-msgstr "Дај име \"%(name)s\" аутора %(creator)s другом аутору"
+msgstr "Дај име „%(name)s“ аутора %(creator)s другом аутору"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11772,17 +11776,17 @@ msgstr "Пошаљи премештање на одобрење"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(sequence)s Character Order"
-msgstr "%(sequence)s - редослед ликова"
+msgstr "%(sequence)s – редослед ликова"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(sequence)s Character Appearance"
-msgstr "%(sequence)s - појављивање ликова"
+msgstr "%(sequence)s – појављивање ликова"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(sequence)s Character Importance"
-msgstr "%(sequence)s - важност ликова"
+msgstr "%(sequence)s – важност ликова"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -11842,7 +11846,7 @@ msgid ""
 "by selecting 'tab' as the field delimiter."
 msgstr ""
 "Након копирања и чувања у датотеку, можете је учитати у табеларни програм "
-"тако што изаберете 'tab' као раздвајач поља."
+"тако што изаберете „tab“ као раздвајач поља."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "E-Mail"
@@ -11965,18 +11969,18 @@ msgid_plural ""
 "%(start)s to %(end)s of %(total)s results matching your search for '%(q)s'"
 msgstr[0] ""
 "Од %(start)s до %(end)s од укупно %(total)s резултата који одговара вашој "
-"претрази за '%(q)s'"
+"претрази за „%(q)s“"
 msgstr[1] ""
 "Од %(start)s до %(end)s од укупно %(total)s резултата који одговарају вашој "
-"претрази за '%(q)s'"
+"претрази за „%(q)s“"
 msgstr[2] ""
 "Од %(start)s до %(end)s од укупно %(total)s резултата који одговарају вашој "
-"претрази за '%(q)s'"
+"претрази за „%(q)s“"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Did you mean <a href=\"?q=%(suggestion)s\">%(suggestion)s</a> ?"
-msgstr "Да ли сте мислили <a href=\"?q=%(suggestion)s\">%(suggestion)s</a>?"
+msgstr "Да ли сте мислили на <a href=\"?q=%(suggestion)s\">%(suggestion)s</a>?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -11986,8 +11990,8 @@ msgid ""
 msgstr ""
 "Превише резултата? Покушајте да додате још појмова да бисте сузили поготке, "
 "нпр. годину објављивања или издавача. Или ставите појмове за претрагу у \"\" "
-"наводнике за тачна поклапања, што ради и за (тачан) назив едиције и број "
-"издања."
+"наводнике за тачна поклапања, што ради и за (тачан) назив едиције и ознаку "
+"броја."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Remember<br>Countries And Languages"
@@ -12182,7 +12186,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "We are working to bring the site back online as soon as possible."
-msgstr "Радимо на томе да сајт што пре поново прорадимо."
+msgstr "Радимо на томе да сајт што пре поново проради."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "thanks,"
@@ -12212,7 +12216,7 @@ msgstr "Потврда премештања едиције"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Do you want to move %(issue)s to %(series)s ?"
-msgstr "Да ли желите да преместите %(issue)s у %(series)s?"
+msgstr "Да ли желите да преместите %(issue)s у едицију %(series)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12307,7 +12311,7 @@ msgstr "Одобрити се могу само измене НА ПРЕГЛЕД
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only REVIEWING changes with an approver can be disapproved."
-msgstr "Не одобрити се могу само измене НА ПРЕГЛЕДУ са одобраваоцем."
+msgstr "Одбити се могу само измене НА ПРЕГЛЕДУ са одобраваоцем."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only PENDING changes can be reviewed."
@@ -12643,7 +12647,7 @@ msgstr "старија верзија лика"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "specialization of"
-msgstr "специјализација"
+msgstr "специјализација лика"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "republished as"
@@ -12667,7 +12671,7 @@ msgstr "млађа верзија лика"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "generalization of"
-msgstr "генерализација"
+msgstr "генерализација лика"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12710,7 +12714,7 @@ msgstr "несигурно"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(character)s is %(type)s member of %(group)s"
-msgstr "%(character)s је %(type)s члан групе %(group)s"
+msgstr "%(character)s: %(type)s чланство у групи %(group)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12896,7 +12900,7 @@ msgstr "Запослен код"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "User of"
-msgstr "Корисник"
+msgstr "Корисник имена"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Child of"
@@ -13217,7 +13221,8 @@ msgstr "[наслов није унет]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "For information, linked characters with disambiguation and universe:"
-msgstr "Ради информације, повезани ликови са ближом одредницом и универзумом:"
+msgstr ""
+"Ради информације, повезани ликови са одредницом за разликовање и универзумом:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "pencils"
@@ -13298,7 +13303,7 @@ msgstr "као циклус прича на другом језику"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "related sub arc of"
-msgstr "повезани споредни циклус за"
+msgstr "повезани подциклус за"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "as story arc in original language"
@@ -13336,7 +13341,7 @@ msgstr "летеринг (%(count)s)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(indexer)s (from %(source)s)"
-msgstr "%(indexer)s (из %(source)s)"
+msgstr "%(indexer)s (извор: %(source)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "unknown country"
@@ -13344,7 +13349,7 @@ msgstr "непозната земља"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which is reprinted"
-msgstr "што је прештампано"
+msgstr "који је прештампан"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which are reprinted"
@@ -13431,7 +13436,7 @@ msgstr "Стање скенова насловних"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(%(covers)s for %(issues)s available)."
-msgstr "(доступно: %(covers)s; %(issues)s)."
+msgstr "(доступно: %(covers)s за %(issues)s)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "# Usages"
@@ -13483,19 +13488,19 @@ msgstr "секвенце"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues with all sequences"
-msgstr "бројеви са свим секвенцама"
+msgstr "бројеве са свим секвенцама"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues with some sequences"
-msgstr "бројеви са неким секвенцама"
+msgstr "бројеве са неким секвенцама"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not reprinted"
-msgstr "није прештампано"
+msgstr "без репринта"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "reprinted"
-msgstr "прештампано"
+msgstr "са репринтом"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not supported for this feature type"
@@ -13729,7 +13734,7 @@ msgid ""
 "Use AND all fields to combine conditions. See the guide below for how OR "
 "works."
 msgstr ""
-"Да бисте комбиновали услове, користите „И (сва поља)“. Како ради „ИЛИ“, "
+"Да бисте комбиновали услове, користите „И за сва поља“. Како ради „ИЛИ“, "
 "погледајте у водичу испод."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -13789,7 +13794,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(full_name)s (R.I.P.)"
-msgstr "%(full_name)s (преминуо)"
+msgstr "%(full_name)s (преминуо/ла)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13797,7 +13802,7 @@ msgid ""
 "You're receiving this e-mail because you requested a password reset\n"
 "for your user account at %(site_name)s."
 msgstr ""
-"Ову поруку сте добили зато што сте затражили поништавање лозинке\n"
+"Ову поруку сте добили зато што сте затражили ресетовање лозинке\n"
 "за свој кориснички налог на %(site_name)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -14203,7 +14208,7 @@ msgstr "Усваја се / не усваја се"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Choose One"
-msgstr "Изабери једно"
+msgstr "Изаберите једно"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ranked Choice"
@@ -14503,7 +14508,7 @@ msgstr "GCD :: %(description)s :: %(name)s :: Историја измена"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Published in %(name)s"
-msgstr "Објављено у %(name)s"
+msgstr "Језик издања: %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Series Data"
@@ -14657,7 +14662,7 @@ msgstr "Периодичност из импресума:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's Age Guidelines:"
-msgstr "Препоручени узраст издавача:"
+msgstr "Узрасна препорука издавача:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Printer:"
@@ -14736,7 +14741,7 @@ msgstr "(JSON)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Report Information"
-msgstr "Пријави податке"
+msgstr "Пријави грешку"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "opens in a new window"
@@ -14799,7 +14804,7 @@ msgstr "Ликови:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ordered by:"
-msgstr "Поређано по:"
+msgstr "Редослед:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Appearance"
@@ -14807,7 +14812,7 @@ msgstr "Појављивање"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Importance"
-msgstr "Значај"
+msgstr "Важност"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -14847,7 +14852,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query"
-msgstr "Упит"
+msgstr "Претражи"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query Control"
@@ -15005,7 +15010,8 @@ msgstr ""
 "У многим старијим индексима ликови фичера нису наведени и међу ликовима. "
 "Зато обична претрага ликова (преко поља за претрагу на врху странице) налази "
 "поклапања и у пољу фичера и у пољу ликова. Напредна претрага то из техничких "
-"разлога не подржава. Донекле се може опонашати опцијом „ИЛИ (нека поља)“."
+"разлога не подржава. Донекле се може опонашати опцијом „ИЛИ за ауторске "
+"податке, И за остала поља“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15076,7 +15082,7 @@ msgid ""
 "story. With both sources selected, each role can match a linked or text "
 "credit."
 msgstr ""
-"Аутори приче и подаци о повезаним причама проверавају се на истој "
+"Аутори приче и припадајући подаци о причи проверавају се на истој "
 "необрисаној причи. Кад су изабрана оба извора, свака улога може се поклопити "
 "с повезаним или текстуалним податком."
 
@@ -15124,7 +15130,7 @@ msgid ""
 "Match and sort. Word order and punctuation matter. Only the options labeled "
 "case sensitive distinguish uppercase from lowercase."
 msgstr ""
-"За текстуална поља изаберите „Тачно поклапање“, „Почиње са“ или „Садржи“ у "
+"За текстуална поља изаберите „Тачно одговара“, „Почиње са“ или „Садржи“ у "
 "одељку „Поклапање и сортирање“. Редослед речи и интерпункција су важни. Само "
 "опције са ознаком „разликује велика и мала слова“ разликују велика и мала "
 "слова."
@@ -15136,9 +15142,9 @@ msgid ""
 "credits; it can also treat some other filters within a group as "
 "alternatives. It is not a way to build arbitrary AND/OR expressions."
 msgstr ""
-"Користите <strong>„И (сва поља)“</strong> кад желите да комбинујете услове. "
-"<strong>„ИЛИ за ауторе, И за остала поља“</strong> служи пре свега за "
-"алтернативне ауторе; може и неке друге филтере унутар групе третирати као "
+"Користите <strong>„И за сва поља“</strong> кад желите да комбинујете услове. "
+"<strong>„ИЛИ за ауторске податке, И за остала поља“</strong> служи пре свега "
+"за алтернативне ауторе; може и неке друге филтере унутар групе третирати као "
 "алтернативе. Није начин за прављење произвољних израза И/ИЛИ."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15704,8 +15710,8 @@ msgid ""
 "One of the names has to be selected as the GCD official name by selecting "
 "'Is official name'."
 msgstr ""
-"Једно од имена мора се изабрати као званично име у GCD избором „Ово је "
-"званично име“."
+"Једно од имена мора се изабрати као званично име у GCD избором „Званично "
+"име“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15986,7 +15992,7 @@ msgstr "Неподржана врста ауторског податка."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Editing field and No Editing checkbox cannot both be filled in."
 msgstr ""
-"Не могу се истовремено попунити поље уређивања и означити „Без уредника“."
+"Не могу се истовремено попунити поље уређивања и означити „Без уређивања“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16002,7 +16008,7 @@ msgid ""
 "at the same time."
 msgstr ""
 "Не можете истовремено навести периодичност из импресума и означити „без "
-"периодичности“."
+"периодичности из импресума“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16030,7 +16036,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Save And Migrate Editing"
-msgstr "Сачувај и пребаци уређивање"
+msgstr "Сачувај и пребаци податке о уредницима"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "title"
@@ -16140,7 +16146,7 @@ msgid ""
 "then."
 msgstr ""
 "Означите да вам се овај број аутоматски резервише кад буде одобрен, осим ако "
-"неко пре тога не добије трајну резервацију едиције."
+"неко пре тога не добије резервацију те текуће едиције."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[add as first issue]"
@@ -16638,7 +16644,7 @@ msgstr "Број бројева"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number type"
-msgstr "Врста броја"
+msgstr "Врста идентификационог броја"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "On sale date"
@@ -16650,11 +16656,11 @@ msgstr "Назив организације"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page began"
-msgstr "Почетна страна"
+msgstr "Прва страна"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page ended"
-msgstr "Крајња страна"
+msgstr "Последња страна"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Paper stock"
@@ -16722,7 +16728,7 @@ msgstr "Напомене о праћењу"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
-msgstr "Искључена помоћ"
+msgstr "Помоћ о искљученим пољима"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Url"
@@ -16758,19 +16764,19 @@ msgstr "Године рада"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began"
-msgstr "Укупна година почетка"
+msgstr "Година почетка укупног издавања"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began uncertain"
-msgstr "Укупна година почетка несигурна"
+msgstr "Година почетка укупног издавања несигурна"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended"
-msgstr "Укупна година краја"
+msgstr "Година завршетка укупног издавања"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended uncertain"
-msgstr "Укупна година краја несигурна"
+msgstr "Година завршетка укупног издавања несигурна"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publishing of comics cannot start before publishing at all."
@@ -16955,8 +16961,8 @@ msgid ""
 "you when it is approved, unless you have gone over your ongoing reservation "
 "limit at that time."
 msgstr ""
-"Означите да вам се трајна резервација ове едиције додели кад буде одобрена, "
-"осим ако тада не прекорачите своје ограничење трајних резервација."
+"Означите да вам се резервација ове текуће едиције додели кад буде одобрена, "
+"осим ако тада не прекорачите своје ограничење резервација текућих едиција."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Move to publisher with id"
@@ -17142,32 +17148,32 @@ msgid ""
 "\"Credit description\" cannot be \"credited\". Please tick \"Is credited\" "
 "instead."
 msgstr ""
-"„Опис податка“ не може бити „credited“. Уместо тога означите „Наведен у "
-"ауторским подацима“."
+"„Опис ауторског податка“ не може бити „credited“. Уместо тога означите "
+"„Наведен у ауторским подацима“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot end with \"(credited\". Please tick \"Is "
 "credited\" instead."
 msgstr ""
-"„Опис податка“ не може се завршавати са „(credited“. Уместо тога означите "
-"„Наведен у ауторским подацима“."
+"„Опис ауторског податка“ не може се завршавати са „(credited“. Уместо тога "
+"означите „Наведен у ауторским подацима“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot end with \", credited\". Please tick \"Is "
 "credited\" instead."
 msgstr ""
-"„Опис податка“ не може се завршавати са „, credited“. Уместо тога означите "
-"„Наведен у ауторским подацима“."
+"„Опис ауторског податка“ не може се завршавати са „, credited“. Уместо тога "
+"означите „Наведен у ауторским подацима“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "\"Credit description\" cannot start with \"credited as\". Please use the "
 "\"credited as\" field and tick \"Is credited\" instead."
 msgstr ""
-"„Опис податка“ не може почињати са „credited as“. Уместо тога користите поље "
-"„наведен као“ и означите „Наведен у ауторским подацима“."
+"„Опис ауторског податка“ не може почињати са „credited as“. Уместо тога "
+"користите поље „наведен као“ и означите „Наведен у ауторским подацима“."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17292,7 +17298,7 @@ msgid ""
 "Importance Order cannot be removed."
 msgstr ""
 "Ликови наведени изнад линије „--- ликови испод биће поређани по абецеди ---“ "
-"у редоследу појављивања или редоследу значаја не могу се уклонити."
+"у редоследу појављивања или редоследу важности не могу се уклонити."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Set Character Universe"
@@ -17338,8 +17344,9 @@ msgid ""
 "features."
 msgstr ""
 "Могу се изабрати само фичери за језик едиције. Унесите "
-"„&lt;размак&gt;[&lt;текст&gt;“ да претражите ближу одредницу. [l] означава "
-"фичере страна с писмима, [i] редакцијске рубрике, [a] рекламне фичере."
+"„&lt;размак&gt;[&lt;текст&gt;“ да претражите одредницу за разликовање. [l] "
+"означава фичере страна с писмима, [i] редакцијске рубрике, [a] рекламне "
+"фичере."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17356,7 +17363,7 @@ msgid ""
 "\"&lt;space&gt;[&lt;text&gt;\" to search the disambiguation."
 msgstr ""
 "Могу се изабрати само циклуси прича за језик едиције. Унесите "
-"„&lt;размак&gt;[&lt;текст&gt;“ да претражите ближу одредницу."
+"„&lt;размак&gt;[&lt;текст&gt;“ да претражите одредницу за разликовање."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select existing keywords that apply to this story."
@@ -17765,8 +17772,8 @@ msgid ""
 "Note: %(label)s \"%(item)s\" used in %(year)d, before its first year "
 "%(year_began)d."
 msgstr ""
-"Напомена: %(label)s „%(item)s“ користи се у %(year)d, пре прве године "
-"(%(year_began)d)."
+"Напомена: %(label)s „%(item)s“ користи се у %(year)d. години, пре прве "
+"године (%(year_began)d)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17774,8 +17781,8 @@ msgid ""
 "Note: %(label)s \"%(item)s\" used in %(year)d, after its last year "
 "%(year_ended)d."
 msgstr ""
-"Напомена: %(label)s „%(item)s“ користи се у %(year)d, после последње године "
-"(%(year_ended)d)."
+"Напомена: %(label)s „%(item)s“ користи се у %(year)d. години, после последње "
+"године (%(year_ended)d)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Yes,No"
@@ -17784,7 +17791,7 @@ msgstr "Да,Не"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid " (ongoing reservation held by %(first_name)s %(last_name)s)"
-msgstr " (трајну резервацију држи %(first_name)s %(last_name)s)"
+msgstr " (резервацију текуће едиције држи %(first_name)s %(last_name)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia publisher"
@@ -17956,7 +17963,7 @@ msgstr "Број %(issue)s је резервисан."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select issue to edit with %(full_name)s"
-msgstr "Изаберите број за уређивање заједно са %(full_name)s"
+msgstr "Изаберите број за уређивање заједно с бројем %(full_name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "an issue"
@@ -18063,7 +18070,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
-msgstr "Измену може ослободити само њен одобравалац."
+msgstr "Доделу измене може уклонити само њен одобравалац."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be put into discussion by its indexer or approver."
@@ -18349,7 +18356,7 @@ msgstr "едицију или број"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select other side of the bond for %(series)s"
-msgstr "Изаберите другу страну везе за %(series)s"
+msgstr "Изаберите другу страну везе за едицију %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -18367,12 +18374,13 @@ msgstr "„%(display_obj)s“ не може се уређивати јер је 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select story/issue for the reprint link with %(story)s of %(issue)s"
-msgstr "Изаберите причу/број за везу репринта с %(story)s из %(issue)s"
+msgstr ""
+"Изаберите причу/број за везу репринта с причом %(story)s из броја %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select story/issue for the reprint link with %(issue)s"
-msgstr "Изаберите причу/број за везу репринта с %(issue)s"
+msgstr "Изаберите причу/број за везу репринта с бројем %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "a story or issue"
@@ -18404,7 +18412,7 @@ msgid ""
 "Sequences of type \"about comics\" can only be copied to a series which has "
 "\"about comics\" sequences."
 msgstr ""
-"Секвенце врсте „about comics“ могу се копирати само у едицију која има такве "
+"Секвенце врсте „о стриповима“ могу се копирати само у едицију која има такве "
 "секвенце."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -18488,7 +18496,7 @@ msgstr "Потврда копирања је истекла. Поново иза
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select story to copy into %(issue_revision)s"
-msgstr "Изаберите причу за копирање у %(issue_revision)s"
+msgstr "Изаберите причу за копирање у број %(issue_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "a story"
@@ -18602,9 +18610,9 @@ msgid ""
 "this time.  If you are a new user this number is very low or even zero, but "
 "will increase as your first few changes are approved."
 msgstr ""
-"Достигли сте највећи број трајних резервација које тренутно можете имати. За "
-"нове кориснике тај број је веома мали или чак нула, али расте како се прве "
-"измене одобравају."
+"Достигли сте највећи број резервација текућих едиција које тренутно можете "
+"имати. За нове кориснике тај број је веома мали или чак нула, али расте како "
+"се прве измене одобравају."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18816,7 +18824,7 @@ msgstr "Испразни кеш бројева"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select %(target)s"
-msgstr "Изабери: %(target)s"
+msgstr "Изаберите %(target)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select an object"
@@ -18972,7 +18980,7 @@ msgstr "Копирај изабрано"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Search for %(target)s by entering the relevant information here:"
-msgstr "Претражите %(target)s уносом одговарајућих података овде:"
+msgstr "Потражите %(target)s уносом одговарајућих података овде:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Regular Search For:"
@@ -19088,7 +19096,7 @@ msgstr "Претрага за: %(heading)s, секв. бр. %(sequence_number)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(heading)s"
-msgstr "одговара претрази за: %(heading)s"
+msgstr "за претрагу: %(heading)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19103,7 +19111,7 @@ msgstr "%(series_name)s (%(publisher_name)s, едиција из %(year)s.)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(publisher)s"
-msgstr "одговара претрази за: %(publisher)s"
+msgstr "за претрагу: %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."
@@ -19262,8 +19270,8 @@ msgid ""
 "to <span class=\"comparison_highlight\"><a "
 "href=\"%(series_url)s\">%(new_series)s</a></span>"
 msgstr ""
-"Број је премештен из <span "
-"class=\"comparison_highlight\">%(old_series)s</span> у <span "
+"Број је премештен из едиције <span "
+"class=\"comparison_highlight\">%(old_series)s</span> у едицију <span "
 "class=\"comparison_highlight\"><a "
 "href=\"%(series_url)s\">%(new_series)s</a></span>"
 
@@ -19347,8 +19355,8 @@ msgid ""
 "Confirm Reprint Entry - Create Corresponding Sequence, Including Credit "
 "Qualifiers"
 msgstr ""
-"Потврди унос репринта – направи одговарајућу секвенцу, с одређењима "
-"ауторских података"
+"Потврди унос репринта – направи одговарајућу секвенцу, са ознакама уз "
+"ауторске податке"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Guidelines for Cover Uploads:"
@@ -19474,7 +19482,7 @@ msgstr "Изабери другу"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change Target"
-msgstr "Промени циљ"
+msgstr "Промени одредиште"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change Origin"
@@ -19554,8 +19562,8 @@ msgstr ""
 "Изаберите колико бројева желите да додате и по ком обрасцу нумерације. "
 "Бројеви с неправилном нумерацијом морају се додавати један по један. Имајте "
 "у виду да аутоматску резервацију броја по одобрењу можете затражити само кад "
-"додајете бројеве један по један (и ако едиција још није под трајном "
-"резервацијом)."
+"додајете бројеве један по један (и ако едиција још није под резервацијом "
+"текуће едиције)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19597,7 +19605,7 @@ msgstr "Додај више бројева с новом нумерацијом 
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add multiple issues that renumber with each year and volume"
-msgstr "Додај више бројева с новом нумерацијом сваке године и тома"
+msgstr "Додај више бројева с новом нумерацијом сваке године и сваког тома"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19665,8 +19673,8 @@ msgid ""
 "class=\"comparison_highlight\">%(old_series)s</span> to <span "
 "class=\"comparison_highlight\">%(new_series)s</span>"
 msgstr ""
-"Број %(number)s премештен је из <span "
-"class=\"comparison_highlight\">%(old_series)s</span> у <span "
+"Број %(number)s премештен је из едиције <span "
+"class=\"comparison_highlight\">%(old_series)s</span> у едицију <span "
 "class=\"comparison_highlight\">%(new_series)s</span>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19676,7 +19684,7 @@ msgstr "Секвенца изнад премештена је из следећ�
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Cover is moved from %(issue)s."
-msgstr "Насловна је премештена из %(issue)s."
+msgstr "Насловна је премештена из броја %(issue)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "click cover for large view"
@@ -19712,7 +19720,7 @@ msgstr "Копирај изабране вредности"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Copy Selected Values With Credit Qualifiers"
-msgstr "Копирај изабране вредности с одређењима ауторских података"
+msgstr "Копирај изабране вредности са ознакама уз ауторске податке"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19753,7 +19761,7 @@ msgstr ""
 "Следећа истакнута поља <span class=\"comparison_highlight\">мењају се</span> "
 "за све бројеве. Имајте у виду да нека поља можда нису могла да се уређују "
 "јер обухваћени бројеви имају различите вредности. Неизмењене приказане "
-"вредности потичу из %(issue)s и код других бројева могу бити другачије."
+"вредности потичу из броја %(issue)s и код других бројева могу бити другачије."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "cover to be replaced"
@@ -19866,7 +19874,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "uploaded on %(created)s<br> by %(indexer)s<br>"
-msgstr "отпремљено %(created)s<br> корисник %(indexer)s<br>"
+msgstr "отпремљена %(created)s<br> отпремио: %(indexer)s<br>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "image to be replaced"
@@ -19913,9 +19921,9 @@ msgid ""
 "class=\"changed p-1\">%(after)s</span> the following issues (links open in "
 "new windows):"
 msgstr ""
-"Ова измена додаје у %(series)s издавача %(publisher)s после броја <span "
-"class=\"changed p-1\">%(after)s</span> следеће бројеве (линкови се отварају "
-"у новим прозорима):"
+"Ова измена додаје у едицију %(series)s издавача %(publisher)s после броја "
+"<span class=\"changed p-1\">%(after)s</span> следеће бројеве (везе се "
+"отварају у новим прозорима):"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19932,9 +19940,9 @@ msgid ""
 "class=\"changed p-1\">%(after)s</span> the following issue: <a "
 "class=\"new_window\" href=\"%(preview_url)s\" target=_blank>Preview</a>"
 msgstr ""
-"Ова измена додаје у %(series)s издавача %(publisher)s после броја <span "
-"class=\"changed p-1\">%(after)s</span> следећи број: <a class=\"new_window\" "
-"href=\"%(preview_url)s\" target=_blank>Преглед</a>"
+"Ова измена додаје у едицију %(series)s издавача %(publisher)s после броја "
+"<span class=\"changed p-1\">%(after)s</span> следећи број: <a "
+"class=\"new_window\" href=\"%(preview_url)s\" target=_blank>Преглед</a>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19949,7 +19957,7 @@ msgstr "Тренутни бројеви"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Confirm to copy the following story into %(issue_revision)s:"
-msgstr "Потврдите копирање следеће приче у %(issue_revision)s:"
+msgstr "Потврдите копирање следеће приче у број %(issue_revision)s:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20028,7 +20036,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(story)s in %(issue)s"
-msgstr "%(story)s у %(issue)s"
+msgstr "%(story)s у броју %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20062,12 +20070,12 @@ msgstr "Уреди податке о репринту"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(story)s / %(title)s of %(issue)s"
-msgstr "%(story)s / %(title)s из %(issue)s"
+msgstr "%(story)s / %(title)s из броја %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Part of %(full_name)s"
-msgstr "Део %(full_name)s"
+msgstr "Део броја %(full_name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Remove Reprint information"
@@ -20088,7 +20096,8 @@ msgstr "GCD :: Потврда уређивања два броја"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Do you want to edit %(first_issue)s together with %(second_issue)s ?"
-msgstr "Желите ли да уређујете %(first_issue)s заједно са %(second_issue)s?"
+msgstr ""
+"Желите ли да уређујете %(first_issue)s заједно с бројем %(second_issue)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Confirm edit of both issues."
@@ -20109,7 +20118,8 @@ msgid ""
 "(older than three weeks / nine for issues from ongoing reservations)"
 msgstr ""
 "Уклањање резервација бројева, одбацивање отпремања насловних у стању "
-"уређивања (старијих од три недеље / девет за бројеве из трајних резервација)"
+"уређивања (старијих од три недеље / девет за бројеве из резервација текућих "
+"едиција)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create Matching Sequence"
@@ -20121,7 +20131,7 @@ msgid ""
 "Do you want to create a new sequence in %(issue)s which is reprinted from "
 "%(source_issue)s ?"
 msgstr ""
-"Желите ли да у %(issue)s направите нову секвенцу прештампану из "
+"Желите ли да у броју %(issue)s направите нову секвенцу прештампану из броја "
 "%(source_issue)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -20130,7 +20140,7 @@ msgid ""
 "Do you want to create a new sequence in %(issue)s which is reprinted in "
 "%(source_issue)s ?"
 msgstr ""
-"Желите ли да у %(issue)s направите нову секвенцу прештампану у "
+"Желите ли да у броју %(issue)s направите нову секвенцу прештампану у броју "
 "%(source_issue)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -20266,7 +20276,7 @@ msgstr "Премештање насловних :: %(issue)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Move covers between %(first_issue)s and %(second_issue)s"
-msgstr "Премести насловне између %(first_issue)s и %(second_issue)s"
+msgstr "Премести насловне између бројева %(first_issue)s и %(second_issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20306,7 +20316,7 @@ msgid ""
 "sequence (or more) to the correct position."
 msgstr ""
 "Редослед ликова у причи можете променити тако што кликнете и преместите "
-"једну секвенцу (или више њих) на одговарајуће место."
+"једног лика (или више њих) на одговарајуће место."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20504,7 +20514,8 @@ msgstr ""
 #, python-format
 msgid ""
 "Change <span class=\"changed\">target</span> of <br>%(reprint_revision)s"
-msgstr "Промени <span class=\"changed\">циљ</span> за <br>%(reprint_revision)s"
+msgstr ""
+"Промени <span class=\"changed\">одредиште</span> за <br>%(reprint_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select Sequence"
@@ -20611,7 +20622,7 @@ msgstr "За обичну једноструку насловну оставит
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The upload is reviewed by an editor before it appears."
-msgstr "Отпремљено прегледа уредник пре него што се појави."
+msgstr "Отпремљену насловну прегледа уредник пре него што се појави."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Upload Cover"
@@ -20860,7 +20871,7 @@ msgstr ""
 "class=\"%(select)s\">%(list_options)s</select> <select "
 "id=\"reprints_status\" name=\"status\" aria-label=\"прештампано или не\" "
 "class=\"%(select)s\">%(state_options)s</select> <label "
-"for=\"reprints_language\" class=\"font-medium\">на језику</label> <select "
+"for=\"reprints_language\" class=\"font-medium\">на</label> <select "
 "id=\"reprints_language\" name=\"target_language\" required "
 "class=\"%(select)s\">%(language_options)s</select>"
 
@@ -21053,7 +21064,7 @@ msgid "pending cover"
 msgid_plural "pending covers"
 msgstr[0] "насловна на чекању"
 msgstr[1] "насловне на чекању"
-msgstr[2] "насловне на чекању"
+msgstr[2] "насловних на чекању"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The uploaded scan needs to be a readable scan of the indicia."
@@ -21241,27 +21252,27 @@ msgstr[1] "варијанте које чекају додавање"
 msgstr[2] "варијанте које чекају додавање"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Existing variant with covers"
-msgid_plural "Existing variants with covers"
-msgstr[0] "Постојећа варијанта с насловним"
-msgstr[1] "Постојеће варијанте с насловним"
-msgstr[2] "Постојеће варијанте с насловним"
+msgid "Existing variant without cover"
+msgid_plural "Existing variants without covers"
+msgstr[0] "Постојећа варијанта без насловне"
+msgstr[1] "Постојеће варијанте без насловних"
+msgstr[2] "Постојеће варијанте без насловних"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Copy %(number)s objects into %(issue_revision)s"
 msgid_plural "Copy %(number)s objects into %(issue_revision)s"
-msgstr[0] "Копирање %(number)s објекта у %(issue_revision)s"
-msgstr[1] "Копирање %(number)s објекта у %(issue_revision)s"
-msgstr[2] "Копирање %(number)s објеката у %(issue_revision)s"
+msgstr[0] "Копирање %(number)s објекта у број %(issue_revision)s"
+msgstr[1] "Копирање %(number)s објекта у број %(issue_revision)s"
+msgstr[2] "Копирање %(number)s објеката у број %(issue_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Copy %(number)s stories into %(issue_revision)s"
 msgid_plural "Copy %(number)s stories into %(issue_revision)s"
-msgstr[0] "Копирање %(number)s приче у %(issue_revision)s"
-msgstr[1] "Копирање %(number)s приче у %(issue_revision)s"
-msgstr[2] "Копирање %(number)s прича у %(issue_revision)s"
+msgstr[0] "Копирање %(number)s приче у број %(issue_revision)s"
+msgstr[1] "Копирање %(number)s приче у број %(issue_revision)s"
+msgstr[2] "Копирање %(number)s прича у број %(issue_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21290,23 +21301,23 @@ msgid ""
 "<td class=\"pe-2\">The numbering of</td> <td>%(series)s is from %(number)s "
 "on</td>"
 msgstr ""
-"<td class=\"pe-2\">Нумерација</td> <td>%(series)s је, од броја %(number)s "
-"надаље,</td>"
+"<td class=\"pe-2\">Нумерација</td> <td>едиције %(series)s је, од броја "
+"%(number)s надаље,</td>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<td class=\"pe-2\">The numbering of</td> <td>%(series)s is</td>"
-msgstr "<td class=\"pe-2\">Нумерација</td> <td>%(series)s је</td>"
+msgstr "<td class=\"pe-2\">Нумерација</td> <td>едиције %(series)s је</td>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<td>continued at</td> <td>%(series)s with %(number)s</td>"
-msgstr "<td>настављена у</td> <td>%(series)s са бројем %(number)s</td>"
+msgstr "<td>настављена у</td> <td>едицији %(series)s са бројем %(number)s</td>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<td>continued at</td> <td>%(series)s</td>"
-msgstr "<td>настављена у</td> <td>%(series)s</td>"
+msgstr "<td>настављена у</td> <td>едицији %(series)s</td>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21650,7 +21661,7 @@ msgstr "пре регистрације новог налога."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching your query for '%(query)s'"
-msgstr "за вашу претрагу '%(query)s'"
+msgstr "за вашу претрагу „%(query)s“"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21660,22 +21671,22 @@ msgstr "Резултати претраге: %(name)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching your query for '%(query)s' in %(field)s"
-msgstr "за вашу претрагу '%(query)s' у %(field)s"
+msgstr "за вашу претрагу „%(query)s“ у %(field)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching your query for '%(query)s' in editing"
-msgstr "за вашу претрагу '%(query)s' у уређивању"
+msgstr "за вашу претрагу „%(query)s“ у уређивању"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching your query for '%(query)s' in any credit"
-msgstr "за вашу претрагу '%(query)s' у било ком ауторском податку"
+msgstr "за вашу претрагу „%(query)s“ у било ком ауторском податку"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching your query for '%(query)s' in characters"
-msgstr "за вашу претрагу '%(query)s' у ликовима"
+msgstr "за вашу претрагу „%(query)s“ у ликовима"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "matching your <a href=\"#search_terms\">query</a>"
@@ -21684,7 +21695,7 @@ msgstr "за вашу <a href=\"#search_terms\">претрагу</a>"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(start)s to %(end)s of %(total)s %(noun)s"
-msgstr "%(start)s до %(end)s од %(total)s %(noun)s"
+msgstr "%(noun)s: %(start)s–%(end)s од %(total)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21717,7 +21728,7 @@ msgstr "Следећи знакови нису дозвољени у кључн�
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding the Award: %(award)s for %(kind)s: %(recipient)s"
-msgstr "Додавање награде: %(award)s за %(kind)s: %(recipient)s"
+msgstr "Додавање награде: %(award)s (%(kind)s: %(recipient)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(Variant)"

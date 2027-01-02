@@ -123,7 +123,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_done.html:5
 msgid "Password reset successful"
-msgstr "Matagumpay ang pag-reset ng password"
+msgstr "Natanggap ang kahilingan sa pag-reset ng password"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_done.html:9
@@ -264,7 +264,7 @@ msgstr "Walang binago sa item"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:503 apps/mycomics/views.py:601
 msgid "Sell date"
-msgstr "Petsa ng pagbenta"
+msgstr "Petsa ng pagbebenta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:507 apps/mycomics/views.py:604
@@ -1218,7 +1218,7 @@ msgstr "May pirma: "
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:156
 msgid "Price paid: "
-msgstr "Presyong ibinayad: "
+msgstr "Presyong binayaran: "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:159
@@ -1228,7 +1228,7 @@ msgstr "Halaga sa merkado: "
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:162
 msgid "Sell price: "
-msgstr "Presyo ng pagbenta: "
+msgstr "Presyo ng pagbebenta: "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:165
@@ -1238,7 +1238,7 @@ msgstr "Petsa ng pagkuha: "
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:168
 msgid "Sell date: "
-msgstr "Petsa ng pagbenta: "
+msgstr "Petsa ng pagbebenta: "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:171
@@ -1333,7 +1333,7 @@ msgstr ""
 "              Mula roon, markahan ang mga isyung gusto mong i-import sa "
 "isang koleksyon; halimbawa, sa mga\n"
 "              variant ay malamang isa lang ang gusto mong idagdag. "
-"Pagkatapos i-click ang 'Select issues',\n"
+"Pagkatapos i-click ang 'Pumili ng mga isyu',\n"
 "              maaari kang pumili ng koleksyon at kumpirmahin ang "
 "pag-import.</p>\n"
 "\n"
@@ -1574,7 +1574,7 @@ msgstr "Iskrip"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Pencils"
-msgstr "Guhit"
+msgstr "Lapis"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Inks"
@@ -2157,12 +2157,12 @@ msgstr "nagpapatuloy ang sub-numbering sa %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(issue)s"
-msgstr "sumasanib sa %(number)s mula sa %(issue)s"
+msgstr "isinanib sa %(number)s mula sa %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(series)s"
-msgstr "sumasanib sa %(number)s mula sa %(series)s"
+msgstr "isinanib sa %(number)s mula sa %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2564,7 +2564,7 @@ msgstr "Kulay"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Name"
-msgstr "Pangalan sa Kredito"
+msgstr "Paglalarawan ng Kredito"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Type"
@@ -2572,7 +2572,7 @@ msgstr "Uri ng Kredito"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credited As"
-msgstr "Kinredito Bilang"
+msgstr "Nakakredito Bilang"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Day On Sale"
@@ -2732,7 +2732,7 @@ msgstr "Imprint"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In Script"
-msgstr "Sa sistema ng pagsulat"
+msgstr "Sistema ng pagsulat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Printer Not Printed"
@@ -2756,11 +2756,11 @@ msgstr "Publikasyong Komiks"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Credited"
-msgstr "May Kredito"
+msgstr "Nakakredito"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current?"
-msgstr "Kasalukuyan?"
+msgstr "Inilalathala Pa?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Death"
@@ -2772,7 +2772,7 @@ msgstr "Flashback"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Master"
-msgstr "Master"
+msgstr "Pangunahin"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Official Name"
@@ -2780,7 +2780,7 @@ msgstr "Opisyal na Pangalan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Origin"
-msgstr "Pinagmulan"
+msgstr "Kuwento ng Pinagmulan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Signed"
@@ -2824,7 +2824,7 @@ msgstr "Buwan ng Paglabas"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Multiverse"
-msgstr "Multiverse"
+msgstr "Multiberso"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Award Name"
@@ -2844,7 +2844,7 @@ msgstr "Walang Kulay"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Editing"
-msgstr "Walang Patnugot"
+msgstr "Walang Pag-edit"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Indicia Frequency"
@@ -2864,7 +2864,7 @@ msgstr "Walang Letra"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Pencils"
-msgstr "Walang Guhit"
+msgstr "Walang Lapis"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Rating"
@@ -3136,196 +3136,196 @@ msgctxt "items of a list"
 msgid "award"
 msgid_plural "awards"
 msgstr[0] "gantimpala"
-msgstr[1] "gantimpala"
+msgstr[1] "na gantimpala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "brand emblem"
 msgid_plural "brand emblems"
 msgstr[0] "sagisag ng tatak"
-msgstr[1] "sagisag ng tatak"
+msgstr[1] "na sagisag ng tatak"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "brand group"
 msgid_plural "brand groups"
 msgstr[0] "pangkat ng tatak"
-msgstr[1] "pangkat ng tatak"
+msgstr[1] "na pangkat ng tatak"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "character"
 msgid_plural "characters"
 msgstr[0] "tauhan"
-msgstr[1] "tauhan"
+msgstr[1] "na tauhan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "cover"
 msgid_plural "covers"
 msgstr[0] "pabalat"
-msgstr[1] "pabalat"
+msgstr[1] "na pabalat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "covers for issue"
 msgid_plural "covers for issues"
 msgstr[0] "pabalat para sa isyu"
-msgstr[1] "pabalat para sa isyu"
+msgstr[1] "na pabalat para sa isyu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "creator"
 msgid_plural "creators"
 msgstr[0] "manlilikha"
-msgstr[1] "manlilikha"
+msgstr[1] "na manlilikha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "creatorartinfluence"
 msgid_plural "creatorartinfluences"
 msgstr[0] "impluwensiya sa sining ng manlilikha"
-msgstr[1] "impluwensiya sa sining ng manlilikha"
+msgstr[1] "na impluwensiya sa sining ng manlilikha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "creatormembership"
 msgid_plural "creatormemberships"
 msgstr[0] "pagiging kasapi ng manlilikha"
-msgstr[1] "pagiging kasapi ng manlilikha"
+msgstr[1] "na pagiging kasapi ng manlilikha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "creatornoncomicwork"
 msgid_plural "creatornoncomicworks"
 msgstr[0] "gawang hindi komiks ng manlilikha"
-msgstr[1] "gawang hindi komiks ng manlilikha"
+msgstr[1] "na gawang hindi komiks ng manlilikha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "feature"
 msgid_plural "features"
 msgstr[0] "tampok"
-msgstr[1] "tampok"
+msgstr[1] "na tampok"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "group"
 msgid_plural "groups"
 msgstr[0] "pangkat"
-msgstr[1] "pangkat"
+msgstr[1] "na pangkat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "indicia / colophon publisher"
 msgid_plural "indicia / colophon publishers"
 msgstr[0] "tagapaglathala sa indicia / kolopon"
-msgstr[1] "tagapaglathala sa indicia / kolopon"
+msgstr[1] "na tagapaglathala sa indicia / kolopon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "indicia publisher"
 msgid_plural "indicia publishers"
 msgstr[0] "tagapaglathala sa indicia"
-msgstr[1] "tagapaglathala sa indicia"
+msgstr[1] "na tagapaglathala sa indicia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "issue"
 msgid_plural "issues"
 msgstr[0] "isyu"
-msgstr[1] "isyu"
+msgstr[1] "na isyu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "keyword"
 msgid_plural "keywords"
 msgstr[0] "keyword"
-msgstr[1] "keyword"
+msgstr[1] "na keyword"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "object"
 msgid_plural "objects"
 msgstr[0] "object"
-msgstr[1] "object"
+msgstr[1] "na object"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "objects"
 msgid_plural "objects"
 msgstr[0] "object"
-msgstr[1] "object"
+msgstr[1] "na object"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "printer"
 msgid_plural "printers"
 msgstr[0] "palimbagan"
-msgstr[1] "palimbagan"
+msgstr[1] "na palimbagan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "publisher"
 msgid_plural "publishers"
 msgstr[0] "tagapaglathala"
-msgstr[1] "tagapaglathala"
+msgstr[1] "na tagapaglathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "publisher's brand emblem"
 msgid_plural "publisher's brand emblems"
 msgstr[0] "sagisag ng tatak ng tagapaglathala"
-msgstr[1] "sagisag ng tatak ng tagapaglathala"
+msgstr[1] "na sagisag ng tatak ng tagapaglathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "publisher's brand group"
 msgid_plural "publisher's brand groups"
 msgstr[0] "pangkat ng tatak ng tagapaglathala"
-msgstr[1] "pangkat ng tatak ng tagapaglathala"
+msgstr[1] "na pangkat ng tatak ng tagapaglathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "receivedaward"
 msgid_plural "receivedawards"
 msgstr[0] "natanggap na gantimpala"
-msgstr[1] "natanggap na gantimpala"
+msgstr[1] "na natanggap na gantimpala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "sequence"
 msgid_plural "sequences"
 msgstr[0] "sekwensya"
-msgstr[1] "sekwensya"
+msgstr[1] "na sekwensya"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "series"
 msgid_plural "series"
 msgstr[0] "serye"
-msgstr[1] "serye"
+msgstr[1] "na serye"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "story"
 msgid_plural "stories"
 msgstr[0] "kuwento"
-msgstr[1] "kuwento"
+msgstr[1] "na kuwento"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "story arc"
 msgid_plural "story arcs"
 msgstr[0] "story arc"
-msgstr[1] "story arc"
+msgstr[1] "na story arc"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
 msgid "universe"
 msgid_plural "universes"
 msgstr[0] "uniberso"
-msgstr[1] "uniberso"
+msgstr[1] "na uniberso"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "kind of record"
@@ -3877,7 +3877,7 @@ msgid ""
 "current cache. A smaller limit applies the next time you remember an object, "
 "removing the oldest entries in that category."
 msgstr ""
-"Pinakamaraming bagay na tatandaan sa bawat kategorya. Mananatili ang "
+"Pinakamaraming object na tatandaan sa bawat kategorya. Mananatili ang "
 "kasalukuyan mong cache kapag binago ang halagang ito. Ang mas maliit na "
 "limitasyon ay ilalapat sa susunod na may tandaan ka, na mag-aalis ng "
 "pinakalumang mga entry sa kategoryang iyon."
@@ -4135,7 +4135,7 @@ msgstr "Ranggo sa Bansa:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "Ika-<span class=\"font-bold\">%(rank)s</span> puwesto"
+msgstr "Puwesto: <span class=\"font-bold\">%(rank)s</span>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -4255,7 +4255,7 @@ msgstr "I-mentor ang Tagapag-index na ito"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This Indexer does not require a Mentor"
-msgstr "Hindi kailangan ng Mentor ng Tagapag-index na ito"
+msgstr "Hindi nangangailangan ng Mentor ang Tagapag-index na ito"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "page title"
@@ -4296,7 +4296,7 @@ msgstr "I-edit ang Profile"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ongoing Reservations"
-msgstr "Mga Kasalukuyang Reserbasyon"
+msgstr "Mga Tuluy-tuloy na Reserbasyon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Registration"
@@ -5036,7 +5036,7 @@ msgstr "ipakita ang petsa ng pagkuha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell data"
-msgstr "ipakita ang datos ng pagbebenta"
+msgstr "ipakita ang petsa ng pagbebenta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
@@ -5084,7 +5084,7 @@ msgstr "ipakita ang katayuang may lagda"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show price paid"
-msgstr "ipakita ang presyong ibinayad"
+msgstr "ipakita ang presyong binayaran"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show entered market value"
@@ -5331,7 +5331,7 @@ msgstr "Pag-edit ng Item sa Listahan ng Babasahin: %(issue)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(id)d is not the ID of a valid %(target)s"
-msgstr "Ang %(id)d ay hindi ID ng wastong %(target)s"
+msgstr "Hindi wastong ID ang %(id)d para sa: %(target)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5343,7 +5343,7 @@ msgid ""
 "The numeric database ID of a series that does not already have an ongoing "
 "reservation"
 msgstr ""
-"Ang numerikong database ID ng seryeng wala pang kasalukuyang reserbasyon"
+"Ang numerikong database ID ng seryeng wala pang tuluy-tuloy na reserbasyon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5436,7 +5436,7 @@ msgstr "kung kailangan, magdagdag ng maikling parirala para sa disambiguasyon"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The name of the multiverse the universe belongs to, e.g. DC or Marvel."
 msgstr ""
-"Ang pangalan ng multiverse na kinabibilangan ng uniberso, hal. DC o Marvel."
+"Ang pangalan ng multiberso na kinabibilangan ng uniberso, hal. DC o Marvel."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5461,7 +5461,8 @@ msgstr "Sa kulturang Kanluranin, karaniwang 'apelyido, pangalan'."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character names with existing credits cannot be removed."
 msgstr ""
-"Hindi maaaring alisin ang mga pangalan ng tauhan na may umiiral na kredito."
+"Hindi maaaring alisin ang mga pangalan ng tauhan na ginagamit na sa mga "
+"kuwento."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5493,7 +5494,8 @@ msgstr "Piliin ang unibersong pinagmulan ng tauhan, kung mayroon."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group names with existing credits cannot be removed."
 msgstr ""
-"Hindi maaaring alisin ang mga pangalan ng pangkat na may umiiral na kredito."
+"Hindi maaaring alisin ang mga pangalan ng pangkat na ginagamit na sa mga "
+"kuwento."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5659,7 +5661,8 @@ msgstr "Hindi tiyak ang taon ng pagtatapos"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature names with existing credits cannot be removed."
 msgstr ""
-"Hindi maaaring alisin ang mga pangalan ng tampok na may umiiral na kredito."
+"Hindi maaaring alisin ang mga pangalan ng tampok na ginagamit na sa mga "
+"kuwento."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6136,12 +6139,12 @@ msgstr ""
 "pero dapat banggitin. Para sa biswal na estruktura, maaaring gamitin ang <a "
 "href=\"https://commonmark.org/help/\">markdown syntax</a>. Hal. **bold** o "
 "*italic* para sa makapal at pahilig na teksto. Ang mga listahan ay "
-"nagsisimula sa *, o may numero, at maaaring pagsaluhin sa pamamagitan ng "
-"pag-indent ng mga puwang. Ang mga link ay may anyong [Link](http://a.com). "
-"Ang mga panloob na link ng GCD sa ibang object sa database ay may "
-"pangkalahatang pormat na [gcd_link_<i>object_name</i>](id), hal. "
-"[gcd_link_issue](442). Lumalabas ang mga nabuong link sa ilalim ng display "
-"name ng object, o gamitin ang anyong "
+"nagsisimula sa *, o may numero, at maaaring ipaloob sa isa't isa sa "
+"pamamagitan ng pag-indent ng mga puwang. Ang mga link ay may anyong "
+"[Link](http://a.com). Ang mga panloob na link ng GCD sa ibang object sa "
+"database ay may pangkalahatang pormat na [gcd_link_<i>object_name</i>](id), "
+"hal. [gcd_link_issue](442). Lumalabas ang mga nabuong link sa ilalim ng "
+"display name ng object, o gamitin ang anyong "
 "[gcd_link_name_<i>object_name</i>](id){Link Title}. Para sa mga kuwento at "
 "isyu, may pormat din para ipakita ang petsa, hal. "
 "[gcd_link_story_with_date](754)."
@@ -6258,8 +6261,9 @@ msgid ""
 "The years of the work. Separate years by ';', use year-year for ranges and "
 "question marks for uncertain years."
 msgstr ""
-"Ang mga taon ng gawa. Paghiwalayin ng ';' ang mga taon, gamitin ang "
-"taon-taon para sa saklaw at tandang pananong para sa hindi tiyak na taon."
+"Ang mga taon ng gawa. Paghiwalayin ng ';' ang mga taon, gamitin ang anyong "
+"unang taon-huling taon para sa saklaw at tandang pananong para sa hindi "
+"tiyak na taon."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6451,8 +6455,8 @@ msgid ""
 msgstr ""
 "Nagsasaad ng katangian ng publikasyong ito bilang serye (o hindi serye), "
 "gaya ng nagpapatuloy na serye, limitadong serye, miniserye, maxiserye, "
-"one-shot, graphic novel.  Maaaring gamitin ang \"dating nagpapatuloy na "
-"serye\" kung tumigil na ang paglalathala."
+"one-shot, graphic novel.  Maaaring gamitin ang \"was ongoing series\" kung "
+"tumigil na ang paglalathala."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Describe the publication format for user reference."
@@ -6475,8 +6479,9 @@ msgid ""
 "Check if new issues are still being produced for this series. Only uncheck "
 "after the last issue is approved and in our database."
 msgstr ""
-"I-check kung naglalabas pa ng mga bagong isyu ang seryeng ito. Alisin lang "
-"ang check kapag naaprubahan na at nasa database na namin ang huling isyu."
+"Lagyan ng check kung naglalabas pa ng mga bagong isyu ang seryeng ito. "
+"Alisin lang ang check kapag naaprubahan na at nasa database na namin ang "
+"huling isyu."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6611,7 +6616,7 @@ msgstr "Hindi tiyak ang bilang ng pahina"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No editing"
-msgstr "Walang patnugot"
+msgstr "Walang pag-edit"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia printer not printed"
@@ -6663,7 +6668,7 @@ msgid ""
 "or the next logical number in brackets like <i>[2]</i> if there is no number "
 "printed anywhere on the issue."
 msgstr ""
-"Ang numero ng isyu (o ibang tatak) ayon sa indicia. Kung walang indicia, "
+"Ang numero ng isyu (o ibang label) ayon sa indicia. Kung walang indicia, "
 "maaaring gamitin ang numero sa pabalat. Ang mga seryeng nagnunumero ayon sa "
 "taon (karamihan ay seryeng Europeo) ay dapat isulat ang taon pagkatapos ng "
 "slash: <i>4/2009</i> para sa isyu #4 sa taon ng paglalathala na 2009.  "
@@ -6906,7 +6911,7 @@ msgid ""
 msgstr ""
 "Pangalan ng variant na ito. Mga halimbawa: <i>Cover A</i> (kung ganoon ang "
 "pagkakalista sa isyu), <i>Second Printing</i>, <i>Newsstand</i>, "
-"<i>Direct</i>, o pangalan ng artist kung iba sa base na isyu."
+"<i>Direct</i>, o pangalan ng artist kung iba sa batayang isyu."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6915,10 +6920,11 @@ msgid ""
 "scan, but cover artwork identical to base</i> (Only Scan Difference), and "
 "<i>variant with cover artwork different to base</i> (Artwork Difference)."
 msgstr ""
-"Pumili sa <i>variant na parehong kapareho ng base ang sining ng pabalat at "
-"ang scan ng pabalat</i> (Walang Pagkakaiba), <i>variant na iba ang scan ng "
-"pabalat pero kapareho ng base ang sining</i> (Scan Lang ang Pagkakaiba), at "
-"<i>variant na iba ang sining ng pabalat sa base</i> (Pagkakaiba sa Sining)."
+"Pumili sa <i>variant na parehong kapareho ng batayang isyu ang guhit ng "
+"pabalat at ang scan ng pabalat</i> (Walang Pagkakaiba), <i>variant na iba "
+"ang scan ng pabalat pero kapareho ng batayang isyu ang guhit</i> (Sa Scan "
+"Lang Nagkaiba), at <i>variant na iba ang guhit ng pabalat sa batayang "
+"isyu</i> (Pagkakaiba sa Guhit)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -7027,7 +7033,7 @@ msgstr ""
 msgid "%(issue)s and %(count)d other issue"
 msgid_plural "%(issue)s and %(count)d other issues"
 msgstr[0] "%(issue)s at %(count)d pang isyu"
-msgstr[1] "%(issue)s at %(count)d pa na isyu"
+msgstr[1] "%(issue)s at %(count)d pang isyu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Unknown State"
@@ -7036,7 +7042,7 @@ msgstr "Hindi Kilalang Katayuan"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(issue)s and base issue"
-msgstr "%(issue)s at base na isyu"
+msgstr "%(issue)s at batayang isyu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7445,11 +7451,11 @@ msgstr "Isumite ang Bagong Pagiging Kasapi sa Pangkat para sa Tauhan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Group Member"
-msgstr "Pagdaragdag ng Kasapi ng Pangkat"
+msgstr "Pagdaragdag ng Miyembro ng Pangkat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Group Member"
-msgstr "Isumite ang Bagong Kasapi ng Pangkat"
+msgstr "Isumite ang Bagong Miyembro ng Pangkat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Award"
@@ -7713,7 +7719,7 @@ msgstr "gawang hindi komiks ng manlilikha"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "creator_relation"
-msgstr "ugnayan ng manlilikha"
+msgstr "kaugnayan ng manlilikha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7738,7 +7744,7 @@ msgstr "logo ng tampok"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "feature_relation"
-msgstr "ugnayan ng tampok"
+msgstr "kaugnayan ng tampok"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -8062,56 +8068,56 @@ msgctxt "statistics"
 msgid "publisher"
 msgid_plural "publishers"
 msgstr[0] "tagapaglathala"
-msgstr[1] "tagapaglathala"
+msgstr[1] "na tagapaglathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
 msgid "series"
 msgid_plural "series"
 msgstr[0] "serye"
-msgstr[1] "serye"
+msgstr[1] "na serye"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
 msgid "issue"
 msgid_plural "issues"
 msgstr[0] "isyu"
-msgstr[1] "isyu"
+msgstr[1] "na isyu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
 msgid "variant issue"
 msgid_plural "variant issues"
 msgstr[0] "variant na isyu"
-msgstr[1] "variant na isyu"
+msgstr[1] "na variant na isyu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
 msgid "issue index"
 msgid_plural "issue indexes"
-msgstr[0] "index ng isyu"
-msgstr[1] "index ng isyu"
+msgstr[0] "na-index na isyu"
+msgstr[1] "na na-index na isyu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
 msgid "cover"
 msgid_plural "covers"
 msgstr[0] "pabalat"
-msgstr[1] "pabalat"
+msgstr[1] "na pabalat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
 msgid "story"
 msgid_plural "stories"
 msgstr[0] "kuwento"
-msgstr[1] "kuwento"
+msgstr[1] "na kuwento"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
 msgid "creator"
 msgid_plural "creators"
 msgstr[0] "manlilikha"
-msgstr[1] "manlilikha"
+msgstr[1] "na manlilikha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "GCD Data Dumps"
@@ -8150,7 +8156,7 @@ msgstr "Patakaran sa pamamahagi ng datos"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Upgrade Data License to CC BY-SA 4.0"
-msgstr "I-upgrade ang Lisensiya ng Datos sa CC BY-SA 4.0"
+msgstr "Pag-upgrade ng Lisensiya ng Datos sa CC BY-SA 4.0"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Technical and Licensing Contact Information"
@@ -8334,7 +8340,7 @@ msgstr "Mga Item ng Agenda"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "State"
-msgstr "Estado"
+msgstr "Kalagayan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Item"
@@ -8776,7 +8782,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Internal Server Error"
-msgstr "Internal Server Error"
+msgstr "Panloob na Error sa Server"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Something is wrong. We don't really know what."
@@ -9164,7 +9170,7 @@ msgstr "Iskrip"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "credit"
 msgid "Pencils"
-msgstr "Guhit (lapis)"
+msgstr "Lapis"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "credit"
@@ -9445,7 +9451,7 @@ msgstr "Unang Nailathala sa:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including specifications"
-msgstr "Listahan ng Isyu, kasama ang mga espesipikasyon"
+msgstr "Listahan ng Isyu, kasama ang mga espesyalisasyon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including generalisations"
@@ -10123,7 +10129,7 @@ msgstr "Buwanang Timeline ng Serye"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indexing State by Issue"
-msgstr "Kalagayan ng Pag-index ayon sa Isyu"
+msgstr "Katayuan ng Pag-index ayon sa Isyu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover and Main Story Overview"
@@ -10284,12 +10290,12 @@ msgstr "Ireserba ang mga Paparating na Isyu"
 #, python-format
 msgid "The ongoing issue reservation for this series is held by %(indexer)s."
 msgstr ""
-"Hawak ni %(indexer)s ang tuloy-tuloy na reserbasyon ng isyu para sa seryeng "
+"Hawak ni %(indexer)s ang tuluy-tuloy na reserbasyon ng isyu para sa seryeng "
 "ito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Free ongoing reservation"
-msgstr "Bitawan ang tuloy-tuloy na reserbasyon"
+msgstr "Bitawan ang tuluy-tuloy na reserbasyon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Story Arc Relation"
@@ -10369,7 +10375,7 @@ msgstr ""
 "paglilisensiya. Gayunman, hindi libre para sa Grand Comicbook Database "
 "Foundation ang pagpapatakbo ng website at kailangan ang inyong mga donasyon "
 "para matugunan ang aming tuloy-tuloy na gastusin. Pakitandaan na walang "
-"sinumang suwelduhang empleado ang GCD o ang Foundation -- 100%% ng donasyon "
+"sinumang suwelduhang empleyado ang GCD o ang Foundation -- 100%% ng donasyon "
 "mo ay direktang napupunta sa pagpapalabas ng GCD sa iyong browser at sa "
 "pagpapalawak ng pananaliksik at edukasyon tungkol sa komiks at sa kasaysayan "
 "nito."
@@ -10618,7 +10624,7 @@ msgstr "Pangkat ng Tatak"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Parent"
-msgstr "Magulang"
+msgstr "Pangunahing Tagapaglathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "#&nbsp;Issues"
@@ -10671,12 +10677,12 @@ msgstr "Ayusin Muli"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Statistics for comics published in %(object_link)s"
-msgstr "Estadistika ng mga komiks na nailathala sa %(object_link)s"
+msgstr "Istatistika ng mga komiks na nailathala sa %(object_link)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Statistics for comics in %(object_link)s"
-msgstr "Estadistika ng mga komiks sa %(object_link)s"
+msgstr "Istatistika ng mga komiks sa %(object_link)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10719,8 +10725,8 @@ msgid ""
 "pull."
 msgstr ""
 "Ang mga nagpapatuloy na serye ay maaaring <a "
-"href=\"%(url)s\">i-subscribe</a> sa isang koleksyon. Maaari mong hilahin ang "
-"mga isyung naidagdag sa database mula noong huli mong paghila."
+"href=\"%(url)s\">i-subscribe</a> sa isang koleksyon. Maaari mong kunin ang "
+"mga isyung naidagdag sa database mula noong huli mong pagkuha."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10756,7 +10762,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "condition, where several grade systems are available"
-msgstr "kondisyon, kung saan may ilang sistema ng grado"
+msgstr "kondisyon, kung saan may ilang sistema ng paggrado"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
@@ -10776,7 +10782,7 @@ msgstr "nabasa na, ibinebenta, o may pirma"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "purchase price, market value, or sell price."
-msgstr "presyo ng pagbili, halaga sa merkado, o presyo ng pagbenta."
+msgstr "presyo ng pagbili, halaga sa merkado, o presyo ng pagbebenta."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "is in digital form"
@@ -10794,8 +10800,8 @@ msgid ""
 "can be changed accordingly."
 msgstr ""
 "Ang mga item sa default na koleksyon ng pag-aari ay awtomatikong makakakuha "
-"ng katayuang 'own', at ang lahat ng item sa default na koleksyon ng "
-"hinahanap ay magkakaroon ng katayuang 'want'. Sa ibang koleksyon, hindi "
+"ng katayuang 'pag-aari', at ang lahat ng item sa default na koleksyon ng "
+"hinahanap ay magkakaroon ng katayuang 'hinahanap'. Sa ibang koleksyon, hindi "
 "awtomatikong itatakda ang mga ito, pero mababago ang mga default kung "
 "kailangan."
 
@@ -10894,7 +10900,7 @@ msgstr "Ngayong araw (petsa ng pagkuha)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/bits/tw_collection_item_form.html:13
 msgid "Today (sell date)"
-msgstr "Ngayong araw (petsa ng pagbenta)"
+msgstr "Ngayong araw (petsa ng pagbebenta)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/bits/tw_collection_item_move_modal.html:11
@@ -11027,7 +11033,7 @@ msgstr "Nasa: %(collection_link)s / %(indexer)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "In: %(collection_link)s Also in: %(other_links)s"
-msgstr "Nasa: %(collection_link)s Nasa rin ng: %(other_links)s"
+msgstr "Nasa: %(collection_link)s Makikita rin sa: %(other_links)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11042,7 +11048,7 @@ msgstr "Pag-aari ko ang komiks na ito."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:101
 msgid "I want this comic."
-msgstr "Gusto ko ang komiks na ito."
+msgstr "Hinahanap ko ang komiks na ito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11083,7 +11089,7 @@ msgstr ""
 "pulang bar sa itaas, at pumili ng komiks mula sa mga resulta ng paghahanap "
 "para idagdag sa iyong koleksyon, na maaaring hatiin sa listahan ng pag-aari "
 "at hinahanap. Bukod dito, maaaring i-subscribe sa koleksyon ang mga "
-"nagpapatuloy na serye, para mahila mo ang mga bagong isyu sa koleksyon kapag "
+"nagpapatuloy na serye, para makuha mo ang mga bagong isyu sa koleksyon kapag "
 "naidagdag na ang mga ito sa database. May ilang (limitadong) paraan para "
 "i-import ang dati nang datos ng koleksyon, at lagi mong mae-export ang datos "
 "ng iyong koleksyon. Tandaan na maaari mong markahang pampubliko ang "
@@ -11332,7 +11338,7 @@ msgstr "May Komento"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Mentoring"
-msgstr "Paggabay"
+msgstr "Pag-mentor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "go to the top"
@@ -11356,7 +11362,7 @@ msgstr "Walang magagamit na aksiyon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign And Mentor"
-msgstr "Italaga at Gabayan"
+msgstr "Italaga at I-mentor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign"
@@ -11437,7 +11443,7 @@ msgid ""
 msgstr ""
 "Idinaragdag ang mga isyu mula sa katumbas na pahina ng serye, ang mga serye "
 "mula sa pahina ng tagapaglathala, at ang mga tatak at tagapaglathala sa "
-"indicia mula sa pahina ng kanilang magulang na tagapaglathala."
+"indicia mula sa pahina ng kanilang pangunahing tagapaglathala."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changing Issues"
@@ -11700,8 +11706,8 @@ msgid ""
 "A cover sequence exists for the cover artwork, which is different between "
 "variant and base."
 msgstr ""
-"May sekwensya ng pabalat para sa sining ng pabalat, na magkaiba sa variant "
-"at sa batayan."
+"May sekwensya ng pabalat para sa guhit ng pabalat, na magkaiba sa variant at "
+"sa batayan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -11734,7 +11740,7 @@ msgid ""
 "A cover sequence can be added in case the cover artwork is different between "
 "variant and base."
 msgstr ""
-"Maaaring magdagdag ng sekwensya ng pabalat kung magkaiba ang sining ng "
+"Maaaring magdagdag ng sekwensya ng pabalat kung magkaiba ang guhit ng "
 "pabalat sa variant at sa batayan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11966,7 +11972,7 @@ msgstr "Mga Pabalat na Naghihintay ng Apruba"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "reviewed by %(approver)s"
-msgstr "sinuri ni %(approver)s"
+msgstr "sinusuri ni %(approver)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Editing Queue"
@@ -11982,11 +11988,11 @@ msgstr "Mga Nasuring Pagbabago"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Mentoring New Indexers"
-msgstr "Paggabay sa mga Bagong Tagapag-index"
+msgstr "Pag-mentor sa mga Bagong Tagapag-index"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "My mentees"
-msgstr "Mga ginagabayan ko"
+msgstr "Mga mine-mentor ko"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Last Login"
@@ -11994,11 +12000,11 @@ msgstr "Huling Pag-log in"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "New indexers with a mentor"
-msgstr "Mga bagong tagapag-index na may gabay"
+msgstr "Mga bagong tagapag-index na may mentor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Mentor"
-msgstr "Gabay"
+msgstr "Mentor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12031,7 +12037,7 @@ msgstr "Mga isyung may ilang pabalat na ililipat sa mga variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Stories with type filler"
-msgstr "Mga kuwentong may uring filler"
+msgstr "Mga kuwentong may uring pampuno"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Special projects page in the wiki"
@@ -12464,8 +12470,8 @@ msgstr "Hanapin ang"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the methods marked case sensitive tell upper and lower case apart."
 msgstr ""
-"Ang mga paraang may markang case sensitive lang ang kumikilala sa pagkakaiba "
-"ng malaki at maliit na titik."
+"Ang mga paraang may markang “sensitibo sa malaki at maliit na letra” lang "
+"ang kumikilala sa pagkakaiba nito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Search Method"
@@ -12601,7 +12607,7 @@ msgstr "Na-index na"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Image Resources"
-msgstr "Mga Rekursong Larawan"
+msgstr "Mga Yamang Larawan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has Statement of Ownership Scan"
@@ -12740,7 +12746,7 @@ msgid ""
 "Note: Universe \"%(universe)s\" used before its year first published "
 "%(year)s."
 msgstr ""
-"Tala: Ginamit ang universe na \"%(universe)s\" bago ang taon ng unang "
+"Tala: Ginamit ang uniberso na \"%(universe)s\" bago ang taon ng unang "
 "paglalathala nito na %(year)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -12753,7 +12759,7 @@ msgstr "lihim na pagkakakilanlan ni"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "older version of"
-msgstr "mas lumang bersyon ni"
+msgstr "mas matandang bersyon ni"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "specialization of"
@@ -12769,7 +12775,7 @@ msgstr "alyas ni"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "alternate universe version of"
-msgstr "bersyon mula sa ibang universe ni"
+msgstr "bersyon mula sa ibang uniberso ni"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "identity also held by"
@@ -12979,7 +12985,7 @@ msgstr "nakakredito, pumirma bilang %(name)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "sourced: %(source)s"
-msgstr "may pinagmulan: %(source)s"
+msgstr "pinagkunan: %(source)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owned by"
@@ -13144,7 +13150,7 @@ msgstr "katuwang"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Book citation"
-msgstr "Sipi mula sa aklat"
+msgstr "Sanggunian: aklat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comic credit"
@@ -13152,7 +13158,7 @@ msgstr "Kredito sa komiks"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comic signature"
-msgstr "Pirma sa komiks"
+msgstr "Lagda sa komiks"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator questionnaire"
@@ -13164,7 +13170,7 @@ msgstr "Mga talaan ng manlilikha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Internet citation"
-msgstr "Sipi mula sa internet"
+msgstr "Sanggunian: internet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Interview"
@@ -13176,7 +13182,7 @@ msgstr "Legal na dokumento"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "News citation"
-msgstr "Sipi mula sa balita"
+msgstr "Sanggunian: balita"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's records"
@@ -13208,7 +13214,7 @@ msgstr "logo ng tampok"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "signature scan"
-msgstr "scan ng pirma"
+msgstr "scan ng lagda"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13336,7 +13342,7 @@ msgstr "[walang na-index na pamagat]"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "For information, linked characters with disambiguation and universe:"
 msgstr ""
-"Para sa kaalaman, mga naka-link na tauhan na may disambiguation at universe:"
+"Para sa kaalaman, mga naka-link na tauhan na may disambiguation at uniberso:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "pencils"
@@ -13425,7 +13431,7 @@ msgstr "bilang story arc sa orihinal na wika"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Matched Search"
-msgstr "Tumugmang Paghahanap"
+msgstr "Tumugma sa Paghahanap"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13484,7 +13490,7 @@ msgstr "Wala pang larawan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Results for stories, covers, and cartoons are shown."
-msgstr "Ipinapakita ang mga resulta para sa mga kuwento, pabalat at cartoon."
+msgstr "Ipinapakita ang mga resulta para sa mga kuwento, pabalat at kartun."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In the overview only comic stories are shown."
@@ -13507,8 +13513,8 @@ msgid ""
 " Text character appearances are currently being migrated to links. Therefore "
 "not all appearances  in our database are shown here."
 msgstr ""
-" Kasalukuyang inililipat sa mga link ang mga paglabas ng tauhan na nasa "
-"teksto. Kaya hindi lahat ng paglabas sa aming database ay makikita rito."
+" Kasalukuyang inililipat sa mga link ang mga paglitaw ng tauhan na nasa "
+"teksto. Kaya hindi lahat ng paglitaw sa aming database ay makikita rito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -13547,7 +13553,7 @@ msgstr "Ipakita ang mga pabalat ayon sa <a href='{url}'>petsa ng paglabas</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover Scan Status"
-msgstr "Kalagayan ng Scan ng Pabalat"
+msgstr "Katayuan ng Scan ng Pabalat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13602,15 +13608,15 @@ msgstr "Lumipat sa <a href=\"{url}\">mga pabalat na in-upload ko</a>."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "sequences"
-msgstr "mga sekwensya"
+msgstr "mga sekwensya na"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues with all sequences"
-msgstr "mga isyung kasama ang lahat ng sekwensya"
+msgstr "mga isyung ang lahat ng sekwensya ay"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues with some sequences"
-msgstr "mga isyung kasama ang ilang sekwensya"
+msgstr "mga isyung may ilang sekwensyang"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not reprinted"
@@ -13776,7 +13782,7 @@ msgstr "Mga petsa ng paglabas"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover status"
-msgstr "Kalagayan ng pabalat"
+msgstr "Katayuan ng pabalat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher country"
@@ -13846,8 +13852,8 @@ msgstr "Gamitin ang mga petsa ng paglabas sa halip na mga petsa ng pabalat"
 msgid ""
 "Only options labeled case sensitive distinguish uppercase from lowercase."
 msgstr ""
-"Ang mga opsyong may markang case sensitive lang ang kumikilala sa pagkakaiba "
-"ng malaki at maliit na titik."
+"Ang mga opsyong may markang “sensitibo sa malaki at maliit na letra” lang "
+"ang kumikilala sa pagkakaiba nito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -13987,7 +13993,7 @@ msgstr "Default na koleksyon ng mayroon ako"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default want collection"
-msgstr "Default na koleksyon ng gusto ko"
+msgstr "Default na koleksyon ng hinahanap ko"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default language"
@@ -14324,7 +14330,7 @@ msgstr "Sarado"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Pass / Fail"
-msgstr "Pasado / Bagsak"
+msgstr "Pinagtibay / Tinanggihan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Choose One"
@@ -14348,8 +14354,8 @@ msgid ""
 "blank to allow as many ranks as options."
 msgstr ""
 "Kapag mas marami ang boto kaysa sa mananalo, pagraranggo ng pagpili ang "
-"botohan. Iwang blangko ang pinakamaraming boto para payagan ang kasindaming "
-"ranggo ng mga opsyon."
+"botohan. Iwang blangko ang max votes para payagan ang kasindaming ranggo ng "
+"mga opsiyon."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14357,15 +14363,15 @@ msgid ""
 "options."
 msgstr ""
 "Kapag higit sa isa ang mananalo, maaaring bumoto ng hanggang ganoong "
-"karaming opsyon."
+"karaming opsiyon."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Pass / Fail types will automatically create their own Options if none are "
 "specified directly. For other types, add Options below."
 msgstr ""
-"Kusang gagawa ng sariling mga Opsyon ang mga uring Pasado / Bagsak kung "
-"walang direktang itinakda. Para sa ibang uri, magdagdag ng mga Opsyon sa "
+"Kusang gagawa ng sariling mga Opsiyon ang mga uring Pasado / Bagsak kung "
+"walang direktang itinakda. Para sa ibang uri, magdagdag ng mga Opsiyon sa "
 "ibaba."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -14373,7 +14379,7 @@ msgid ""
 "Optional whole number used to arrange the options in an order other than "
 "alphabetical by name."
 msgstr ""
-"Opsyonal na buong numero para ayusin ang mga opsyon sa ayos na iba sa "
+"Opsiyonal na buong numero para ayusin ang mga opsiyon sa ayos na iba sa "
 "alpabeto ng pangalan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -14403,11 +14409,11 @@ msgstr ""
 "Kung may nagkaproblema sa iyong boto, o kung pinapayagan ng halalan na\n"
 "palitan mo ang boto mo at gusto mong palitan ito, kakailanganin mong ibigay "
 "ang\n"
-"sumusunod na dalawang impormasyon sa tagapangasiwa ng botohan (%s)\n"
+"sumusunod na dalawang impormasyon sa administrator ng pagboto (%s)\n"
 "para maitugma ang account sa iyong mga boto. Tandaan na ang pagpapalit ng "
 "boto\n"
-"ay maaaring mangailangan na ihayag mo ang iyong mga pinili sa tagapangasiwa "
-"ng botohan.\n"
+"ay maaaring mangailangan na ihayag mo ang iyong mga pinili sa administrator "
+"ng pagboto.\n"
 "\n"
 "lihim na susi:\n"
 "'%s'\n"
@@ -14437,7 +14443,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show All Sources"
-msgstr "Ipakita ang Lahat ng Pinagmulan"
+msgstr "Ipakita ang Lahat ng Pinagkunan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Previous"
@@ -14535,7 +14541,7 @@ msgstr "Maghanap.."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Source:"
-msgstr "Pinagmulan:"
+msgstr "Pinagkunan:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover credits:"
@@ -14593,7 +14599,7 @@ msgstr "Mga Kaugnay na Link"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series Cover Gallery"
-msgstr "Galerya ng mga Pabalat ng Serye"
+msgstr "Galeriya ng mga Pabalat ng Serye"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series Details by Issue"
@@ -14727,15 +14733,15 @@ msgstr "I-edit ang mga Pabalat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Who's Who of American Comic Books"
-msgstr "Who's Who ng mga Komiks sa Amerika"
+msgstr "Who's Who of American Comic Books"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sources"
-msgstr "Mga Pinagmulan"
+msgstr "Mga Pinagkunan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator portrait _s pending"
-msgstr "Nakabinbin ang portrait ng manlilikha _s"
+msgstr "Nakabinbin ang portrait ng manlilikha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "my.comics.org"
@@ -14798,7 +14804,7 @@ msgstr "Gabay sa Edad ng Tagapaglathala:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Printer:"
-msgstr "Tagalimbag:"
+msgstr "Palimbagan:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "ISBN:"
@@ -14887,7 +14893,7 @@ msgstr "Pag-edit ng Datos ng Serye"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "GCD :: Multiverse :: %(name)s"
-msgstr "GCD :: Multiverse :: %(name)s"
+msgstr "GCD :: Multiberso :: %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -14941,7 +14947,7 @@ msgstr "Nakaayos ayon sa:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Appearance"
-msgstr "Paglabas"
+msgstr "Paglitaw"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Importance"
@@ -14954,7 +14960,7 @@ msgstr "Mga Muling Limbag (%(reprint_count)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Abstract:"
-msgstr "Buod:"
+msgstr "Abstrak:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "placeholder text"
@@ -14986,7 +14992,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query"
-msgstr "Query"
+msgstr "Maghanap"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query Control"
@@ -15148,7 +15154,7 @@ msgstr ""
 "ng paghahanap sa itaas ng mga pahina) ay nagbabalik ng tugma mula sa field "
 "ng tampok o ng mga tauhan. Hindi ito sinusuportahan ng masusing paghahanap "
 "dahil sa teknikal na dahilan.  Maaari mo itong gayahin nang bahagya gamit "
-"ang opsyong \"OR sa ilang field\"."
+"ang opsyong \"OR sa mga kredito, AND sa ibang field\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15273,8 +15279,8 @@ msgid ""
 msgstr ""
 "Para sa mga field ng teksto, piliin ang Eksaktong Tugma, Nagsisimula Sa o "
 "Naglalaman sa ilalim ng Pagtutugma at pag-aayos. Mahalaga ang ayos ng salita "
-"at bantas. Ang mga opsyong may markang case sensitive lang ang kumikilala sa "
-"pagkakaiba ng malaki at maliit na titik."
+"at bantas. Ang mga opsyong may markang “sensitibo sa malaki at maliit na "
+"letra” lang ang kumikilala sa pagkakaiba nito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15530,7 +15536,7 @@ msgstr "Piliin ang Seryeng Ito"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Gallery"
-msgstr "Galerya"
+msgstr "Galeriya"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -15722,8 +15728,7 @@ msgstr "pabalat na papalitan"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The variant artwork status may only be changed by the approver."
 msgstr ""
-"Ang tagapag-apruba lang ang maaaring magbago ng kalagayan ng guhit ng "
-"variant."
+"Ang tagapag-apruba lang ang maaaring magbago ng katayuan ng guhit ng variant."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -15776,7 +15781,7 @@ msgid ""
 msgstr ""
 "Maaari kang mag-upload ng mga scan ng anumang bloke ng teksto na may datos "
 "ng publikasyon, gaya ng pamagat, numero ng isyu o tomo, petsa ng publikasyon "
-"o copyright, tagapaglathala, tagalimbag, at mga tauhan ng patnugutan at "
+"o copyright, tagapaglathala, palimbagan, at mga tauhan ng patnugutan at "
 "produksyon."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15785,7 +15790,7 @@ msgid ""
 "remove art or to bring together data that is printed separately."
 msgstr ""
 "Sikaping huwag isama ang guhit. Maaari mong i-edit ang scan para alisin ang "
-"sining o pagsamahin ang datos na magkahiwalay ang pagkakalimbag."
+"guhit o pagsamahin ang datos na magkahiwalay ang pagkakalimbag."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Please only upload an image of the brand emblem."
@@ -15846,11 +15851,11 @@ msgstr "Lalawigan o estado ng kamatayan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Biography source description"
-msgstr "Paglalarawan ng pinagmulan ng talambuhay"
+msgstr "Paglalarawan ng pinagkunan ng talambuhay"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Biography source type"
-msgstr "Uri ng pinagmulan ng talambuhay"
+msgstr "Uri ng pinagkunan ng talambuhay"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15903,7 +15908,7 @@ msgid ""
 "creator from Japan given in Japanese script."
 msgstr ""
 "Itinatala namin para sa bawat pangalan ang sistema ng pagsulat, hal. "
-"'Hapones' para sa pangalan ng manlilikhang taga-Japan na nakasulat sa "
+"'Japanese' para sa pangalan ng manlilikhang taga-Japan na nakasulat sa "
 "sulat-Hapones."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15926,11 +15931,11 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Either mark the signature as generic or upload an image."
-msgstr "Markahan ang pirma bilang generic o mag-upload ng larawan."
+msgstr "Markahan ang lagda bilang generic o mag-upload ng larawan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signature image exists, cannot mark the signature as generic."
-msgstr "May larawan ng pirma, hindi ito mamamarkahang generic."
+msgstr "May larawan ng lagda, hindi ito mamamarkahang generic."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16189,16 +16194,16 @@ msgid ""
 "When you specify that the indicia printer data is not printed, you need to "
 "enter a source for the information."
 msgstr ""
-"Kapag itinakda mong hindi nakalimbag ang tagalimbag sa indicia, kailangan "
-"mong maglagay ng pinagmulan ng impormasyon."
+"Kapag itinakda mong hindi nakalimbag ang palimbagan sa indicia, kailangan "
+"mong maglagay ng pinagkunan ng impormasyon."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "You cannot specify that no indicia printer data is present and give a source "
 "for the indicia printer at the same time."
 msgstr ""
-"Hindi mo maaaring sabihing walang datos ng tagalimbag sa indicia at sabay na "
-"magbigay ng pinagmulan para sa tagalimbag."
+"Hindi mo maaaring sabihing walang datos ng palimbagan sa indicia at sabay na "
+"magbigay ng pinagkunan para sa palimbagan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16210,7 +16215,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Save And Migrate Editing"
-msgstr "I-save at Ilipat ang Pag-edit"
+msgstr "I-save at Ilipat ang mga Kredito sa Pag-edit"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "title"
@@ -16226,7 +16231,7 @@ msgstr "dalas ng labas ayon sa indicia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "indicia_printer"
-msgstr "tagalimbag sa indicia"
+msgstr "palimbagan sa indicia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "isbn"
@@ -16267,7 +16272,7 @@ msgid ""
 "A cover sequence exists for this variant. Before changing the variant cover "
 "status please first mark it for delete or remove it."
 msgstr ""
-"May sekwensya ng pabalat ang variant na ito. Bago baguhin ang kalagayan ng "
+"May sekwensya ng pabalat ang variant na ito. Bago baguhin ang katayuan ng "
 "variant na pabalat, markahan muna ito para burahin o alisin ito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16275,8 +16280,8 @@ msgid ""
 "A cover scan exists for this variant. Before changing the variant cover "
 "status please first delete the cover scan in a separate change."
 msgstr ""
-"May scan ng pabalat ang variant na ito. Bago baguhin ang kalagayan ng "
-"variant na pabalat, burahin muna ang scan ng pabalat sa hiwalay na pagbabago."
+"May scan ng pabalat ang variant na ito. Bago baguhin ang katayuan ng variant "
+"na pabalat, burahin muna ang scan ng pabalat sa hiwalay na pagbabago."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16284,8 +16289,8 @@ msgid ""
 "status to \"No Difference\" please first undo the cover move."
 msgstr ""
 "May paglipat ng pabalat ang variant na ito. Bago itakda sa \"Walang "
-"Pagkakaiba\" ang kalagayan ng variant na pabalat, bawiin muna ang paglipat "
-"ng pabalat."
+"Pagkakaiba\" ang katayuan ng variant na pabalat, bawiin muna ang paglipat ng "
+"pabalat."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot specify a title and check \"no title\" at the same time."
@@ -16366,12 +16371,12 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Check in case the entered credit has external sources."
 msgstr ""
-"Lagyan ng tsek kung may panlabas na pinagmulan ang inilagay na kredito."
+"Lagyan ng tsek kung may panlabas na pinagkunan ang inilagay na kredito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A concise and clear description of the external source of the credit."
 msgstr ""
-"Maikli at malinaw na paglalarawan ng panlabas na pinagmulan ng kredito."
+"Maikli at malinaw na paglalarawan ng panlabas na pinagkunan ng kredito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "select a creator"
@@ -16400,12 +16405,12 @@ msgstr "pumili ng sagisag ng tatak"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "select an indicia printer"
-msgstr "pumili ng tagalimbag sa indicia"
+msgstr "pumili ng palimbagan sa indicia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The exact printer listed in the indicia or colophon, if any."
 msgstr ""
-"Ang eksaktong tagalimbag na nakalista sa indicia o kolopon, kung mayroon."
+"Ang eksaktong palimbagan na nakalista sa indicia o kolopon, kung mayroon."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16450,7 +16455,8 @@ msgid ""
 "issues after\" field, or \"1\" if inserting issues at the beginning"
 msgstr ""
 "Kung blangko, magsisimula sa numerong kasunod ng isyung itinakda sa field na "
-"\"Magdagdag ng mga isyu pagkatapos ng\", o \"1\" kung sa simula isisingit"
+"\"Idagdag ang mga isyung ito pagkatapos ng\", o \"1\" kung sa simula "
+"isisingit"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16467,7 +16473,7 @@ msgid ""
 "volumes allowed."
 msgstr ""
 "Kung blangko, kakalkulahin ang unang tomo mula sa isyung itinakda sa field "
-"na \"Magdagdag ng mga isyu pagkatapos ng\", o \"1\" kung sa simula "
+"na \"Idagdag ang mga isyung ito pagkatapos ng\", o \"1\" kung sa simula "
 "isisingit. Mga numerong tomo lang ang pinapayagan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16506,8 +16512,8 @@ msgid ""
 "\"1\" if inserting issues at the beginning."
 msgstr ""
 "Numero ng unang isyu (ang bahagi bago ang \"/\").  Kung blangko, magsisimula "
-"sa numerong kasunod ng isyung itinakda sa field na \"Magdagdag ng mga isyu "
-"pagkatapos ng\", o \"1\" kung sa simula isisingit."
+"sa numerong kasunod ng isyung itinakda sa field na \"Idagdag ang mga isyung "
+"ito pagkatapos ng\", o \"1\" kung sa simula isisingit."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16516,7 +16522,7 @@ msgid ""
 "field is required"
 msgstr ""
 "Kung blangko, kakalkulahin ang unang taon mula sa isyung itinakda sa field "
-"na \"Magdagdag ng mga isyu pagkatapos ng\".  Kung sa simula ng serye "
+"na \"Idagdag ang mga isyung ito pagkatapos ng\".  Kung sa simula ng serye "
 "isisingit, kailangan ang field na ito"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16707,7 +16713,7 @@ msgstr "Pangalan ng pangkat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group universe"
-msgstr "Universe ng pangkat"
+msgstr "Uniberso ng pangkat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has about comics"
@@ -16723,7 +16729,7 @@ msgstr "May dalas ng labas ayon sa indicia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has indicia printer"
-msgstr "May tagalimbag sa indicia"
+msgstr "May palimbagan sa indicia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has issue title"
@@ -16743,11 +16749,11 @@ msgstr "Taas"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In script"
-msgstr "Sa sistema ng pagsulat"
+msgstr "Sistema ng pagsulat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia printer"
-msgstr "Tagalimbag sa indicia"
+msgstr "Palimbagan sa indicia"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence link"
@@ -16767,7 +16773,7 @@ msgstr "Nakakredito"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is current"
-msgstr "Kasalukuyan"
+msgstr "Inilalathala pa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is signed"
@@ -16779,7 +16785,7 @@ msgstr "Nag-iisang isyu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is sourced"
-msgstr "May pinagmulan"
+msgstr "May pinagkunan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues per cycle"
@@ -16811,11 +16817,11 @@ msgstr "Hindi tiyak ang taon ng pagsapi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Membership year ended"
-msgstr "Taon ng pagtatapos ng pagiging miyembro"
+msgstr "Taon ng pagtatapos ng pagiging kasapi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Membership year ended uncertain"
-msgstr "Hindi tiyak ang taon ng pagtatapos ng pagiging miyembro"
+msgstr "Hindi tiyak ang taon ng pagtatapos ng pagiging kasapi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No colors"
@@ -16915,7 +16921,7 @@ msgstr "Story arc"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To creator"
-msgstr "Para sa manlilikha"
+msgstr "Sa manlilikha"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Top"
@@ -16927,7 +16933,7 @@ msgstr "Mga tala ng pagpapatuloy"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
-msgstr "Naka-off na tulong"
+msgstr "Tulong tungkol sa mga field na naka-disable"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Url"
@@ -16935,7 +16941,7 @@ msgstr "URL"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Use universe"
-msgstr "Gamitin ang universe"
+msgstr "Gamitin ang uniberso"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Width"
@@ -17195,7 +17201,7 @@ msgid ""
 "indicia publisher entries of the issues will be reset."
 msgstr ""
 "Maaari lang ilipat ang serye kung walang nakareserbang isyu. Ire-reset ang "
-"mga tala ng tatak at tagapaglathala sa indicia ng mga isyu."
+"mga entry ng tatak at ng tagapaglathala sa indicia ng mga isyu."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes for singleton series are stored on the issue level."
@@ -17323,11 +17329,11 @@ msgid ""
 "want to record the visuals of the signature, you first have to upload an "
 "image in a separate signature change."
 msgstr ""
-"Kung wala ang pirma, maaari mong ilagay rito ang transkripsyon ng teksto ng "
-"pirma, nang walang paglalarawan ng hitsura, idinagdag na taon, atbp. Kapag "
-"naaprubahan, kusang gagawa ng generic na tekstong pirma. Kung gusto mong "
-"itala ang hitsura ng pirma, mag-upload muna ng larawan sa hiwalay na "
-"pagbabago ng pirma."
+"Kung wala ang lagda, maaari mong ilagay rito ang transkripsyon ng teksto ng "
+"lagda, nang walang paglalarawan ng hitsura, idinagdag na taon, atbp. Kapag "
+"naaprubahan, kusang gagawa ng generic na tekstong lagda. Kung gusto mong "
+"itala ang hitsura ng lagda, mag-upload muna ng larawan sa hiwalay na "
+"pagbabago ng lagda."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Check in case the credit is uncertain."
@@ -17347,7 +17353,7 @@ msgstr "Sa Opisyal"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select an existing signature for the creator."
-msgstr "Pumili ng umiiral na pirma ng manlilikha."
+msgstr "Pumili ng umiiral na lagda ng manlilikha."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Name entered in \"credited as\" without selecting creator."
@@ -17366,12 +17372,12 @@ msgid ""
 "Either select a signature or enter a transcription of the text of the "
 "signature, but not both"
 msgstr ""
-"Pumili ng pirma o maglagay ng transkripsyon ng teksto ng pirma, pero hindi "
+"Pumili ng lagda o maglagay ng transkripsyon ng teksto ng lagda, pero hindi "
 "pareho"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator of selected signature differs from selected creator."
-msgstr "Iba ang manlilikha ng napiling pirma sa napiling manlilikha."
+msgstr "Iba ang manlilikha ng napiling lagda sa napiling manlilikha."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17478,20 +17484,20 @@ msgid ""
 "Select the universe, if any, from which the character originates. Use "
 "\"mainstream\" for the principal universe of a publisher."
 msgstr ""
-"Piliin ang universe, kung mayroon, na pinagmulan ng tauhan. Gamitin ang "
-"\"mainstream\" para sa pangunahing universe ng isang tagapaglathala."
+"Piliin ang uniberso, kung mayroon, na pinagmulan ng tauhan. Gamitin ang "
+"\"mainstream\" para sa pangunahing uniberso ng isang tagapaglathala."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Select the universe, if any, for the group of the character. If left empty, "
 "the value will default to the selected universe for the character."
 msgstr ""
-"Piliin ang universe, kung mayroon, para sa pangkat ng tauhan. Kung iiwang "
-"blangko, ang napiling universe ng tauhan ang magiging halaga."
+"Piliin ang uniberso, kung mayroon, para sa pangkat ng tauhan. Kung iiwang "
+"blangko, ang napiling uniberso ng tauhan ang magiging halaga."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cannot select a group universe without a group."
-msgstr "Hindi makapipili ng universe ng pangkat nang walang pangkat."
+msgstr "Hindi makapipili ng uniberso ng pangkat nang walang pangkat."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17509,8 +17515,8 @@ msgid ""
 "Select the universe, if any, from which the group originates. Use "
 "\"mainstream\" for the principal universe of a publisher."
 msgstr ""
-"Piliin ang universe, kung mayroon, na pinagmulan ng pangkat. Gamitin ang "
-"\"mainstream\" para sa pangunahing universe ng isang tagapaglathala."
+"Piliin ang uniberso, kung mayroon, na pinagmulan ng pangkat. Gamitin ang "
+"\"mainstream\" para sa pangunahing uniberso ng isang tagapaglathala."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "d) Characters"
@@ -17540,15 +17546,15 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Set Character Universe"
-msgstr "Itakda ang Universe ng Tauhan"
+msgstr "Itakda ang Uniberso ng Tauhan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Set the above universe for the characters below that do not already have an "
 "assigned universe."
 msgstr ""
-"Itakda ang universe sa itaas para sa mga tauhan sa ibaba na wala pang "
-"nakatalagang universe."
+"Itakda ang uniberso sa itaas para sa mga tauhan sa ibaba na wala pang "
+"nakatalagang uniberso."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence Details"
@@ -17583,8 +17589,8 @@ msgid ""
 msgstr ""
 "Mga tampok lang sa wika ng serye ang mapipili. I-type ang "
 "\"&lt;space&gt;[&lt;text&gt;\" para hanapin ang disambiguation. Ang [l] ay "
-"tampok ng pahina ng liham, ang [i] ay sariling kolum ng palimbagan, ang [a] "
-"ay tampok ng patalastas."
+"tampok ng pahina ng liham, ang [i] ay sariling kolum ng tagapaglathala, ang "
+"[a] ay tampok ng patalastas."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17664,7 +17670,7 @@ msgid ""
 "characters</i>, each without additional details about the appearance,"
 msgstr ""
 "pumili ng ilang tauhan sa unang autocomplete na <i>Lumalabas na mga "
-"tauhan</i>, bawat isa nang walang karagdagang detalye tungkol sa paglabas,"
+"tauhan</i>, bawat isa nang walang karagdagang detalye tungkol sa paglitaw,"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17674,7 +17680,7 @@ msgid ""
 msgstr ""
 "pumili ng pangkat sa ikalawang autocomplete na <i>Pangkat</i> at ang mga "
 "lumalabas na miyembro sa ikatlong autocomplete na <i>Mga miyembro ng "
-"pangkat</i>, muli nang walang karagdagang detalye tungkol sa paglabas,"
+"pangkat</i>, muli nang walang karagdagang detalye tungkol sa paglitaw,"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17682,7 +17688,7 @@ msgid ""
 "the appearance can be entered."
 msgstr ""
 "bawat tauhan (kasama ang mga pangkat nito) nang hiwalay, kung saan maaaring "
-"maglagay ng karagdagang detalye tungkol sa paglabas."
+"maglagay ng karagdagang detalye tungkol sa paglitaw."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "the old text field for characters,"
@@ -17716,8 +17722,8 @@ msgid ""
 "Select the universes, if any, in which the story takes place. Use "
 "\"mainstream\" for the principal universe of a publisher."
 msgstr ""
-"Piliin ang mga universe, kung mayroon, kung saan nagaganap ang kuwento. "
-"Gamitin ang \"mainstream\" para sa pangunahing universe ng isang "
+"Piliin ang mga uniberso, kung mayroon, kung saan nagaganap ang kuwento. "
+"Gamitin ang \"mainstream\" para sa pangunahing uniberso ng isang "
 "tagapaglathala."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17726,8 +17732,8 @@ msgid ""
 "under a) and b) originate from. If more than one universe is selected above, "
 "this flag has no effect."
 msgstr ""
-"Ang napiling universe ang pinagmulan ng mga tauhan at pangkat na inilagay sa "
-"a) at b). Kung higit sa isang universe ang napili sa itaas, walang epekto "
+"Ang napiling uniberso ang pinagmulan ng mga tauhan at pangkat na inilagay sa "
+"a) at b). Kung higit sa isang uniberso ang napili sa itaas, walang epekto "
 "ang markang ito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17871,7 +17877,7 @@ msgstr "Piliin ang tamang tampok para sa pahina ng liham."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature for an in-house column."
-msgstr "Piliin ang tamang tampok para sa sariling kolum ng palimbagan."
+msgstr "Piliin ang tamang tampok para sa sariling kolum ng tagapaglathala."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Incorrect feature for this sequence."
@@ -17887,7 +17893,8 @@ msgstr "Piliin ang tamang logo ng tampok para sa pahina ng liham."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature logo for an in-house column."
-msgstr "Piliin ang tamang logo ng tampok para sa sariling kolum ng palimbagan."
+msgstr ""
+"Piliin ang tamang logo ng tampok para sa sariling kolum ng tagapaglathala."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Incorrect feature logo for this sequence."
@@ -18333,7 +18340,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
-msgstr "Ang tagapag-apruba lang ng pagbabago ang makapagpapalaya nito."
+msgstr "Ang tagapag-apruba lang ng pagbabago ang makapagbibitaw nito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be put into discussion by its indexer or approver."
@@ -18371,7 +18378,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A revision may only be saved by its author."
-msgstr "Ang may-akda lang ng rebisyon ang makapag-se-save nito."
+msgstr "Ang may-akda lang ng rebisyon ang makapagse-save nito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -18470,7 +18477,7 @@ msgid ""
 "Cannot add indicia printers since \"%(parent)s\" is deleted or pending "
 "deletion."
 msgstr ""
-"Hindi makapagdaragdag ng mga tagalimbag sa indicia dahil nabura o "
+"Hindi makapagdaragdag ng mga palimbagan sa indicia dahil nabura o "
 "naghihintay na burahin ang \"%(parent)s\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -18558,8 +18565,8 @@ msgid ""
 "Cannot add Group Membership since character\"%(character)s\" is deleted or "
 "pending deletion."
 msgstr ""
-"Hindi makapagdaragdag ng Pagiging Miyembro ng Pangkat dahil nabura o "
-"naghihintay na burahin ang tauhang\"%(character)s\"."
+"Hindi makapagdaragdag ng Pagiging Kasapi sa Pangkat dahil nabura o "
+"naghihintay na burahin ang tauhang \"%(character)s\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18700,8 +18707,8 @@ msgid ""
 "Sequences of type \"about comics\" can only be copied to a series which has "
 "\"about comics\" sequences."
 msgstr ""
-"Ang mga sekwensyang may uring \"about comics\" ay makokopya lang sa seryeng "
-"may mga sekwensyang \"about comics\"."
+"Ang mga sekwensyang may uring \"tungkol sa komiks\" ay makokopya lang sa "
+"seryeng may mga sekwensyang \"tungkol sa komiks\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may copy stories."
@@ -18871,7 +18878,7 @@ msgid ""
 "Covers cannot be moved to a variant with the variant cover status \"No "
 "Difference\"."
 msgstr ""
-"Hindi maililipat ang mga pabalat sa variant na may kalagayang variant na "
+"Hindi maililipat ang mga pabalat sa variant na may katayuang variant na "
 "pabalat na \"Walang Pagkakaiba\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -18993,20 +19000,20 @@ msgid ""
 "Cannot add Award for creator \"%(creator)s\" since the record is pending "
 "deletion."
 msgstr ""
-"Hindi makapagdaragdag ng Gawad para sa manlilikhang \"%(creator)s\" dahil "
-"naghihintay na burahin ang talaan."
+"Hindi makapagdaragdag ng Gantimpala para sa manlilikhang \"%(creator)s\" "
+"dahil naghihintay na burahin ang talaan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Cannot add to Award \"%(award)s\" since the record is pending deletion."
 msgstr ""
-"Hindi makapagdaragdag sa Gawad na \"%(award)s\" dahil naghihintay na burahin "
-"ang talaan."
+"Hindi makapagdaragdag sa Gantimpala na \"%(award)s\" dahil naghihintay na "
+"burahin ang talaan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select recipient for an %(award)s award"
-msgstr "Pumili ng tatanggap ng gawad na %(award)s"
+msgstr "Pumili ng tatanggap ng gantimpala na %(award)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "a story, issue, or series"
@@ -19018,7 +19025,7 @@ msgid ""
 "Cannot add a Signature for creator \"%(creator)s\" since the record is "
 "pending deletion."
 msgstr ""
-"Hindi makapagdaragdag ng Pirma para sa manlilikhang \"%(creator)s\" dahil "
+"Hindi makapagdaragdag ng Lagda para sa manlilikhang \"%(creator)s\" dahil "
 "naghihintay na burahin ang talaan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19257,7 +19264,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select %(object)s"
-msgstr "Pumili ng %(object)s"
+msgstr "Piliin ang %(object)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19412,7 +19419,7 @@ msgstr "Paghahanap ng: %(heading)s, blg. %(sequence_number)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(heading)s"
-msgstr "tumugmang paghahanap para sa: %(heading)s"
+msgstr "na tumutugma sa paghahanap para sa: %(heading)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19427,7 +19434,7 @@ msgstr "%(series_name)s (%(publisher_name)s, seryeng %(year)s)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(publisher)s"
-msgstr "tumugmang paghahanap para sa: %(publisher)s"
+msgstr "na tumutugma sa paghahanap para sa: %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."
@@ -19561,7 +19568,7 @@ msgstr "Itapon ang lahat ng pagbabago"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Assign and mentor"
-msgstr "Italaga at gabayan"
+msgstr "Italaga at i-mentor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Retract and edit further"
@@ -19706,7 +19713,7 @@ msgid ""
 "A scan needs to be perfectly trimmed - no extra edges around - and not "
 "rotated in any way."
 msgstr ""
-"Dapat perpektong pagkakagupit ang scan - walang sobrang gilid - at hindi "
+"Dapat perpekto ang pagkakagupit ng scan - walang sobrang gilid - at hindi "
 "nakaikot sa anumang paraan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19844,11 +19851,11 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Auto-set from publication and on-sale dates"
-msgstr "Kusang itinakda mula sa petsa ng publikasyon at paglabas"
+msgstr "Kusang itinakda mula sa petsa ng paglalathala at paglabas"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Auto-set from publication date"
-msgstr "Kusang itinakda mula sa petsa ng publikasyon"
+msgstr "Kusang itinakda mula sa petsa ng paglalathala"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Auto-set from on-sale date"
@@ -20268,7 +20275,7 @@ msgid ""
 "mind that publication date, key date and notes will always be blank."
 msgstr ""
 "Itinatakda ang mga sumusunod na field sa lahat ng isyu sa saklaw.  Tandaan "
-"na laging blangko ang petsa ng publikasyon, key date at mga tala."
+"na laging blangko ang petsa ng paglalathala, key date at mga tala."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20280,7 +20287,7 @@ msgstr ""
 "Idinaragdag ng pagbabagong ito sa %(series)s na inilathala ng %(publisher)s, "
 "pagkatapos ng isyung <span class=\"changed p-1\">%(after)s</span>, ang "
 "sumusunod na isyu: <a class=\"new_window\" href=\"%(preview_url)s\" "
-"target=_blank>Preview</a>"
+"target=_blank>Paunang Tingin</a>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20571,9 +20578,9 @@ msgid ""
 "issue, with the right 'change' button one can edit the other side of the "
 "reprint link."
 msgstr ""
-"Gamit ang kaliwang buton na 'baguhin', mailalagay mo sa ibang puwesto ang "
+"Gamit ang kaliwang buton na 'Palitan', mailalagay mo sa ibang puwesto ang "
 "link ng muling limbag sa loob ng isyung ito; gamit ang kanang buton na "
-"'baguhin', mae-edit mo ang kabilang panig ng link."
+"'Palitan', mae-edit mo ang kabilang panig ng link."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of this issue are reprinted <i>from</i> the sequence"
@@ -20666,7 +20673,7 @@ msgid ""
 "sequence (or more) to the correct position."
 msgstr ""
 "Maaari mong ayusin muli ang mga tauhan sa isang kuwento sa pag-click at "
-"paglipat ng isa (o higit pang) sekwensya sa tamang puwesto."
+"paglipat ng isang tauhan (o higit pa) sa tamang puwesto."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -21229,8 +21236,8 @@ msgid ""
 "id=\"reprints_language\" name=\"target_language\" required "
 "class=\"%(select)s\">%(language_options)s</select>"
 msgstr ""
-"<label for=\"reprints_list\" class=\"font-medium\">Ipakita</label> <select "
-"id=\"reprints_list\" name=\"list\" "
+"<label for=\"reprints_list\" class=\"font-medium\">Ipakita ang</label> "
+"<select id=\"reprints_list\" name=\"list\" "
 "class=\"%(select)s\">%(list_options)s</select> <select "
 "id=\"reprints_status\" name=\"status\" aria-label=\"muling inilimbag man o "
 "hindi\" class=\"%(select)s\">%(state_options)s</select> <label "
@@ -21395,7 +21402,7 @@ msgid ""
 "Cancel </button> the search for an object to select."
 msgstr ""
 "<button class=\"btn-blue-editing inline\" type=\"submit\" name=\"cancel\"> "
-"Kanselahin </button> ang paghahanap ng bagay na pipiliin."
+"Kanselahin </button> ang paghahanap ng object na pipiliin."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -21403,7 +21410,7 @@ msgid ""
 "name=\"refine_search\"> Refine </button> the search for an object to select."
 msgstr ""
 "<button class=\"btn-blue-editing inline\" type=\"submit\" "
-"name=\"refine_search\"> Pinuhin </button> ang paghahanap ng bagay na "
+"name=\"refine_search\"> Pinuhin </button> ang paghahanap ng object na "
 "pipiliin."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -21604,17 +21611,17 @@ msgstr[0] "nakabinbing pagdagdag ng variant"
 msgstr[1] "mga nakabinbing pagdagdag ng variant"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Existing variant with covers"
-msgid_plural "Existing variants with covers"
-msgstr[0] "Umiiral na variant na may mga pabalat"
-msgstr[1] "Mga umiiral na variant na may mga pabalat"
+msgid "Existing variant without cover"
+msgid_plural "Existing variants without covers"
+msgstr[0] "Umiiral na variant na walang pabalat"
+msgstr[1] "Mga umiiral na variant na walang pabalat"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Copy %(number)s objects into %(issue_revision)s"
 msgid_plural "Copy %(number)s objects into %(issue_revision)s"
-msgstr[0] "Kopyahin ang %(number)s bagay sa %(issue_revision)s"
-msgstr[1] "Kopyahin ang %(number)s na bagay sa %(issue_revision)s"
+msgstr[0] "Kopyahin ang %(number)s object sa %(issue_revision)s"
+msgstr[1] "Kopyahin ang %(number)s na object sa %(issue_revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21627,8 +21634,8 @@ msgstr[1] "Kopyahin ang %(number)s na kuwento sa %(issue_revision)s"
 #, python-format
 msgid "Confirm Copy of %(number)s Objects"
 msgid_plural "Confirm Copy of %(number)s Objects"
-msgstr[0] "Kumpirmahin ang Pagkopya ng %(number)s Bagay"
-msgstr[1] "Kumpirmahin ang Pagkopya ng %(number)s na Bagay"
+msgstr[0] "Kumpirmahin ang Pagkopya ng %(number)s Object"
+msgstr[1] "Kumpirmahin ang Pagkopya ng %(number)s na Object"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

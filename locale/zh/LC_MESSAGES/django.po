@@ -127,7 +127,7 @@ msgstr "作為原文語言的主題"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "main arc of"
-msgstr "主要故事線屬於"
+msgstr "下列故事線的主線故事"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "story arc in another language"
@@ -297,7 +297,7 @@ msgstr "角色分工"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(origin)s continues at %(target)s"
-msgstr "%(origin)s 接續於 %(target)s"
+msgstr "%(origin)s 之後由 %(target)s 接續"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "comic story"
@@ -417,7 +417,7 @@ msgstr "主要角色"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "guest"
-msgstr "特別來賓"
+msgstr "客串"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "supporting"
@@ -484,7 +484,7 @@ msgstr "重刊"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Genre"
-msgstr "類型"
+msgstr "題材類型"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Keywords"
@@ -532,12 +532,12 @@ msgstr "無頁數"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "numbering continues with %(number)s from %(issue)s"
-msgstr "編號由 %(issue)s 的 %(number)s 接續"
+msgstr "編號承接自 %(issue)s，從 %(number)s 起"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "numbering continues with %(number)s from %(series)s"
-msgstr "編號由 %(series)s 的 %(number)s 接續"
+msgstr "編號承接自 %(series)s，從 %(number)s 起"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -572,12 +572,12 @@ msgstr "編號於 %(series)s 接續"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues with %(number)s from %(issue)s"
-msgstr "副編號由 %(issue)s 的 %(number)s 接續"
+msgstr "副編號承接自 %(issue)s，從 %(number)s 起"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "subnumbering continues with %(number)s from %(series)s"
-msgstr "副編號由 %(series)s 的 %(number)s 接續"
+msgstr "副編號承接自 %(series)s，從 %(number)s 起"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -612,12 +612,12 @@ msgstr "副編號於 %(series)s 接續"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(issue)s"
-msgstr "與 %(issue)s 的 %(number)s 合併"
+msgstr "自 %(number)s 起，%(issue)s 併入"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(series)s"
-msgstr "與 %(series)s 的 %(number)s 合併"
+msgstr "自 %(number)s 起，%(series)s 併入"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -652,12 +652,12 @@ msgstr "併入 %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "reboots with %(number)s from %(issue)s"
-msgstr "由 %(issue)s 的 %(number)s 重啟"
+msgstr "自 %(issue)s 重啟，從 %(number)s 起"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "reboots with %(number)s from %(series)s"
-msgstr "由 %(series)s 的 %(number)s 重啟"
+msgstr "自 %(series)s 重啟，從 %(number)s 起"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -1019,7 +1019,7 @@ msgstr "色彩"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Name"
-msgstr "署名"
+msgstr "署名備註"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Type"
@@ -1215,11 +1215,11 @@ msgstr "有署名"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current?"
-msgstr "現行？"
+msgstr "連載中？"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Death"
-msgstr "為死亡"
+msgstr "角色死亡"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Flashback"
@@ -1227,7 +1227,7 @@ msgstr "為回憶情節"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Master"
-msgstr "為主紀錄"
+msgstr "為主要出版社"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Official Name"
@@ -1235,7 +1235,7 @@ msgstr "為正式名稱"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Origin"
-msgstr "為起源"
+msgstr "起源故事"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Signed"
@@ -1519,7 +1519,7 @@ msgstr "作品網址"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Years"
-msgstr "創作年份"
+msgstr "工作年份"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Began Uncertain"
@@ -1614,7 +1614,7 @@ msgstr[0] "個角色"
 msgctxt "items of a list"
 msgid "cover"
 msgid_plural "covers"
-msgstr[0] "個封面"
+msgstr[0] "張封面"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "items of a list"
@@ -2003,7 +2003,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A search for characters must use more than 3 letters."
-msgstr "搜尋角色必須輸入超過 3 個字母。"
+msgstr "搜尋角色必須輸入超過 3 個字元。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Brand_groups"
@@ -2482,7 +2482,7 @@ msgstr "您可同時進行的單項變更（即保留）上限："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Maximum ongoing series reservations you can hold at once:"
-msgstr "您可同時持有的連載中系列保留上限："
+msgstr "您可同時持有的系列持續保留上限："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
@@ -2680,7 +2680,7 @@ msgstr "密碼重設連結無效，可能是因為已經使用過。請重新申
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_done.html:5
 msgid "Password reset successful"
-msgstr "密碼重設成功"
+msgstr "密碼重設申請已送出"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_done.html:9
@@ -2777,7 +2777,7 @@ msgstr "編輯個人檔案"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ongoing Reservations"
-msgstr "連載中系列保留"
+msgstr "持續保留"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Registration"
@@ -3428,7 +3428,7 @@ msgstr "顯示取得日期"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell data"
-msgstr "顯示售出資料"
+msgstr "顯示售出日期"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
@@ -3480,7 +3480,7 @@ msgstr "顯示輸入的市場價值"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell price"
-msgstr "顯示售價"
+msgstr "顯示售出價格"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "track digital versions"
@@ -3544,21 +3544,21 @@ msgstr "取得年份"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants Added Since"
-msgstr "此後新增的變體版"
+msgstr "變體版新增日期起"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Added"
-msgstr "新增時間"
+msgstr "已新增"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "I own %(count)d copy of this comic."
 msgid_plural "I own %(count)d copies of this comic."
-msgstr[0] "我擁有 %(count)d 本這部漫畫。"
+msgstr[0] "這期漫畫我擁有 %(count)d 本。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This comic is on my want list."
-msgstr "這部漫畫在我的想要清單上。"
+msgstr "這期漫畫在我的想要清單上。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -3588,7 +3588,7 @@ msgstr "只有收藏的擁有者能將各期加入其中。"
 #: apps/mycomics/views.py:464
 #, python-format
 msgid "Item <b>%s</b> removed from %s"
-msgstr "已從 %s 移除收藏品 <b>%s</b>"
+msgstr "收藏品 <b>%s</b> 已從 %s 移除"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:508
@@ -3828,7 +3828,7 @@ msgstr "編輯閱讀清單項目：%(issue)s"
 #: apps/mycomics/views.py:1596
 #, python-format
 msgid "Item <b>%s</b> removed from Reading List %s"
-msgstr "已從閱讀清單 %s 移除項目 <b>%s</b>"
+msgstr "項目 <b>%s</b> 已從閱讀清單 %s 移除"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1616
@@ -3864,7 +3864,7 @@ msgstr "%(id)d 對應到多個 %(target)s"
 msgid ""
 "The numeric database ID of a series that does not already have an ongoing "
 "reservation"
-msgstr "尚未有連載中保留的系列的資料庫數字 ID"
+msgstr "尚未有持續保留的系列的資料庫數字 ID"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4105,7 +4105,7 @@ msgstr "兩個團隊的語言相同。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "New creator"
-msgstr "新創作者"
+msgstr "接收名稱的創作者"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comments"
@@ -4163,7 +4163,7 @@ msgstr "如有需要，為名稱相似或相同的主題加上簡短詞語以消
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Selected Genre:"
-msgstr "已選類型："
+msgstr "已選題材類型："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4833,8 +4833,8 @@ msgid ""
 "market paperback. This may change over the life of the series."
 msgstr ""
 "裝訂類型，例如騎馬釘（在書脊處裝訂，如多數美國月刊漫畫）、平釘（靠近書脊，由"
-"封面穿釘至封底）、線裝、方背、膠裝、精裝、trade paperback（合訂平裝本）、大眾"
-"市場平裝本。系列發行期間可能改變。"
+"封面穿釘至封底）、裝訂成冊、方背、膠裝、精裝、trade paperback（合訂平裝本）、"
+"大眾市場平裝本。系列發行期間可能改變。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5261,8 +5261,8 @@ msgid ""
 "<i>variant with cover artwork different to base</i> (Artwork Difference)."
 msgstr ""
 "請從以下擇一：<i>封面畫稿與封面掃描圖皆與基本版相同的變體版</i>（無差異）、<i"
-">封面掃描圖不同但封面畫稿與基本版相同的變體版</i>（僅掃描圖差異）、<i>封面畫"
-"稿與基本版不同的變體版</i>（畫稿差異）。"
+">封面掃描圖不同但封面畫稿與基本版相同的變體版</i>（僅掃描差異）、<i>封面畫稿"
+"與基本版不同的變體版</i>（畫稿差異）。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -5648,7 +5648,7 @@ msgstr "新增單期"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Issue"
-msgstr "提交新刊"
+msgstr "提交新單期"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Issues"
@@ -5656,7 +5656,7 @@ msgstr "新增多期"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Issues"
-msgstr "提交多期新刊"
+msgstr "提交新增的多期"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Adding Variant Issue"
@@ -5906,7 +5906,7 @@ msgstr "新增"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Submit New Issue And Copy From Predecessor"
-msgstr "提交新刊並從前一期複製"
+msgstr "提交新單期並從前一期複製"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5930,7 +5930,7 @@ msgstr "出版社"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "brand"
-msgstr "出版品牌"
+msgstr "品牌標誌"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -6426,7 +6426,7 @@ msgstr[0] "期已編目"
 msgctxt "statistics"
 msgid "cover"
 msgid_plural "covers"
-msgstr[0] "個封面"
+msgstr[0] "張封面"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
@@ -6661,7 +6661,7 @@ msgstr "項目"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owner"
-msgstr "負責人"
+msgstr "擁有者"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes"
@@ -7648,7 +7648,7 @@ msgstr "編劇"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:31
 msgid "Penciller"
-msgstr "鉛筆稿畫師"
+msgstr "鉛筆稿師"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:34
@@ -7965,7 +7965,7 @@ msgstr "出版社："
 #, python-format
 msgid "Displaying %(start)s to %(end)s of %(counter)s issue."
 msgid_plural "Displaying %(start)s to %(end)s of %(counter)s issues."
-msgstr[0] "顯示第 %(start)s 至 %(end)s 期，共 %(counter)s 期。"
+msgstr[0] "顯示第 %(start)s 至 %(end)s 筆，共 %(counter)s 期。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No issues found."
@@ -8088,7 +8088,7 @@ msgstr "此出版品牌標誌隸屬於："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's brand emblem is in use at:"
-msgstr "此出版品牌標誌的使用者："
+msgstr "使用此出版品牌標誌的出版社："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Action"
@@ -8153,11 +8153,11 @@ msgstr "首次刊載於："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including specifications"
-msgstr "各期清單（含特定項目）"
+msgstr "各期清單（含特化版本）"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including generalisations"
-msgstr "各期清單（含概括項目）"
+msgstr "各期清單（含概括版本）"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Characters Appeared With"
@@ -8252,7 +8252,7 @@ msgstr "各期總覽"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Edit List"
-msgstr "編輯各期清單"
+msgstr "擔任編輯的各期清單"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Cover List"
@@ -8297,7 +8297,7 @@ msgstr "生平："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Name:"
-msgstr "姓名："
+msgstr "名稱："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Type"
@@ -8593,7 +8593,7 @@ msgstr "內容單元清單（依連結的署名紀錄）"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Genre:"
-msgstr "類型："
+msgstr "題材類型："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Type:"
@@ -9310,7 +9310,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "No %(noun)s found."
-msgstr "找不到%(noun)s。"
+msgstr "找不到任何一%(noun)s。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show as a list"
@@ -9390,7 +9390,7 @@ msgstr "品牌"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group"
-msgstr "群組"
+msgstr "團隊"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Publisher"
@@ -9398,7 +9398,7 @@ msgstr "版權頁所載出版者"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate?"
-msgstr "代用？"
+msgstr "代理？"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Yes,-"
@@ -9420,7 +9420,7 @@ msgstr "圖片"
 #: templates/gcd/status/daily_covers.html:18
 #: templates/gcd/status/daily_covers.html:44
 msgid "Covers for "
-msgstr "封面日期： "
+msgstr "封面上傳日期： "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/status/daily_covers.html:25
@@ -9545,7 +9545,7 @@ msgid ""
 "    Untick the box to withdraw the link."
 msgstr ""
 "若只想讓部分人士檢視私人收藏，\n"
-"    請編輯該收藏並勾選「任何持有秘密連結者皆可檢視此收藏」。\n"
+"    請編輯該收藏並勾選「持有祕密連結者皆可查看收藏」。\n"
 "    連結隨後顯示在收藏頁面底部。\n"
 "    取消勾選即可撤銷連結。"
 
@@ -9917,7 +9917,7 @@ msgstr "從收藏中刪除"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:79
 msgid "To other collection"
-msgstr "移至其他收藏"
+msgstr "複製或移至其他收藏"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:86
@@ -10019,7 +10019,7 @@ msgstr "我的評分： "
 #: templates/mycomics/collection_subscriptions.html:12
 #: templates/mycomics/collection_subscriptions.html:29
 msgid "Unsubscribe series in collection "
-msgstr "取消收藏中的系列訂閱 "
+msgstr "取消系列訂閱，收藏： "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_subscriptions.html:13
@@ -10211,7 +10211,7 @@ msgstr ""
 #: templates/mycomics/reading_order.html:21
 #: templates/mycomics/reading_order_item.html:39
 msgid "Remove issue from reading order "
-msgstr "從閱讀清單移除單期 "
+msgstr "移除單期，閱讀清單： "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/reading_order.html:22
@@ -10269,7 +10269,7 @@ msgstr "要移除此存放位置嗎？"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:19 templates/mycomics/settings.html:37
 msgid "This location is selected for some of your items."
-msgstr "您的部分收藏品已選用此存放位置。"
+msgstr "您的部分收藏品已選用此地點。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:36
@@ -10831,7 +10831,7 @@ msgstr "預覽"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Next Change"
-msgstr "下一筆變更"
+msgstr "下一個變更"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The following fields are set for all issues in the issue range."
@@ -10915,7 +10915,7 @@ msgstr "與基本版比較並複製"
 msgid ""
 "A cover sequence exists for the cover artwork, which is different between "
 "variant and base."
-msgstr "已有封面圖像的封面內容單元，變體版與基本版的封面圖像不同。"
+msgstr "已有封面畫稿的封面內容單元，變體版與基本版的封面畫稿不同。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10944,7 +10944,7 @@ msgstr "內容單元序號（1.5 會排在 1 &amp; 2 之間；-1 會排在 0 之
 msgid ""
 "A cover sequence can be added in case the cover artwork is different between "
 "variant and base."
-msgstr "若變體版與基本版的封面圖像不同，可新增封面內容單元。"
+msgstr "若變體版與基本版的封面畫稿不同，可新增封面內容單元。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reorder Issue Sequences"
@@ -11232,7 +11232,7 @@ msgstr "有多張封面、待移至變體版的各期"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Stories with type filler"
-msgstr "類型為 filler 的故事"
+msgstr "類型為填版內容的故事"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Special projects page in the wiki"
@@ -11600,7 +11600,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "publishers"
-msgstr "出版社"
+msgstr "家出版社"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "brands"
@@ -11616,27 +11616,27 @@ msgstr "系列"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues"
-msgstr "各期"
+msgstr "期"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "variant issues"
-msgstr "變體版"
+msgstr "期變體版"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue indexes"
-msgstr "各期編目"
+msgstr "期已編目"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "covers"
-msgstr "封面"
+msgstr "張封面"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "stories"
-msgstr "故事"
+msgstr "個故事"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creators"
-msgstr "創作者"
+msgstr "位創作者"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Isbn"
@@ -11721,7 +11721,7 @@ msgstr "品牌群組"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Surrogate?"
-msgstr "代用？"
+msgstr "代理？"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "yes"
@@ -11805,7 +11805,7 @@ msgstr "已編目"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Image Resources"
-msgstr "圖像資源"
+msgstr "圖片資源"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has Statement of Ownership Scan"
@@ -11857,7 +11857,7 @@ msgstr "僅文字署名"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First line"
-msgstr "首句對白"
+msgstr "首行文字"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reprint Link Notes"
@@ -12175,7 +12175,7 @@ msgstr "來源：%(source)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owned by"
-msgstr "擁有者"
+msgstr "其擁有者"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Employer of"
@@ -12336,7 +12336,7 @@ msgstr "助理"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Book citation"
-msgstr "書籍引文"
+msgstr "書籍出處"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comic credit"
@@ -12356,7 +12356,7 @@ msgstr "創作者紀錄"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Internet citation"
-msgstr "網路引文"
+msgstr "網路出處"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Interview"
@@ -12368,7 +12368,7 @@ msgstr "法律文件"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "News citation"
-msgstr "新聞引文"
+msgstr "新聞出處"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's records"
@@ -12417,7 +12417,7 @@ msgstr "僅掃描差異"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Artwork Difference"
-msgstr "畫面差異"
+msgstr "畫稿差異"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[unnamed variant]"
@@ -12610,7 +12610,7 @@ msgstr "原文故事線"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Matched Search"
-msgstr "符合的搜尋"
+msgstr "符合搜尋的項目"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12648,11 +12648,11 @@ msgstr "不明國家"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which is reprinted"
-msgstr "其重刊於："
+msgstr "其另有重刊紀錄："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which are reprinted"
-msgstr "其重刊於："
+msgstr "其另有重刊紀錄："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12669,7 +12669,7 @@ msgstr "尚無圖片"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Results for stories, covers, and cartoons are shown."
-msgstr "顯示故事、封面與漫畫插圖的結果。"
+msgstr "顯示故事、封面與單幅漫畫的結果。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In the overview only comic stories are shown."
@@ -12729,7 +12729,7 @@ msgstr "封面掃描狀態"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(%(covers)s for %(issues)s available)."
-msgstr "（%(issues)s 期中有 %(covers)s 張可用）。"
+msgstr "（%(issues)s中有 %(covers)s可用）。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "# Usages"
@@ -13023,7 +13023,7 @@ msgstr "只有標示「區分大小寫」的選項才會區分大小寫。"
 msgid ""
 "Use AND all fields to combine conditions. See the guide below for how OR "
 "works."
-msgstr "使用「所有欄位 AND」組合條件。OR 的用法請參閱下方說明。"
+msgstr "使用「所有欄位用 AND」組合條件。OR 的用法請參閱下方說明。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sign in to search your collections."
@@ -13673,7 +13673,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Search.."
-msgstr "搜尋.."
+msgstr "搜尋……"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Source:"
@@ -13778,7 +13778,7 @@ msgstr "GCD :: %(description)s :: %(name)s :: 變更歷史"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Published in %(name)s"
-msgstr "刊載於 %(name)s"
+msgstr "以%(name)s出版"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Series Data"
@@ -13871,7 +13871,7 @@ msgstr "來源"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator portrait _s pending"
-msgstr "創作者肖像 _s 待審中"
+msgstr "創作者肖像待審中"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "my.comics.org"
@@ -13977,7 +13977,7 @@ msgstr "已編目頁數："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue was modified by, among others"
-msgstr "本期的主要修改者"
+msgstr "本期的修改者包括"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue was modified by"
@@ -13985,7 +13985,7 @@ msgstr "本期的修改者"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Edit With Base Issue"
-msgstr "連同基本期一起編輯"
+msgstr "連同基本版一起編輯"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Remember Issue"
@@ -14031,7 +14031,7 @@ msgstr "GCD :: 學校 :: %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Received"
-msgstr "獲獎年份"
+msgstr "取得年份"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Years"
@@ -14269,7 +14269,7 @@ msgid ""
 msgstr ""
 "許多較舊的編目資料沒有在角色欄中同時列出主題角色。因此一般的角色搜尋（使用頁"
 "面上方的搜尋框）會傳回主題欄或角色欄中的符合結果。基於技術原因，進階搜尋不支"
-"援這種行為。您可以使用「部分欄位 OR」選項略作模擬。"
+"援這種行為。您可以使用「署名用 OR，其他欄位用 AND」選項略作模擬。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14337,8 +14337,8 @@ msgid ""
 "story. With both sources selected, each role can match a linked or text "
 "credit."
 msgstr ""
-"故事署名與相關故事詳情會在同一個未刪除的故事上比對。兩種來源都選取時，每個職"
-"務可比對連結署名或文字署名。"
+"故事署名與該故事的相關詳情會在同一個未刪除的故事上比對。兩種來源都選取時，每"
+"個職務可比對連結署名或文字署名。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add other roles to the credit in Essentials. Use one input per role."
@@ -14380,7 +14380,7 @@ msgid ""
 "Match and sort. Word order and punctuation matter. Only the options labeled "
 "case sensitive distinguish uppercase from lowercase."
 msgstr ""
-"文字欄位請在「比對與排序」中選擇「完全符合」、「開頭為」或「包含」。詞序與標"
+"文字欄位請在「比對與排序」中選擇「完全相符」、「開頭為」或「包含」。詞序與標"
 "點符號都有影響。只有標示「區分大小寫」的選項才會區分大小寫。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -14390,9 +14390,9 @@ msgid ""
 "credits; it can also treat some other filters within a group as "
 "alternatives. It is not a way to build arbitrary AND/OR expressions."
 msgstr ""
-"要組合多個條件時，請使用<strong>所有欄位 AND</strong>。<strong>署名 OR、其他"
-"欄位 AND</strong> 主要用於擇一的署名；它也可能把同一組內的其他篩選視為擇一條"
-"件。它無法用來建立任意的 AND／OR 運算式。"
+"要組合多個條件時，請使用<strong>所有欄位用 AND</strong>。<strong>署名用 OR，"
+"其他欄位用 AND</strong> 主要用於擇一的署名；它也可能把同一組內的其他篩選視為"
+"擇一條件。它無法用來建立任意的 AND／OR 運算式。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14426,7 +14426,7 @@ msgid ""
 msgstr ""
 "連結署名比對連結的署名名稱或創作者的正式名稱。文字署名比對目錄中輸入的名稱。"
 "連結的故事署名中，同一職務的多個名稱以分號分隔：AND 要求全部名稱，OR 允許任一"
-"名稱。文字署名不會如此分割名稱，單期編輯署名也是。"
+"名稱。文字署名不會如此分割名稱，全期編輯也是。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14436,8 +14436,8 @@ msgid ""
 "Issue Editing still applies to the issue itself."
 msgstr ""
 "單期搜尋包含故事署名時，適用的故事詳情與職務會在同一個未刪除的故事上檢查。例"
-"如使用 AND 時，一個故事的腳本署名與另一個故事的鉛筆稿署名並不符合條件。單期編"
-"輯署名仍套用於單期本身。"
+"如使用 AND 時，一個故事的腳本署名與另一個故事的鉛筆稿署名並不符合條件。全期編"
+"輯仍套用於單期本身。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14637,7 +14637,7 @@ msgstr "要繼續嗎？"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Unsubscribe series in collection %(collection)s"
-msgstr "取消收藏 %(collection)s 中的系列訂閱"
+msgstr "取消訂閱收藏 %(collection)s 中的系列"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -14757,7 +14757,7 @@ msgstr "錯誤：檔案「%(name)s」不是有效的圖片。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants can only be uploaded to the base issue."
-msgstr "變體版只能上傳至基本期。"
+msgstr "變體版只能上傳至基本版。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -14784,7 +14784,7 @@ msgstr "要更換的封面"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The variant artwork status may only be changed by the approver."
-msgstr "變體畫面狀態只能由審核者變更。"
+msgstr "變體畫稿狀態只能由審核者變更。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -14916,7 +14916,7 @@ msgstr "除法定姓名外，已知的化名與常見名稱變體使用「筆名
 msgid ""
 "One of the names has to be selected as the GCD official name by selecting "
 "'Is official name'."
-msgstr "必須勾選「是正式名稱」，將其中一個名稱選為 GCD 正式名稱。"
+msgstr "必須勾選「為正式名稱」，將其中一個名稱選為 GCD 正式名稱。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15108,11 +15108,11 @@ msgid ""
 "artist if different from the base issue."
 msgstr ""
 "此變體版的名稱。例如：\"Cover A\"（若單期中如此標示）、\"Second Printing\"、"
-"\"Newsstand\"、\"Direct\"，或與基本期不同時的畫家姓名。"
+"\"Newsstand\"、\"Direct\"，或與基本版不同時的畫家姓名。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant artwork"
-msgstr "變體畫面"
+msgstr "變體畫稿"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15120,7 +15120,7 @@ msgid ""
 "base issue. If checked a cover sequence will be generated with question "
 "marks in the creator fields on approval."
 msgstr ""
-"若上傳的變體封面畫面與基本期不同，請勾選。勾選後，核准時會建立創作者欄位為問"
+"若上傳的變體封面畫稿與基本版不同，請勾選。勾選後，核准時會建立創作者欄位為問"
 "號的封面內容單元。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15296,7 +15296,7 @@ msgstr "不可同時指定條碼又勾選「無條碼」。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add this issue after"
-msgstr "將本期加在此期之後"
+msgstr "本期新增於下列單期之後"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15398,15 +15398,15 @@ msgstr "［新增為最初的單期］"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add these issues after"
-msgstr "將這些單期加在此期之後"
+msgstr "在下列單期之後新增"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "If blank, starts with the number after the issue specified in the \"Add "
 "issues after\" field, or \"1\" if inserting issues at the beginning"
 msgstr ""
-"若留空，將從「在此期之後新增」欄位所指定單期的下一個號碼開始；若插入在開頭，"
-"則為 \"1\""
+"若留空，將從「在下列單期之後新增」欄位所指定單期的下一個號碼開始；若插入在開"
+"頭，則為 \"1\""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15420,8 +15420,8 @@ msgid ""
 "issues after\" field, or \"1\" if inserting at the beginning. Only numeric "
 "volumes allowed."
 msgstr ""
-"若留空，第一卷將依「在此期之後新增」欄位所指定的單期計算；若插入在開頭，則為 "
-"\"1\"。僅允許數字卷號。"
+"若留空，第一卷將依「在下列單期之後新增」欄位所指定的單期計算；若插入在開頭，"
+"則為 \"1\"。僅允許數字卷號。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of issues in each volume"
@@ -15456,8 +15456,8 @@ msgid ""
 "the number after the issue specified in the \"Add issues after\" field, or "
 "\"1\" if inserting issues at the beginning."
 msgstr ""
-"第一個期號（\"/\" 之前的部分）。若留空，將從「在此期之後新增」欄位所指定單期"
-"的下一個號碼開始；若插入在開頭，則為 \"1\"。"
+"第一個期號（\"/\" 之前的部分）。若留空，將從「在下列單期之後新增」欄位所指定"
+"單期的下一個號碼開始；若插入在開頭，則為 \"1\"。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15465,8 +15465,8 @@ msgid ""
 "issues after\" field.  If inserting at the beginning of the series, this "
 "field is required"
 msgstr ""
-"若留空，第一年將依「在此期之後新增」欄位所指定的單期計算。若插入在系列開頭，"
-"此欄位為必填"
+"若留空，第一年將依「在下列單期之後新增」欄位所指定的單期計算。若插入在系列開"
+"頭，此欄位為必填"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of issues in each year"
@@ -15677,7 +15677,7 @@ msgstr "有單期標題"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has publisher code number"
-msgstr "有出版社編碼"
+msgstr "有出版社代碼"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has volume"
@@ -15873,7 +15873,7 @@ msgstr "追蹤備註"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
-msgstr "已關閉說明"
+msgstr "停用欄位說明"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Url"
@@ -15905,7 +15905,7 @@ msgstr "作品網址"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work years"
-msgstr "工作年份"
+msgstr "作品年份"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began"
@@ -16315,7 +16315,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You can enter what role the character played in the story"
-msgstr "可輸入角色在故事中扮演的定位"
+msgstr "可輸入角色在故事中的定位"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character is appearing as a member of these groups."
@@ -16658,7 +16658,7 @@ msgstr "關鍵字中不可使用下列字元：< > { } : / \\ | @ , ’"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Up to 10 genres can be selected."
-msgstr "最多可選 10 個類型。"
+msgstr "最多可選 10 個題材類型。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Empty titles cannot be unofficial."
@@ -16680,7 +16680,7 @@ msgstr "此內容單元類型不可有故事線。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The sequence type cannot have a genre."
-msgstr "此內容單元類型不可有類型。"
+msgstr "此類內容單元不可填寫類型。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select the correct feature for a letters page."
@@ -16760,7 +16760,7 @@ msgstr "請輸入有效年份。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "structured publisher code number, from cover or indicia"
-msgstr "結構化的出版社編碼，取自封面或版權頁"
+msgstr "結構化的出版社代碼，取自封面或版權頁"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes needed on the Creators tab."
@@ -16796,7 +16796,7 @@ msgstr "至 %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "reprint link was moved from issue"
-msgstr "重刊連結已從下列單期移來："
+msgstr "重刊連結已從整期移來"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17317,11 +17317,11 @@ msgstr "只有保留持有者可以新增故事。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot add more than one story to a variant issue."
-msgstr "變體版不可新增一個以上的故事。"
+msgstr "變體版最多只能新增一個故事。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You must supply a sequence number for the new story."
-msgstr "必須為新故事提供流水號。"
+msgstr "必須為新故事提供序號。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17329,12 +17329,12 @@ msgid ""
 "use.  You may use a decimal number to insert a sequence between two existing "
 "sequences, or a negative number to insert before sequence zero."
 msgstr ""
-"新故事必須使用尚未使用的流水號。可用小數在兩個現有內容單元之間插入，或用負數"
-"插在流水號 0 之前。"
+"新故事必須使用尚未使用的序號。可用小數在兩個現有內容單元之間插入，或用負數插"
+"在序號 0 之前。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number must be a number."
-msgstr "流水號必須是數字。"
+msgstr "序號必須是數字。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Error in accessing this routine."
@@ -17418,7 +17418,7 @@ msgstr "新單期核准前，無法將內容單元複製到其中。"
 msgid ""
 "A cover sequence can only be copied into a variant if its cover artwork is "
 "different from the base issue."
-msgstr "只有當變體版的封面畫面與基本期不同時，才能將封面內容單元複製到變體版。"
+msgstr "只有當變體版的封面畫稿與基本版不同時，才能將封面內容單元複製到變體版。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only a cover sequence can be copied into a variant issue."
@@ -17517,7 +17517,7 @@ msgstr "一個故事"
 msgid ""
 "A cover sequence can only be added to a variant if its cover artwork is "
 "different from the base issue."
-msgstr "只有當變體版的封面畫面與基本期不同時，才能在變體版新增封面內容單元。"
+msgstr "只有當變體版的封面畫稿與基本版不同時，才能在變體版新增封面內容單元。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only a cover sequence can be added to a variant issue."
@@ -17525,7 +17525,7 @@ msgstr "只有封面內容單元可以新增到變體版。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot add more than one cover sequence to a variant issue."
-msgstr "變體版不可新增一個以上的封面內容單元。"
+msgstr "變體版最多只能新增一個封面內容單元。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17601,7 +17601,7 @@ msgstr "移除變體版前，請先復原封面移動。"
 msgid ""
 "A sequence was moved to this variant. Please use Move To Other Issue to move "
 "it back before removing the variant."
-msgstr "有內容單元已移到此變體版。移除變體版前，請使用「移到另一期」將它移回。"
+msgstr "有內容單元已移到此變體版。移除變體版前，請使用「移至其他期」將它移回。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may delete or restore stories."
@@ -18070,7 +18070,7 @@ msgstr "搜尋：%(heading)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Search for: %(heading)s, seq.# %(sequence_number)s"
-msgstr "搜尋：%(heading)s，流水號 %(sequence_number)s"
+msgstr "搜尋：%(heading)s，序號 %(sequence_number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18094,7 +18094,7 @@ msgstr "符合搜尋：%(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."
-msgstr "此選取僅需要內容單元。"
+msgstr "此處只能選取內容單元。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This category cannot be reordered."
@@ -18269,7 +18269,7 @@ msgstr "內容單元 %(start_index)s-%(end_index)s，共 %(total)s 個"
 #, python-format
 msgid ""
 "Current <a href=\"%(compare_url)s\">cover upload</a> for the base issue."
-msgstr "基本期目前的<a href=\"%(compare_url)s\">封面上傳</a>。"
+msgstr "基本版目前的<a href=\"%(compare_url)s\">封面上傳</a>。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -18278,7 +18278,7 @@ msgid ""
 "class=\"comparison_highlight\">current issue data of the base issue</span>."
 msgstr ""
 "以下<span class=\"added_highlight\">新變體版</span>的單期紀錄，是與<span clas"
-"s=\"comparison_highlight\">基本期目前的單期資料</span>比較。"
+"s=\"comparison_highlight\">基本版目前的單期資料</span>比較。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Existing variants are"
@@ -18762,12 +18762,12 @@ msgstr "完整的上傳封面"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Cover deleted on %(created)s by <br> %(contributor)s."
-msgstr "封面由 %(contributor)s 於 %(created)s <br>刪除。"
+msgstr "封面刪除於 %(created)s，操作者：<br> %(contributor)s。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Cover uploaded on %(created)s by <br> %(contributor)s."
-msgstr "封面由 %(contributor)s 於 %(created)s <br>上傳。"
+msgstr "封面上傳於 %(created)s，上傳者：<br> %(contributor)s。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "cover is marked for replacement"
@@ -18787,18 +18787,18 @@ msgid ""
 "class=\"comparison_highlight\">different</span> from the base issue, a story "
 "sequence with '?' for the credits will be created."
 msgstr ""
-"變體封面的畫面與基本期<span class=\"comparison_highlight\">不同</span>，將建"
+"變體封面的畫稿與基本版<span class=\"comparison_highlight\">不同</span>，將建"
 "立署名為 '?' 的故事內容單元。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "The variant cover has the same artwork as the base issue, no separate story "
 "sequence needed."
-msgstr "變體封面的畫面與基本期相同，不需要另立故事內容單元。"
+msgstr "變體封面的畫稿與基本版相同，不需要另立故事內容單元。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Flip the variant artwork flag"
-msgstr "切換變體畫面標記"
+msgstr "切換變體畫稿標記"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18867,7 +18867,7 @@ msgid ""
 "The following fields are set for all issues in the issue range.  Keep in "
 "mind that publication date, key date and notes will always be blank."
 msgstr ""
-"下列欄位會套用到期數範圍內的所有單期。請注意，出版日期、排序日期與備註一律留"
+"下列欄位會套用到期號範圍內的所有單期。請注意，出版日期、排序日期與備註一律留"
 "空。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19219,7 +19219,7 @@ msgid ""
 "Are you sure you want to remove the following story (sequence number: "
 "%(sequence_number)s) from the edit of %(issue)s ?"
 msgstr ""
-"您確定要從 %(issue)s 的編輯中移除下列故事（流水號：%(sequence_number)s）嗎？"
+"您確定要從 %(issue)s 的編輯中移除下列故事（序號：%(sequence_number)s）嗎？"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19234,7 +19234,7 @@ msgstr "重新排列角色"
 msgid ""
 "You can reorder the characters in a story by clicking and moving one "
 "sequence (or more) to the correct position."
-msgstr "點按並將一個（或多個）內容單元移到正確位置，即可重新排列故事中的角色。"
+msgstr "點按並將一個（或多個）角色移到正確位置，即可重新排列故事中的角色。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19389,8 +19389,8 @@ msgid ""
 "numbers, you can move one and shift others up or down with a minimal number "
 "of changes. For instance:"
 msgstr ""
-"您也可以更改一個或多個流水號來重新排列單期中的故事。由於此表單中的數字不必是"
-"整數，您可以移動其中一個，或將其他的往前後挪，以最少的變更完成。例如："
+"您也可以更改一個或多個序號來重新排列單期中的故事。由於此表單中的數字不必是整"
+"數，您可以移動其中一個，或將其他的往前後挪，以最少的變更完成。例如："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19398,8 +19398,8 @@ msgid ""
 "numbers calculated by the code, so do not worry about what exact numbers are "
 "used in this form. They only need to be in the correct order."
 msgstr ""
-"實際儲存到資料庫的流水號是程式計算出的整數，因此不必在意此表單中使用的確切數"
-"字，只要順序正確即可。"
+"實際儲存到資料庫的序號是程式計算出的整數，因此不必在意此表單中使用的確切數字"
+"，只要順序正確即可。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19432,7 +19432,7 @@ msgstr "從資料快取中選取封面："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select a sequence linked via reprint:"
-msgstr "選取透過重刊連結的內容單元："
+msgstr "選取經由重刊連結相連的內容單元："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select a sequence from the current changeset:"
@@ -19625,7 +19625,7 @@ msgstr "指南："
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "found that can be selected for import."
-msgstr "項可供選取匯入。"
+msgstr "可供選取匯入。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "to add."
@@ -19772,7 +19772,7 @@ msgstr "獎項"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "brand"
-msgstr "出版品牌"
+msgstr "品牌標誌"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "brand_group"
@@ -19919,7 +19919,7 @@ msgid ""
 "name=\"refine_search\"> Refine </button> the search for an object to select."
 msgstr ""
 "<button class=\"btn-blue-editing inline\" type=\"submit\" "
-"name=\"refine_search\"> 細分篩選 </button>用於選取物件的搜尋。"
+"name=\"refine_search\"> 調整 </button>用於選取物件的搜尋。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20102,9 +20102,9 @@ msgid_plural "pending variant adds"
 msgstr[0] "待審中的變體新增"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Existing variant with covers"
-msgid_plural "Existing variants with covers"
-msgstr[0] "已有封面的現有變體版"
+msgid "Existing variant without cover"
+msgid_plural "Existing variants without covers"
+msgstr[0] "沒有封面的現有變體版"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20186,7 +20186,7 @@ msgid ""
 "for</div></h1> <div class=\"item_id\"><div "
 "class=\"left\">%(issue)s</div></div>"
 msgstr ""
-"<h1 class=\"item_id search_id\"><div class=\"left\">上傳下列單期的額外封面：<"
+"<h1 class=\"item_id search_id\"><div class=\"left\">上傳下列單期的附加封面：<"
 "/div></h1> <div class=\"item_id\"><div class=\"left\">%(issue)s</div></div>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -20375,7 +20375,7 @@ msgstr "有角色 %s 登場"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with character %s with origin without a universe"
-msgstr "有起源無宇宙的角色 %s 登場"
+msgstr "有無起源宇宙的角色 %s 登場"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20390,7 +20390,7 @@ msgstr "有團隊 %s 登場"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with group %s with origin without a universe"
-msgstr "有起源無宇宙的團隊 %s 登場"
+msgstr "有無起源宇宙的團隊 %s 登場"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "See series monthly timeline"
@@ -20471,7 +20471,7 @@ msgstr "在 %(field)s 中符合您的查詢「%(query)s」"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching your query for '%(query)s' in editing"
-msgstr "在編輯中符合您的查詢「%(query)s」"
+msgstr "在編輯署名中符合您的查詢「%(query)s」"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20490,13 +20490,13 @@ msgstr "符合您的<a href=\"#search_terms\">查詢</a>"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(start)s to %(end)s of %(total)s %(noun)s"
-msgstr "第 %(start)s 至 %(end)s 筆，共 %(total)s 筆%(noun)s"
+msgstr "第 %(start)s 至 %(end)s 筆，共 %(total)s %(noun)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid ""
 "Note that for a bulk change the number of %(noun)s cannot be larger than 100."
-msgstr "請注意，批次變更的%(noun)s不可超過 100。"
+msgstr "請注意，每次批次變更不可超過 100 %(noun)s。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "from"

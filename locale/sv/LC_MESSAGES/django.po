@@ -121,7 +121,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_done.html:5
 msgid "Password reset successful"
-msgstr "Återställningen av lösenordet lyckades"
+msgstr "Begäran om att återställa lösenordet har tagits emot"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_done.html:9
@@ -267,7 +267,7 @@ msgstr "Försäljningsdatum"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:507 apps/mycomics/views.py:604
 msgid "Acquisition date"
-msgstr "Inköpsdatum"
+msgstr "Förvärvsdatum"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:598
@@ -343,7 +343,7 @@ msgstr "Inställningarna har sparats."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1497
 msgid "Location saved."
-msgstr "Platsen har sparats."
+msgstr "Förvaringsplatsen har sparats."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1500
@@ -353,7 +353,7 @@ msgstr "De angivna uppgifterna var felaktiga."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/mycomics/views.py:1519
 msgid "Location deleted."
-msgstr "Platsen har tagits bort."
+msgstr "Förvaringsplatsen har tagits bort."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/oi/views.py:230
@@ -1201,7 +1201,7 @@ msgstr "Försäljningspris: "
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:165
 msgid "Acquisition date: "
-msgstr "Inköpsdatum: "
+msgstr "Förvärvsdatum: "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:168
@@ -1301,7 +1301,7 @@ msgstr ""
 "              Markera där de nummer som du vill importera till en samling, "
 "t.ex. vill du\n"
 "              troligen bara lägga till en av flera varianter. När du har "
-"klickat på 'Select issues'\n"
+"klickat på 'Välj nummer'\n"
 "              kan du välja en samling och bekräfta importen.</p>\n"
 "\n"
 "              <p>Av beräkningsskäl ska du inte importera mer än 500 rader "
@@ -1315,8 +1315,8 @@ msgstr ""
 "språkkoden är valfria.</p>\n"
 "\n"
 "              <p>Du kan också försöka importera en exporterad fil från "
-"comicbookdb.com, som känns igen på att första raden börjar med "
-"\"Title,Issue Number,Issue Name\".\n"
+"comicbookdb.com, som känns igen på att första raden börjar med \"Title,Issue "
+"Number,Issue Name\".\n"
 "              Seriens namn, numret, förlagets namn och året då serien "
 "startade hämtas från de exporterade listorna.\n"
 "              Observera att förlagsnamn kan behöva sökas och ersättas före "
@@ -1404,7 +1404,7 @@ msgstr "Läslistor"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:15 templates/mycomics/settings.html:33
 msgid "Remove Location"
-msgstr "Ta bort plats"
+msgstr "Ta bort förvaringsplats"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
@@ -1414,7 +1414,7 @@ msgstr "Vill du ta bort den här förvaringsplatsen?"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:19 templates/mycomics/settings.html:37
 msgid "This location is selected for some of your items."
-msgstr "Den här platsen är vald för några av dina exemplar."
+msgstr "Den här förvaringsplatsen är vald för några av dina exemplar."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:36
@@ -1603,7 +1603,7 @@ msgstr "Omslag"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "On-sale"
-msgstr "I handeln"
+msgstr "Säljstart"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Upload Replacement Cover"
@@ -2115,22 +2115,22 @@ msgstr "undernumreringen fortsätter i %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(issue)s"
-msgstr "slås samman med %(number)s från %(issue)s"
+msgstr "införlivar %(issue)s från och med %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(series)s"
-msgstr "slås samman med %(number)s från %(series)s"
+msgstr "införlivar %(series)s från och med %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(issue)s"
-msgstr "sammanslagning från %(issue)s"
+msgstr "införlivar %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(series)s"
-msgstr "sammanslagning från %(series)s"
+msgstr "införlivar %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2218,7 +2218,7 @@ msgstr "[YTTERLIGARE]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[none printed]"
-msgstr "[inget tryckt]"
+msgstr "[inte tryckt]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[ADDED]"
@@ -2522,7 +2522,7 @@ msgstr "Färg"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Name"
-msgstr "Krediteringsnamn"
+msgstr "Beskrivning av krediteringen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Type"
@@ -2686,7 +2686,7 @@ msgstr "Har volym"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Imprint"
-msgstr "Förlagsmärke"
+msgstr "Imprint"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "In Script"
@@ -2718,7 +2718,7 @@ msgstr "Är krediterad"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current?"
-msgstr "Aktuell?"
+msgstr "Pågående?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Death"
@@ -2730,7 +2730,7 @@ msgstr "Är tillbakablick"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Master"
-msgstr "Är huvudpost"
+msgstr "Är huvudförlag"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Official Name"
@@ -2738,7 +2738,7 @@ msgstr "Är officiellt namn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Origin"
-msgstr "Är ursprung"
+msgstr "Är ursprungsberättelse"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Signed"
@@ -2842,7 +2842,7 @@ msgstr "Ingen volym"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number Type"
-msgstr "Typ av nummer"
+msgstr "Typ av kodnummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "On Sale Date Uncertain"
@@ -2862,7 +2862,7 @@ msgstr "Ursprungsrevision"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page Began"
-msgstr "Startsida"
+msgstr "Första sida"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page Count"
@@ -2874,7 +2874,7 @@ msgstr "Sidantal osäkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page Ended"
-msgstr "Slutsida"
+msgstr "Sista sida"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Paper Stock"
@@ -2910,19 +2910,19 @@ msgstr "Skola"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began"
-msgstr "Skolans startår"
+msgstr "Startår i skolan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began Uncertain"
-msgstr "Skolans startår osäkert"
+msgstr "Startår i skolan osäkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended"
-msgstr "Skolans slutår"
+msgstr "Slutår i skolan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended Uncertain"
-msgstr "Skolans slutår osäkert"
+msgstr "Slutår i skolan osäkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed As"
@@ -2946,7 +2946,7 @@ msgstr "Typ av källa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sourced By"
-msgstr "Källa från"
+msgstr "Källa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Target"
@@ -4077,7 +4077,7 @@ msgstr "Nationell placering:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "plats <span class=\"font-bold\">%(rank)s</span>"
+msgstr "<span class=\"font-bold\">%(rank)s</span> plats"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -4229,7 +4229,7 @@ msgstr "Redigera profilen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ongoing Reservations"
-msgstr "Pågående reserveringar"
+msgstr "Löpande reserveringar"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Registration"
@@ -4892,11 +4892,11 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "comic is for sale"
-msgstr "serien är till salu"
+msgstr "serietidningen är till salu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "comic is not for sale"
-msgstr "serien är inte till salu"
+msgstr "serietidningen är inte till salu"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Collection can be viewed by anyone with its secret link"
@@ -4955,7 +4955,7 @@ msgstr "visa förvärvsdatum"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell data"
-msgstr "visa försäljningsuppgifter"
+msgstr "visa försäljningsdatum"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
@@ -5081,12 +5081,12 @@ msgstr "Tillagd"
 #, python-format
 msgid "I own %(count)d copy of this comic."
 msgid_plural "I own %(count)d copies of this comic."
-msgstr[0] "Jag äger %(count)d exemplar av den här serien."
-msgstr[1] "Jag äger %(count)d exemplar av den här serien."
+msgstr[0] "Jag äger %(count)d exemplar av det här numret."
+msgstr[1] "Jag äger %(count)d exemplar av det här numret."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This comic is on my want list."
-msgstr "Den här serien finns på min önskelista."
+msgstr "Det här numret finns på min önskelista."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5184,7 +5184,7 @@ msgid ""
 "The file could not be read. Please upload a text file with one issue number "
 "per line."
 msgstr ""
-"Filen kunde inte läsas. Ladda upp en textfil med ett nummer-id per rad."
+"Filen kunde inte läsas. Ladda upp en textfil med en nummerbeteckning per rad."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "no corresponding issues found"
@@ -5254,7 +5254,7 @@ msgid ""
 "The numeric database ID of a series that does not already have an ongoing "
 "reservation"
 msgstr ""
-"Det numeriska databas-ID:t för en serie som inte redan har en pågående "
+"Det numeriska databas-ID:t för en serie som inte redan har en löpande "
 "reservering"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5369,7 +5369,7 @@ msgstr "I västerländsk kultur vanligtvis \"efternamn, förnamn\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character names with existing credits cannot be removed."
-msgstr "Figurnamn med befintliga krediteringar kan inte tas bort."
+msgstr "Figurnamn som redan används i berättelser kan inte tas bort."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5399,7 +5399,7 @@ msgstr "Välj det universum, om något, som figuren härstammar från."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group names with existing credits cannot be removed."
-msgstr "Gruppnamn med befintliga krediteringar kan inte tas bort."
+msgstr "Gruppnamn som redan används i berättelser kan inte tas bort."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5562,7 +5562,7 @@ msgstr "Slutår osäkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature names with existing credits cannot be removed."
-msgstr "Namn på features med befintliga krediteringar kan inte tas bort."
+msgstr "Namn på features som redan används i berättelser kan inte tas bort."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5762,7 +5762,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Repeat every"
-msgstr "Upprepa var"
+msgstr "Upprepa med intervallet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "days"
@@ -5970,7 +5970,7 @@ msgid ""
 "Check this box if pencils does not apply to this sequence, e.g. for an "
 "unillustrated text article, and leave the pencils field blank. "
 msgstr ""
-"Markera den här rutan om teckning inte är tillämpligt för sekvensen, t.ex. "
+"Markera den här rutan om teckning inte är tillämplig för sekvensen, t.ex. "
 "för en oillustrerad textartikel, och lämna teckningsfältet tomt. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5978,7 +5978,7 @@ msgid ""
 "Check this box if inks does not apply to this sequence, e.g. for a story "
 "colored straight from pencils, and leave the inks field blank. "
 msgstr ""
-"Markera den här rutan om tusch inte är tillämpligt för sekvensen, t.ex. för "
+"Markera den här rutan om tusch inte är tillämplig för sekvensen, t.ex. för "
 "en berättelse som färglagts direkt på blyertsteckningen, och lämna "
 "tuschfältet tomt. "
 
@@ -5987,7 +5987,7 @@ msgid ""
 "Check this box if colors does not apply to this sequence, e.g. for a "
 "black-and-white comic, and leave the colors field blank. "
 msgstr ""
-"Markera den här rutan om färgläggning inte är tillämpligt för sekvensen, "
+"Markera den här rutan om färgläggning inte är tillämplig för sekvensen, "
 "t.ex. för en svartvit serie, och lämna färgläggningsfältet tomt. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5995,8 +5995,8 @@ msgid ""
 "Check this box if letters does not apply to this sequence and leave the "
 "letters field blank. "
 msgstr ""
-"Markera den här rutan om textning inte är tillämpligt för sekvensen och "
-"lämna textningsfältet tomt. "
+"Markera den här rutan om textning inte är tillämplig för sekvensen och lämna "
+"textningsfältet tomt. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6041,8 +6041,8 @@ msgid ""
 "Capitalizes the words by the English rules of the wiki page Title "
 "Capitalization. Check the result."
 msgstr ""
-"Gör versaler enligt de engelska reglerna på wikisidan Title Capitalization. "
-"Kontrollera resultatet."
+"Sätter stor begynnelsebokstav på orden enligt de engelska reglerna på "
+"wikisidan Title Capitalization. Kontrollera resultatet."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To Title Case"
@@ -6740,7 +6740,7 @@ msgid ""
 "Some comics do not have any identifiable brand marks. Check this box if "
 "there is no publisher's logo or tagline."
 msgstr ""
-"Vissa serietidningar har inget identifierbart förlagsmärke. Markera den här "
+"Vissa serietidningar har ingen identifierbar förlagslogotyp. Markera den här "
 "rutan om förlagets logotyp eller slagord saknas."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6795,10 +6795,10 @@ msgid ""
 "<i>variant with cover artwork different to base</i> (Artwork Difference)."
 msgstr ""
 "Välj mellan <i>variant där både omslagsbildens konst och skanningen är "
-"identiska med grundnumrets</i> (No Difference), <i>variant med annan "
-"skanning av omslaget men samma omslagskonst som grundnumret</i> (Only Scan "
-"Difference) och <i>variant med annan omslagskonst än grundnumret</i> "
-"(Artwork Difference)."
+"identiska med grundnumrets</i> (Ingen skillnad), <i>variant med annan "
+"skanning av omslaget men samma omslagskonst som grundnumret</i> (Endast "
+"skillnad i skanningen) och <i>variant med annan omslagskonst än "
+"grundnumret</i> (Skillnad i teckningen)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -6923,7 +6923,7 @@ msgstr "%(first)s och %(second)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[VARIANT + BASE]"
-msgstr "[VARIANT + GRUND]"
+msgstr "[VARIANT + GRUNDNUMMER]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -6989,8 +6989,8 @@ msgid ""
 "%(publisher)s: %(years)s. The years of the publisher may be wrong: you can "
 "still submit the change."
 msgstr ""
-"Seriens år ligger utanför förlaget %(publisher)s år: %(years)s. Förlagets år "
-"kan vara fel: du kan ändå skicka in ändringen."
+"Seriens år ligger utanför åren för förlaget %(publisher)s: %(years)s. "
+"Förlagets år kan vara fel: du kan ändå skicka in ändringen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series with the same name at this publisher"
@@ -7096,12 +7096,12 @@ msgstr "Kasserad"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(note: before the first year %(year)d of the publisher %(publisher)s)"
-msgstr "(obs: före förlaget %(publisher)s första år %(year)d)"
+msgstr "(obs: före det första året %(year)d för förlaget %(publisher)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(note: after the last year %(year)d of the publisher %(publisher)s)"
-msgstr "(obs: efter förlaget %(publisher)s sista år %(year)d)"
+msgstr "(obs: efter det sista året %(year)d för förlaget %(publisher)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -8200,7 +8200,7 @@ msgstr "Punkt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owner"
-msgstr "Ansvarig"
+msgstr "Ägare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes"
@@ -8785,7 +8785,7 @@ msgstr "Godkänd den"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Approver"
-msgstr "Godkänd av"
+msgstr "Granskare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changed Fields"
@@ -9292,11 +9292,11 @@ msgstr "(föråldrat)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First Published in:"
-msgstr "Först publicerad i:"
+msgstr "Först publicerad år:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including specifications"
-msgstr "Nummerlista, med specifikationer"
+msgstr "Nummerlista, med specialiseringar"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including generalisations"
@@ -9546,19 +9546,19 @@ msgstr "Lägg till porträttbild"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator sample scan changes pending"
-msgstr "Ändringar av serieskaparens provskanning väntar"
+msgstr "Ändringar av serieskaparens exempelskanning väntar"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Replace Sample Scan Image"
-msgstr "Byt ut provskanning"
+msgstr "Byt ut exempelskanning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Delete Sample Scan Image"
-msgstr "Ta bort provskanning"
+msgstr "Ta bort exempelskanning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Sample Scan Image"
-msgstr "Lägg till provskanning"
+msgstr "Lägg till exempelskanning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signatures:"
@@ -9694,7 +9694,7 @@ msgstr "Arbetsgivarens namn:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Role:"
-msgstr "Roll i arbetet:"
+msgstr "Roll i verket:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Years:"
@@ -10073,7 +10073,7 @@ msgstr "Utmärkelser:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "Bevakning:"
+msgstr "Uppföljning:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -10181,7 +10181,7 @@ msgstr "Multiversum:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First Published In:"
-msgstr "Först publicerad i:"
+msgstr "Först publicerad år:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Characters from this universe"
@@ -10479,7 +10479,7 @@ msgstr "Förlagslogo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group"
-msgstr "Märkesgrupp"
+msgstr "Grupp"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia Publisher"
@@ -10487,7 +10487,7 @@ msgstr "Förlag enligt redaktionsruta/kolofon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate?"
-msgstr "Surrogat?"
+msgstr "Ersättare?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Yes,-"
@@ -10565,8 +10565,8 @@ msgid ""
 "You can add a comic several times to a collection, e.g. if you have several "
 "copies, or if you want a second copy."
 msgstr ""
-"Du kan lägga till en serie flera gånger i en samling, till exempel om du har "
-"flera exemplar eller vill ha ett till."
+"Du kan lägga till en serietidning flera gånger i en samling, till exempel om "
+"du har flera exemplar eller vill ha ett till."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10575,7 +10575,7 @@ msgid ""
 "information"
 msgstr ""
 "En samling har flera inställningar som styr vilka ytterligare uppgifter som "
-"kan sparas om en serie i samlingen. Du kan spara följande uppgifter"
+"kan sparas om en serietidning i samlingen. Du kan spara följande uppgifter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10647,7 +10647,7 @@ msgid ""
 "a cvs-file where each line consists of series name, issue number, publisher "
 "name (optional), language code (optional)"
 msgstr ""
-"en cvs-fil där varje rad består av serienamn, nummer, förlagsnamn (valfritt) "
+"en csv-fil där varje rad består av serienamn, nummer, förlagsnamn (valfritt) "
 "och språkkod (valfritt)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -10716,7 +10716,7 @@ msgstr "Vill du ta bort numret %(issue)s från samlingen %(name)s?"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Editing item in collection %(collection_link)s"
-msgstr "Redigerar exemplar i samlingen %(collection_link)s"
+msgstr "Redigera exemplar i samlingen %(collection_link)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/bits/tw_collection_item_form.html:7
@@ -10869,12 +10869,12 @@ msgstr "I: %(collection_link)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:99
 msgid "I own this comic."
-msgstr "Jag äger den här serien."
+msgstr "Jag äger det här numret."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:101
 msgid "I want this comic."
-msgstr "Jag vill ha den här serien."
+msgstr "Jag vill ha det här numret."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -10913,13 +10913,13 @@ msgid ""
 msgstr ""
 "Sök bara i GCD:s databas via webbplatsen my.comics.org, som känns igen på "
 "den röda raden högst upp, och markera serier i sökresultaten för att lägga "
-"till dem i din samling, som kan delas upp i en ägd-lista och en önskelista. "
-"Dessutom kan du prenumerera på pågående serier i en samling, så att du kan "
-"hämta nya nummer till samlingen när de har lagts till i databasen. Det finns "
-"några (begränsade) sätt att importera befintliga samlingsuppgifter, och du "
-"kan alltid exportera dina. Observera att du kan göra en samling offentlig "
-"och ge andra möjlighet att se den genom att dela länken, till exempel för "
-"att sprida din önskelista eller försäljningslista."
+"till dem i din samling, som kan delas upp i en lista över ägda och en "
+"önskelista. Dessutom kan du prenumerera på pågående serier i en samling, så "
+"att du kan hämta nya nummer till samlingen när de har lagts till i "
+"databasen. Det finns några (begränsade) sätt att importera befintliga "
+"samlingsuppgifter, och du kan alltid exportera dina. Observera att du kan "
+"göra en samling offentlig och ge andra möjlighet att se den genom att dela "
+"länken, till exempel för att sprida din önskelista eller försäljningslista."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10927,7 +10927,7 @@ msgid ""
 "how to store information such as condition, location, or was read."
 msgstr ""
 "Klicka på <i>hjälp</i> ovan för mer om vad du kan göra, bland annat hur du "
-"sparar uppgifter som skick, plats eller om serien är läst."
+"sparar uppgifter som skick, plats eller om numret är läst."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/tw_collection.html:31
@@ -10998,7 +10998,7 @@ msgstr "massändringar av nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue variant add (with base)"
-msgstr "tillägg av nummervariant (med bas)"
+msgstr "tillägg av nummervariant (med grundnummer)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Unassign"
@@ -11508,7 +11508,7 @@ msgstr "Jämför med och kopiera från föregående nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Compare With & Copy From Base Issue"
-msgstr "Jämför med och kopiera från basnumret"
+msgstr "Jämför med och kopiera från grundnumret"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -11516,15 +11516,15 @@ msgid ""
 "variant and base."
 msgstr ""
 "En omslagssekvens finns för omslagsbilden, som skiljer sig mellan variant "
-"och bas."
+"och grundnummer."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Changes between variant and base besides the cover are so far not supported, "
 "while some changes can be captured in the notes."
 msgstr ""
-"Andra skillnader mellan variant och bas än omslaget stöds ännu inte, men "
-"vissa kan noteras i anmärkningarna."
+"Andra skillnader mellan variant och grundnummer än omslaget stöds ännu inte, "
+"men vissa kan noteras i anmärkningarna."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Sequence"
@@ -11548,7 +11548,7 @@ msgid ""
 "variant and base."
 msgstr ""
 "En omslagssekvens kan läggas till om omslagsbilden skiljer sig mellan "
-"variant och bas."
+"variant och grundnummer."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reorder Issue Sequences"
@@ -11669,7 +11669,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Give the name \"%(name)s\" of %(creator)s to another creator"
-msgstr "Ge %(creator)s namnet \"%(name)s\" till en annan serieskapare"
+msgstr "Ge namnet \"%(name)s\" från %(creator)s till en annan serieskapare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12065,10 +12065,10 @@ msgid ""
 "<b>one</b> term/phrase directly after the OR, e.g. Grant Morrison OR "
 "\"Warren Ellis\", which is different to Grant Morrison OR Warren Ellis."
 msgstr ""
-"med OR i en sökning får du träffar för orden före OR eller för <b>det "
-"enda</b> ord/den enda fras som står direkt efter OR, till exempel Grant "
-"Morrison OR \"Warren Ellis\", vilket inte är samma sak som Grant Morrison OR "
-"Warren Ellis."
+"med OR i en sökning får du träffar för orden före OR eller för <b>ett "
+"enda</b> ord eller en enda fras direkt efter OR, till exempel Grant Morrison "
+"OR \"Warren Ellis\", vilket inte är samma sak som Grant Morrison OR Warren "
+"Ellis."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Special characters, e.g. ,;/, are ignored."
@@ -12204,7 +12204,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only changes with an approver may be unassigned."
-msgstr "Endast ändringar med en granskare får få tilldelningen borttagen."
+msgstr "Endast för ändringar med en granskare kan tilldelningen tas bort."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only changes with an approver may be discussed."
@@ -12331,7 +12331,7 @@ msgstr "Anmärkningar om serien"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Not Reserved"
-msgstr "Inte reserverat"
+msgstr "Inte reserverad"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
@@ -12451,7 +12451,7 @@ msgstr "endast textkrediteringar"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First line"
-msgstr "Första repliken"
+msgstr "Första raden"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reprint Link Notes"
@@ -12683,7 +12683,7 @@ msgstr "Vanligt alternativt namn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ghost Name"
-msgstr "Spöknamn"
+msgstr "Namn vid spökarbete"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Joint Name"
@@ -12941,7 +12941,7 @@ msgstr "assistent"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Book citation"
-msgstr "Bokcitat"
+msgstr "Bokkälla"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comic credit"
@@ -13217,7 +13217,7 @@ msgstr "som berättelsebåge på originalspråket"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Matched Search"
-msgstr "Matchad sökning"
+msgstr "Träff i sökningen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13403,11 +13403,11 @@ msgstr "nummer med vissa sekvenser"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not reprinted"
-msgstr "inte nytryckt"
+msgstr "inte nytryckta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "reprinted"
-msgstr "nytryckt"
+msgstr "nytryckta"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not supported for this feature type"
@@ -14112,7 +14112,7 @@ msgstr "Avslutad"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Pass / Fail"
-msgstr "Godkänt / underkänt"
+msgstr "Bifall / avslag"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Choose One"
@@ -14421,7 +14421,7 @@ msgstr "GCD :: %(description)s :: %(name)s :: Ändringshistorik"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Published in %(name)s"
-msgstr "Publicerad i %(name)s"
+msgstr "Utgiven på %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Series Data"
@@ -14516,7 +14516,7 @@ msgstr "Källor"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator portrait _s pending"
-msgstr "Porträtt av serieskapare _s väntar"
+msgstr "Porträtt av serieskapare väntar"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "my.comics.org"
@@ -14662,7 +14662,7 @@ msgstr "öppnas i ett nytt fönster"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Editing Series Data"
-msgstr "Redigerar seriens uppgifter"
+msgstr "Redigera seriens uppgifter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -14701,7 +14701,7 @@ msgstr "(Kom ihåg omslaget)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(RC)"
-msgstr "(RC)"
+msgstr "(KO)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(Remember Story)"
@@ -14709,7 +14709,7 @@ msgstr "(Kom ihåg berättelsen)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(RS)"
-msgstr "(RS)"
+msgstr "(KB)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Characters:"
@@ -14717,11 +14717,11 @@ msgstr "Figurer:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ordered by:"
-msgstr "Beställd av:"
+msgstr "Sorterade efter:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Appearance"
-msgstr "Framträdande"
+msgstr "Ordning i berättelsen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Importance"
@@ -14765,7 +14765,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query"
-msgstr "Sökning"
+msgstr "Sök"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query Control"
@@ -14926,7 +14926,8 @@ msgstr ""
 "ger standardsökningen efter figurer (med sökrutan högst upp på sidorna) "
 "träffar i antingen fältet för feature eller fältet för figurer. Det "
 "sökbeteendet stöds av tekniska skäl inte av den avancerade sökningen.  Du "
-"kan i viss mån efterlikna det med alternativet ”ELLER för vissa fält”."
+"kan i viss mån efterlikna det med alternativet ”ELLER för krediteringar, OCH "
+"för övriga fält”."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15008,8 +15009,8 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add other roles to the credit in Essentials. Use one input per role."
 msgstr ""
-"Lägg till andra roller utöver krediteringen under Grundläggande. Använd ett "
-"fält per roll."
+"Lägg till fler roller för krediteringen under Grundläggande. Använd ett fält "
+"per roll."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "What you can search"
@@ -15106,7 +15107,7 @@ msgstr ""
 "har skrivits in i katalogen. För länkade berättelsekrediteringar skiljer du "
 "namn i en roll åt med semikolon: OCH kräver alla namnen, ELLER tillåter "
 "vilket som helst. Textkrediteringar delar inte upp namn på det sättet, och "
-"det gör inte heller nummerredigeringen."
+"det gör inte heller fältet Redigering av numret."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15118,7 +15119,7 @@ msgstr ""
 "När en sökning efter nummer omfattar berättelsekrediteringar kontrolleras de "
 "aktuella uppgifterna och rollerna på en och samma icke borttagna berättelse. "
 "Med OCH räcker det till exempel inte med en manuskreditering på en "
-"berättelse och en teckningskreditering på en annan. Nummerredigeringen "
+"berättelse och en teckningskreditering på en annan. Redigering av numret "
 "gäller fortfarande själva numret."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15474,8 +15475,8 @@ msgid ""
 "No covers for non-comics publications if the issue has less than %(limit)s "
 "indexed comics content."
 msgstr ""
-"Inga omslag för publikationer som inte är serier om numret har mindre än "
-"%(limit)s indexerat serieinnehåll."
+"Inga omslag för publikationer som inte är seriepublikationer om numret har "
+"mindre än %(limit)s indexerat serieinnehåll."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -15967,7 +15968,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Save And Migrate Editing"
-msgstr "Spara och migrera redigering"
+msgstr "Spara och migrera redaktörsuppgifterna"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "title"
@@ -16195,7 +16196,7 @@ msgid ""
 "issues after\" field, or \"1\" if inserting issues at the beginning"
 msgstr ""
 "Om fältet lämnas tomt börjar numreringen med numret efter det nummer som "
-"anges i fältet ”Lägg till nummer efter”, eller ”1” om numren infogas i början"
+"anges i fältet ”Lägg till numren efter”, eller ”1” om numren infogas i början"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16212,7 +16213,7 @@ msgid ""
 "volumes allowed."
 msgstr ""
 "Om fältet lämnas tomt beräknas första volymen utifrån det nummer som anges i "
-"fältet ”Lägg till nummer efter”, eller ”1” om numren infogas i början. "
+"fältet ”Lägg till numren efter”, eller ”1” om numren infogas i början. "
 "Endast numeriska volymer är tillåtna."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16252,7 +16253,7 @@ msgid ""
 "\"1\" if inserting issues at the beginning."
 msgstr ""
 "Första nummerbeteckningen (delen före ”/”).  Om fältet lämnas tomt börjar "
-"numreringen med numret efter det nummer som anges i fältet ”Lägg till nummer "
+"numreringen med numret efter det nummer som anges i fältet ”Lägg till numren "
 "efter”, eller ”1” om numren infogas i början."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16262,7 +16263,7 @@ msgid ""
 "field is required"
 msgstr ""
 "Om fältet lämnas tomt beräknas första året utifrån det nummer som anges i "
-"fältet ”Lägg till nummer efter”.  Om numren infogas i början av serien är "
+"fältet ”Lägg till numren efter”.  Om numren infogas i början av serien är "
 "fältet obligatoriskt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16510,7 +16511,7 @@ msgstr "Är krediterad"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is current"
-msgstr "Är aktuell"
+msgstr "Ges fortfarande ut"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is signed"
@@ -16598,11 +16599,11 @@ msgstr "Organisationens namn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page began"
-msgstr "Startsida"
+msgstr "Första sida"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page ended"
-msgstr "Slutsida"
+msgstr "Sista sida"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Paper stock"
@@ -16630,19 +16631,19 @@ msgstr "Skanning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began"
-msgstr "Skolans startår"
+msgstr "Startår i skolan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began uncertain"
-msgstr "Skolans startår osäkert"
+msgstr "Startår i skolan osäkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended"
-msgstr "Skolans slutår"
+msgstr "Slutår i skolan"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended uncertain"
-msgstr "Skolans slutår osäkert"
+msgstr "Slutår i skolan osäkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed as"
@@ -16670,7 +16671,7 @@ msgstr "Anmärkningar om uppföljning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
-msgstr "Avstängd hjälp"
+msgstr "Hjälp om avaktiverade fält"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Url"
@@ -16686,7 +16687,7 @@ msgstr "Bredd"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work role"
-msgstr "Roll i arbetet"
+msgstr "Roll i verket"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work title"
@@ -16702,7 +16703,7 @@ msgstr "Webbadresser till verk"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work years"
-msgstr "Verksamma år"
+msgstr "Verkets år"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began"
@@ -17622,12 +17623,13 @@ msgstr "Fel featurelogotyp för den här sekvensen."
 #, python-format
 msgid "%(credit)s field and No %(credit)s checkbox cannot both be filled in."
 msgstr ""
-"Fältet %(credit)s och kryssrutan Ingen %(credit)s kan inte båda vara ifyllda."
+"Fältet %(credit)s och kryssrutan för att %(credit)s saknas kan inte båda "
+"vara ifyllda."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "The synopsis field may not be longer than %(limit)d characters."
-msgstr "Sammanfattningen får inte vara längre än %(limit)d tecken."
+msgstr "Fältet Handling får inte vara längre än %(limit)d tecken."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17640,11 +17642,11 @@ msgstr "DOI"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page ended can only be entered with Page began."
-msgstr "Slutsida kan bara anges tillsammans med startsida."
+msgstr "Sista sidan kan bara anges tillsammans med första sidan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page ended must be larger than Page began."
-msgstr "Slutsidan måste vara större än startsidan."
+msgstr "Sista sidan måste vara större än första sidan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc A"
@@ -17927,7 +17929,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Not all objects could be reserved."
-msgstr "Alla objekt kunde inte reserveras."
+msgstr "Det gick inte att reservera alla objekt."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18047,7 +18049,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
-msgstr "En ändring får bara släppas av dess granskare."
+msgstr "Bara granskaren av en ändring kan ta bort tilldelningen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be put into discussion by its indexer or approver."
@@ -18127,8 +18129,8 @@ msgstr ""
 #, python-format
 msgid "Cannot add brands since \"%(parent)s\" is deleted or pending deletion."
 msgstr ""
-"Kan inte lägga till förlagslogotyper eftersom ”%(parent)s” är borttaget "
-"eller väntar på att tas bort."
+"Kan inte lägga till förlagsmärken eftersom ”%(parent)s” är borttaget eller "
+"väntar på att tas bort."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18524,7 +18526,7 @@ msgid ""
 "publication."
 msgstr ""
 "Sekvenser av typen ”%(name)s” kan inte läggas till i det här numret av en "
-"publikation som inte är en serie."
+"publikation som inte är en seriepublikation."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may remove stories."
@@ -18806,11 +18808,11 @@ msgstr "omslaget %(cached_cover)s till numret: %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series year"
-msgstr "Seriens år"
+msgstr "Seriens startår"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series Year"
-msgstr "Seriens år"
+msgstr "Seriens startår"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(use [nn] for unnumbered singleton series.)"
@@ -19115,7 +19117,7 @@ msgstr "Sök efter: %(heading)s, sekv.nr %(sequence_number)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(heading)s"
-msgstr "matchande sökning efter: %(heading)s"
+msgstr "som matchar sökningen: %(heading)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19130,7 +19132,7 @@ msgstr "%(series_name)s (%(publisher_name)s, serie från %(year)s)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(publisher)s"
-msgstr "matchande sökning efter: %(publisher)s"
+msgstr "som matchar sökningen: %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."
@@ -19209,7 +19211,7 @@ msgstr "I samlingen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Object"
-msgstr "objekt||objekt"
+msgstr "Objekt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "edit sequence"
@@ -20253,8 +20255,8 @@ msgid ""
 "issue, with the right 'change' button one can edit the other side of the "
 "reprint link."
 msgstr ""
-"Med den vänstra knappen ”ändra” kan man flytta en nytryckslänk inom det här "
-"numret, med den högra knappen ”ändra” kan man redigera nytryckslänkens andra "
+"Med den vänstra knappen ”byt” kan man flytta en nytryckslänk inom det här "
+"numret, med den högra knappen ”byt” kan man redigera nytryckslänkens andra "
 "ände."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -20346,7 +20348,7 @@ msgid ""
 "sequence (or more) to the correct position."
 msgstr ""
 "Du kan ändra ordningen på figurerna i en berättelse genom att klicka och "
-"flytta en sekvens (eller flera) till rätt plats."
+"flytta en figur (eller flera) till rätt plats."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -21275,10 +21277,10 @@ msgstr[0] "väntande tillägg av variant"
 msgstr[1] "väntande tillägg av varianter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Existing variant with covers"
-msgid_plural "Existing variants with covers"
-msgstr[0] "Befintlig variant med omslag"
-msgstr[1] "Befintliga varianter med omslag"
+msgid "Existing variant without cover"
+msgid_plural "Existing variants without covers"
+msgstr[0] "Befintlig variant utan omslag"
+msgstr[1] "Befintliga varianter utan omslag"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21319,7 +21321,8 @@ msgid ""
 "<td class=\"pe-2\">The numbering of</td> <td>%(series)s is from %(number)s "
 "on</td>"
 msgstr ""
-"<td class=\"pe-2\">Numreringen av</td> <td>%(series)s är från %(number)s</td>"
+"<td class=\"pe-2\">Numreringen av</td> <td>%(series)s är från %(number)s och "
+"framåt</td>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21714,7 +21717,7 @@ msgstr "Berättelsebågen på my.comics.org"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Available Series"
-msgstr "Tillgängliga serier"
+msgstr "tillgänglig serie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The following characters are not allowed in a keyword: "

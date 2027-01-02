@@ -96,7 +96,7 @@ msgstr "新しいパスワード:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_confirm.html:20
 msgid "Confirm password:"
-msgstr "新しいパスワード（確認用）:"
+msgstr "新しいパスワード(確認用):"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_confirm.html:21
@@ -145,7 +145,7 @@ msgstr "パスワードの再設定のご依頼を受けて、このメールを
 #: apps/indexer/templates/indexer/password_reset_email.html:4
 #, python-format
 msgid "for your user account at %(site_name)s"
-msgstr "（%(site_name)s のユーザーアカウント）"
+msgstr "(%(site_name)s のユーザーアカウント)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_email.html:6
@@ -169,8 +169,8 @@ msgid ""
 "Forgotten your password? Enter your e-mail address below, and we'll e-mail "
 "instructions for setting a new one."
 msgstr ""
-"パスワードをお忘れですか？下の欄にメールアドレスを入力していただく"
-"と、新しいパスワードの設定方法をメールでお送りします。"
+"パスワードをお忘れですか? 下の欄にメールアドレスを入力していただくと、新しい"
+"パスワードの設定方法をメールでお送りします。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/indexer/templates/indexer/password_reset_form.html:16
@@ -568,7 +568,7 @@ msgstr "ログイン"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/front_page_login.html:29 templates/mycomics/index.html:60
 msgid "Forgot password?"
-msgstr "パスワードをお忘れですか？"
+msgstr "パスワードをお忘れですか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/front_page_login.html:32 templates/mycomics/index.html:61
@@ -1009,7 +1009,7 @@ msgstr "購読先:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/bits/tw_series_control.html:30
 msgid "Subscribe Series For"
-msgstr "シリーズを購読（登録先）"
+msgstr "シリーズを購読(登録先)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection.html:22
@@ -1191,7 +1191,7 @@ msgstr "グレード: "
 #: templates/mycomics/collection_item.html:147
 #: templates/mycomics/reading_order_item.html:101
 msgid "Was read: "
-msgstr "既読: "
+msgstr "読了: "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:150
@@ -1253,7 +1253,7 @@ msgstr "購読を解除するシリーズ: <b>"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_subscriptions.html:58
 msgid "Pull"
-msgstr "新刊を取り込む"
+msgstr "追加された号を取り込む"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collections.html:13
@@ -1269,7 +1269,7 @@ msgstr "削除するコレクション: <b>"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collections.html:35
 msgid "Do you want to remove this collection?"
-msgstr "このコレクションを削除しますか？"
+msgstr "このコレクションを削除しますか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collections.html:50
@@ -1316,26 +1316,26 @@ msgid ""
 "            "
 msgstr ""
 "\n"
-"              <p>次のページに、アップロードしたファイルをもとに"
-"した候補の号の一覧が表示されます。その中からコレクションにインポート"
-"したい号に印を付けてください。たとえばバリアントは、通常どれか 1 つ"
-"だけを追加することになるでしょう。「Select issues」をクリックすると、"
-"コレクションを選んでインポートを確定できます。</p>\n"
+"              <p>次のページに、アップロードしたファイルをもとにした候補の号の"
+"一覧が表示されます。その中からコレクションにインポートしたい号に印を付けてく"
+"ださい。たとえばバリアントは、通常どれか 1 つだけを追加することになるでしょう"
+"。「号を選択」をクリックすると、コレクションを選んでインポートを確定できます"
+"。</p>\n"
 "\n"
-"              <p>処理の都合上、1 ファイルにつき 500 行を超えてインポート"
-"しないでください。それより大きいファイルは事前に分割してください。</p>\n"
+"              <p>処理の都合上、1 ファイルにつき 500 行を超えてインポートしな"
+"いでください。それより大きいファイルは事前に分割してください。</p>\n"
 "\n"
-"              <p>各行に 1 号分の項目をタブ区切りで記した csv ファイル"
-"をインポートできます。1 番目の項目はシリーズ名、2 番目は号数です。"
-"任意で 3 番目に出版社名、4 番目に言語コードを指定できます。</p>\n"
+"              <p>各行に 1 号分の項目をタブ区切りで記した csv ファイルをインポ"
+"ートできます。1 番目の項目はシリーズ名、2 番目は号数です。任意で 3 番目に出版"
+"社名、4 番目に言語コードを指定できます。</p>\n"
 "\n"
-"              <p>comicbookdb.com からエクスポートしたファイルのインポート"
-"も試せます。このファイルは、1 行目が \"Title,Issue Number,Issue Name\""
-" で始まることで識別されます。シリーズ名、号数、出版社名、シリーズの"
-"開始年は、エクスポートされたリストから判定されます。出版社名はイン"
-"ポート前に検索・置換が必要な場合があります。一部の出版社（DC、Image"
-" など）はプログラム側で処理されます。インポートするファイル内の一部の"
-"シリーズ名にも検索・置換が必要で、Annual についても同様です。</p>\n"
+"              <p>comicbookdb.com からエクスポートしたファイルのインポートも試"
+"せます。このファイルは、1 行目が \"Title,Issue Number,Issue Name\" で始まるこ"
+"とで識別されます。シリーズ名、号数、出版社名、シリーズの開始年は、エクスポー"
+"トされたリストから判定されます。出版社名はインポート前に検索・置換が必要な場"
+"合があります。一部の出版社(DC、Image など)はプログラム側で処理されます。イン"
+"ポートするファイル内の一部のシリーズ名にも検索・置換が必要で、Annual について"
+"も同様です。</p>\n"
 "            "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -1406,7 +1406,7 @@ msgstr "削除するリーディングリスト: <b>"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/reading_orders.html:35
 msgid "Do you want to remove this reading list?"
-msgstr "このリーディングリストを削除しますか？"
+msgstr "このリーディングリストを削除しますか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/reading_orders.html:49
@@ -1422,7 +1422,7 @@ msgstr "保管場所を削除"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:18
 msgid "Do you want to remove this location?"
-msgstr "この保管場所を削除しますか？"
+msgstr "この保管場所を削除しますか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:19 templates/mycomics/settings.html:37
@@ -1432,7 +1432,7 @@ msgstr "この場所は一部のアイテムで選択されています。"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:36
 msgid "Do you want to remove this purchase location?"
-msgstr "この購入場所を削除しますか？"
+msgstr "この購入場所を削除しますか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/settings.html:51
@@ -1519,7 +1519,7 @@ msgstr "件の奥付の発行所"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "series"
-msgstr "件のシリーズ"
+msgstr "シリーズ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issues"
@@ -1711,7 +1711,7 @@ msgstr "原語でのフィーチャー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "main arc of"
-msgstr "本筋のストーリーアーク:"
+msgstr "次のストーリーアークのメインアーク:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "story arc in another language"
@@ -1738,8 +1738,7 @@ msgstr "終了年"
 msgid ""
 "Do you want to remove the issue <b>{issue}</b> from the collection "
 "<b>{collection}</b>?"
-msgstr ""
-"コレクション <b>{collection}</b> から号 <b>{issue}</b> を削除しますか？"
+msgstr "コレクション <b>{collection}</b> から号 <b>{issue}</b> を削除しますか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "New variants:"
@@ -1758,15 +1757,15 @@ msgstr "ISBN"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(name)s [generic]"
-msgstr "%(name)s [総称]"
+msgstr "%(name)s [汎用]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid ""
 "emblem %(emblem)s was used from %(began)s to %(ended)s by %(publisher)s."
 msgstr ""
-"レーベルロゴ %(emblem)s は%(publisher)sにより%(began)sから%(ended)sまで使用さ"
-"れました。"
+"レーベルロゴ %(emblem)s は%(publisher)sにより%(began)s年から%(ended)s年まで使"
+"用されました。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Began"
@@ -1824,7 +1823,7 @@ msgstr "現在"
 #, python-format
 msgid "%(count)d issue in %(dates)s"
 msgid_plural "%(count)d issues in %(dates)s"
-msgstr[0] "%(dates)sに%(count)d号"
+msgstr[0] "%(count)d冊(%(dates)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Covers"
@@ -1861,13 +1860,13 @@ msgstr "刊行"
 #, python-format
 msgid "%(counter)s issue"
 msgid_plural "%(counter)s issues"
-msgstr[0] "%(counter)s号"
+msgstr[0] "%(counter)s冊"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(counter)s indexed"
 msgid_plural "%(counter)s indexed"
-msgstr[0] "%(counter)s号インデックス済み"
+msgstr[0] "%(counter)s冊インデックス済み"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First Appearance"
@@ -1964,7 +1963,7 @@ msgstr "クレジット・扉ページ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "recap"
-msgstr "あらすじ"
+msgstr "これまでのあらすじ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "letters page"
@@ -2533,11 +2532,11 @@ msgstr "レーベルロゴ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Color"
-msgstr "彩色"
+msgstr "色"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Name"
-msgstr "クレジット名"
+msgstr "クレジットの説明"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Type"
@@ -2629,31 +2628,31 @@ msgstr "冒頭の台詞"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Format"
-msgstr "判型・形式"
+msgstr "形式"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "From Character"
-msgstr "元のキャラクター"
+msgstr "関係元のキャラクター"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "From Creator"
-msgstr "元のクリエイター"
+msgstr "関係元のクリエイター"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "From Feature"
-msgstr "元のフィーチャー"
+msgstr "関係元のフィーチャー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "From Group"
-msgstr "元のグループ"
+msgstr "関係元のグループ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "From Story Arc"
-msgstr "元のストーリーアーク"
+msgstr "関係元のストーリーアーク"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Generic"
-msgstr "総称"
+msgstr "汎用"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Given Name"
@@ -2733,7 +2732,7 @@ msgstr "クレジットあり"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current?"
-msgstr "現在も?"
+msgstr "刊行中?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Death"
@@ -2745,7 +2744,7 @@ msgstr "回想"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Master"
-msgstr "マスター"
+msgstr "主たる出版社"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Official Name"
@@ -2753,7 +2752,7 @@ msgstr "正式名称"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Origin"
-msgstr "起源"
+msgstr "オリジンストーリー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Signed"
@@ -2865,15 +2864,15 @@ msgstr "発売日は不確か"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Origin"
-msgstr "由来"
+msgstr "誕生秘話"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Origin Issue"
-msgstr "元の号"
+msgstr "関係元の号"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Origin Revision"
-msgstr "元のリビジョン"
+msgstr "関係元のリビジョン"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page Began"
@@ -2897,11 +2896,11 @@ msgstr "用紙"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publication Notes"
-msgstr "刊行に関する注記"
+msgstr "刊行に関する備考"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publication Type"
-msgstr "出版物の種類"
+msgstr "刊行物の種類"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publishing Format"
@@ -2917,7 +2916,7 @@ msgstr "関係の種類"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reprint Notes"
-msgstr "再録に関する注記"
+msgstr "再録の備考"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School"
@@ -2969,11 +2968,11 @@ msgstr "対象"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Target Issue"
-msgstr "対象の号"
+msgstr "関係先の号"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Target Revision"
-msgstr "対象のリビジョン"
+msgstr "関係先のリビジョン"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Unofficial Title?"
@@ -2981,27 +2980,27 @@ msgstr "非公式タイトル?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To Character"
-msgstr "先のキャラクター"
+msgstr "関係先のキャラクター"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To Creator"
-msgstr "先のクリエイター"
+msgstr "関係先のクリエイター"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To Feature"
-msgstr "先のフィーチャー"
+msgstr "関係先のフィーチャー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To Group"
-msgstr "先のグループ"
+msgstr "関係先のグループ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To Story Arc"
-msgstr "先のストーリーアーク"
+msgstr "関係先のストーリーアーク"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking Notes"
-msgstr "追跡メモ"
+msgstr "番号の引き継ぎに関する備考"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Uncertain"
@@ -3029,7 +3028,7 @@ msgstr "巻の記載なし"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Whos Who"
-msgstr "人物紹介"
+msgstr "Who's Who"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Urls"
@@ -3503,7 +3502,7 @@ msgstr "キャラクターからのランダムな表紙"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Random Cover from Character with origin Universe"
-msgstr "起源ユニバースを持つキャラクターからのランダムな表紙"
+msgstr "出身ユニバースを持つキャラクターからのランダムな表紙"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Random Cover from Group"
@@ -3511,7 +3510,7 @@ msgstr "グループからのランダムな表紙"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Random Cover from Group with origin Universe"
-msgstr "起源ユニバースを持つグループからのランダムな表紙"
+msgstr "出身ユニバースを持つグループからのランダムな表紙"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -3615,7 +3614,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Email"
-msgstr "メール"
+msgstr "メールアドレス"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -3960,7 +3959,7 @@ msgstr "姓:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Email:"
-msgstr "メール:"
+msgstr "メールアドレス:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Opt in for emails:"
@@ -4028,7 +4027,7 @@ msgstr "同時に保持できる継続中シリーズの予約の上限:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changes awaiting approval count towards your maximums?"
-msgstr "承認待ちの変更は上限に数えますか？"
+msgstr "承認待ちの変更は上限に数えますか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Mentor:"
@@ -4091,7 +4090,7 @@ msgstr "新規アカウントの確認"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thank you for creating a GCD Account!"
-msgstr "GCDアカウントを作成いただきありがとうございます！"
+msgstr "GCDアカウントを作成いただきありがとうございます!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4104,7 +4103,7 @@ msgstr ""
 "アカウントを使い始める前に、メールアドレスの確認が必要です。入力されたアドレ"
 "スに、アカウントを有効化するURLを記載した自動メールを送りました。メールに記載"
 "された日数以内にそのURLにアクセスしてください。アクセスすればすぐにアカウント"
-"を利用できます！"
+"を利用できます!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You might need to check your spam folder."
@@ -4132,7 +4131,7 @@ msgstr "戻る"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Forgot Password?"
-msgstr "パスワードをお忘れですか？"
+msgstr "パスワードをお忘れですか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sign Up for a New Account"
@@ -4198,7 +4197,7 @@ msgstr "プロフィールを編集"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ongoing Reservations"
-msgstr "継続中の予約"
+msgstr "継続予約"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Registration"
@@ -4267,7 +4266,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thank you for interest in a GCD Account!"
-msgstr "GCDアカウントに関心をお寄せいただきありがとうございます！"
+msgstr "GCDアカウントに関心をお寄せいただきありがとうございます!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4323,14 +4322,14 @@ msgstr "メッセージを送信しました。"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Welcome to the %(site_name)s!"
-msgstr "%(site_name)sへようこそ！"
+msgstr "%(site_name)sへようこそ!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "You are now registered as a new Indexer! You may now make changes to our "
 "information and submit them for approval, a process we call indexing."
 msgstr ""
-"新しいインデクサーとして登録されました！これで情報を変更して承認申請できます"
+"新しいインデクサーとして登録されました! これで情報を変更して承認申請できます"
 "。この作業をインデックス作成と呼んでいます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -4445,7 +4444,7 @@ msgid ""
 "on your contributions to the project!"
 msgstr ""
 "GCDに関心をお寄せいただきありがとうございます。プロジェクトへのご協力をお待ち"
-"しています！"
+"しています!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -4564,7 +4563,7 @@ msgstr "ログインしていないため、ログアウトできません。"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Hello from the %(site)s!"
-msgstr "%(site)sからのお知らせです！"
+msgstr "%(site)sからのお知らせです!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4873,7 +4872,7 @@ msgstr "入手日を表示"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell data"
-msgstr "売却データを表示"
+msgstr "売却日を表示"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
@@ -4989,11 +4988,11 @@ msgstr "入手年"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants Added Since"
-msgstr "追加されたバリアントの開始日"
+msgstr "バリアントの追加日(以降)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Added"
-msgstr "追加日"
+msgstr "追加"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5169,7 +5168,7 @@ msgstr "%(id)dに該当する%(target)sが複数あります"
 msgid ""
 "The numeric database ID of a series that does not already have an ongoing "
 "reservation"
-msgstr "継続中の予約がまだないシリーズのデータベースID(数字)"
+msgstr "継続予約がまだないシリーズのデータベースID(数字)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5277,7 +5276,7 @@ msgstr "西洋の文化では通常「姓, 名」の順です。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character names with existing credits cannot be removed."
-msgstr "クレジットが存在するキャラクター名は削除できません。"
+msgstr "ストーリーで使われているキャラクター名は削除できません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5288,8 +5287,8 @@ msgid ""
 msgstr ""
 "この項目は廃止予定です。ユニバースはシーケンス内の登場ごとに設定してください"
 "。このキャラクターのバージョンがこれだけの場合は、この値を削除してください。"
-"ユニバースのない派生がこのキャラクターにある場合は、注記をそちらに移してこの"
-"キャラクターを削除してください。"
+"ユニバースのない特化形がこのキャラクターにある場合は、備考をそちらに移してこ"
+"のキャラクターを削除してください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5306,7 +5305,7 @@ msgstr "キャラクターの起源となるユニバースがあれば選択し
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group names with existing credits cannot be removed."
-msgstr "クレジットが存在するグループ名は削除できません。"
+msgstr "ストーリーで使われているグループ名は削除できません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5317,8 +5316,8 @@ msgid ""
 msgstr ""
 "この項目は廃止予定です。ユニバースはシーケンス内の登場ごとに設定してください"
 "。このグループのバージョンがこれだけの場合は、この値を削除してください。ユニ"
-"バースのない派生がこのグループにある場合は、注記をそちらに移してこのグループ"
-"を削除してください。"
+"バースのない特化形がこのグループにある場合は、備考をそちらに移してこのグルー"
+"プを削除してください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5417,7 +5416,7 @@ msgstr "グループの言語が同じです。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "New creator"
-msgstr "新しいクリエイター"
+msgstr "移動先のクリエイター"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comments"
@@ -5467,7 +5466,7 @@ msgstr "終了年は不確か"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature names with existing credits cannot be removed."
-msgstr "クレジットが存在するフィーチャー名は削除できません。"
+msgstr "ストーリーで使われているフィーチャー名は削除できません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5500,12 +5499,12 @@ msgstr "既存の画像を差し替える場合はファイルを選択してく
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Either mark the feature logo as generic or upload an image, not both."
 msgstr ""
-"フィーチャーロゴを総称にするか画像をアップロードするか、どちらか一方にしてく"
+"フィーチャーロゴを汎用にするか画像をアップロードするか、どちらか一方にしてく"
 "ださい。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature logo image exists, cannot mark the feature logo as generic."
-msgstr "フィーチャーロゴの画像があるため、総称にはできません。"
+msgstr "フィーチャーロゴの画像があるため、汎用にはできません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature logo image"
@@ -5521,7 +5520,7 @@ msgid ""
 "presented on the story, without recording a specific visual appearance of "
 "the name."
 msgstr ""
-"総称フィーチャーロゴは、名前の具体的な見た目は記録せず、ストーリーに表示され"
+"汎用フィーチャーロゴは、名前の具体的な見た目は記録せず、ストーリーに表示され"
 "たとおりのフィーチャーの印刷名を記録するために使います。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -5536,7 +5535,7 @@ msgstr "フィーチャー名が1語だけの場合、先頭の冠詞は指定�
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "From feature"
-msgstr "元のフィーチャー"
+msgstr "関係元のフィーチャー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature language"
@@ -5544,11 +5543,12 @@ msgstr "フィーチャーの言語"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To feature lists only the features of this language."
-msgstr "先のフィーチャーの一覧にはこの言語のフィーチャーだけが表示されます。"
+msgstr ""
+"関係先のフィーチャーの一覧にはこの言語のフィーチャーだけが表示されます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To feature"
-msgstr "先のフィーチャー"
+msgstr "関係先のフィーチャー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature A and Feature B cannot be the same feature."
@@ -5818,15 +5818,15 @@ msgid ""
 "notes for more information."
 msgstr ""
 "簡潔な説明。見た目の構造には<a href=\"https://commonmark.org/help/\">markdown"
-"記法</a>を使えます。詳しくは注記の下をご覧ください。"
+"記法</a>を使えます。詳しくは備考の下をご覧ください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "From story arc"
-msgstr "元のストーリーアーク"
+msgstr "関係元のストーリーアーク"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "To story arc"
-msgstr "先のストーリーアーク"
+msgstr "関係先のストーリーアーク"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story Arc A and Story Arc B cannot be the same story arc."
@@ -5908,7 +5908,7 @@ msgid ""
 "Title}. For stories and issues there is also a format to show the date, e.g. "
 "[gcd_link_story_with_date](754)."
 msgstr ""
-"注記欄は、他の欄に当てはまらないが記録すべき情報のためのものです。見た目の構"
+"備考欄は、他の欄に当てはまらないが記録すべき情報のためのものです。見た目の構"
 "造には<a href=\"https://commonmark.org/help/\">markdown記法</a>を使えます。例"
 "えば **bold** は太字、*italic* は斜体です。箇条書きは * で始めるか番号を付け"
 "、空白で字下げして入れ子にできます。リンクは [Link](http://a.com) の形です。"
@@ -5967,7 +5967,7 @@ msgid ""
 msgstr ""
 "クリエイターの経歴の要点を記した短い略歴(1～4段落)です。創作したキャラクター"
 "の一覧を含めてもかまいません。見た目の構造には<a href='https://commonmark.org"
-"/help/'>markdown記法</a>を使えます。詳しくは注記の下をご覧ください。"
+"/help/'>markdown記法</a>を使えます。詳しくは備考の下をご覧ください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Link to the old Who’s Who, if available."
@@ -6057,7 +6057,7 @@ msgid ""
 "A generic signature is used to record the text of a signature without being "
 "specific about the individual visual form."
 msgstr ""
-"総称署名は、個々の見た目を特定せずに署名の文字を記録するために使います。"
+"汎用署名は、個々の見た目を特定せずに署名の文字を記録するために使います。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The first year in which the publisher was active with comics."
@@ -6096,7 +6096,7 @@ msgstr "出版社が活動した最後の年。活動中の場合は空欄にし
 msgid ""
 "Anything that doesn't fit in other fields.  These notes are part of the "
 "regular display."
-msgstr "他の欄に当てはまらないこと。この注記は通常の表示に含まれます。"
+msgstr "他の欄に当てはまらないこと。この備考は通常の表示に含まれます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6232,7 +6232,7 @@ msgid ""
 "Field to track numbering from one series to another. Supports the same "
 "Markdown formatting and links as Notes."
 msgstr ""
-"シリーズから別のシリーズへの番号の引き継ぎを記録する欄です。注記と同じMarkdow"
+"シリーズから別のシリーズへの番号の引き継ぎを記録する欄です。備考と同じMarkdow"
 "nの書式とリンクを使えます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6298,7 +6298,7 @@ msgstr "バリアント名"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variant cover status"
-msgstr "バリアント表紙の状況"
+msgstr "バリアントの表紙の状態"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No title"
@@ -6526,7 +6526,7 @@ msgstr ""
 "ISO形式の価格です(米国の50セントは <i>0.50 USD</i>、2.99カナダドルは <i>2.99 "
 "CAD</i>)。十進法以前の英ポンドは <i>2/6 [0-2-6 GBP]</i> のような形式を使いま"
 "す。無料の号は <i>0.00 FREE</i> を使います。複数の価格はセミコロンで区切りま"
-"す。注記は通貨コードの後の丸括弧に書きます: <i>2.99 USD; 3.99 USD (newsstand)"
+"す。備考は通貨コードの後の丸括弧に書きます: <i>2.99 USD; 3.99 USD (newsstand)"
 "</i>。同じ通貨の価格が複数ある場合は、通貨コードの後に国コードを付けます: "
 "<i>3,99 EUR DE; 3,50 EUR AT; 1,50 EUR FR</i>。"
 
@@ -6565,7 +6565,7 @@ msgid ""
 "comment in the notes field"
 msgstr ""
 "奥付に発行所として記載されている正確な法人名(あれば)。ない場合は著作権者(あれ"
-"ば)を使い、注記欄にコメントしてください。"
+"ば)を使い、備考欄にコメントしてください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6631,7 +6631,7 @@ msgid ""
 "of the artist if different from the base issue."
 msgstr ""
 "このバリアントの名称。例: <i>Cover A</i>(号にそう記載されている場合)、<i>Seco"
-"nd Printing</i>、<i>Newsstand</i>、<i>Direct</i>、または基本版と異なる場合は"
+"nd Printing</i>、<i>Newsstand</i>、<i>Direct</i>、または基本号と異なる場合は"
 "作画者の名前。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6641,10 +6641,10 @@ msgid ""
 "scan, but cover artwork identical to base</i> (Only Scan Difference), and "
 "<i>variant with cover artwork different to base</i> (Artwork Difference)."
 msgstr ""
-"<i>表紙の絵も表紙のスキャン画像も基本版と同一のバリアント</i>(違いなし)、<i>"
-"表紙のスキャン画像は異なるが表紙の絵は基本版と同一のバリアント</i>(スキャンの"
-"み違う)、<i>表紙の絵が基本版と異なるバリアント</i>(絵が違う)から選んでくださ"
-"い。"
+"<i>表紙の絵も表紙のスキャン画像も基本号と同一のバリアント</i>(違いなし)、<i>"
+"表紙のスキャン画像は異なるが表紙の絵は基本号と同一のバリアント</i>(スキャンの"
+"違いのみ)、<i>表紙の絵が基本号と異なるバリアント</i>(絵柄の違い)から選んでく"
+"ださい。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -6740,13 +6740,13 @@ msgid ""
 "syntax</a>. See below after notes for more information."
 msgstr ""
 "背景と設定を含む簡潔な説明。見た目の構造には<a href=\"https://commonmark.org/"
-"help/\">markdown記法</a>を使えます。詳しくは注記の下をご覧ください。"
+"help/\">markdown記法</a>を使えます。詳しくは備考の下をご覧ください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(issue)s and %(count)d other issue"
 msgid_plural "%(issue)s and %(count)d other issues"
-msgstr[0] "%(issue)sと他%(count)d号"
+msgstr[0] "%(issue)sと他%(count)d冊"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Unknown State"
@@ -6755,7 +6755,7 @@ msgstr "不明な状態"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(issue)s and base issue"
-msgstr "%(issue)sと基本版の号"
+msgstr "%(issue)sと基本号"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -6764,7 +6764,7 @@ msgstr "%(first)sと%(second)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[VARIANT + BASE]"
-msgstr "[バリアント + 基本版]"
+msgstr "[バリアント + 基本号]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7313,7 +7313,7 @@ msgstr "出版社"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
 msgid "brand"
-msgstr "レーベル"
+msgstr "レーベルロゴ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "change type"
@@ -7502,7 +7502,7 @@ msgstr "申請の確認"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Are you sure you want to submit the change for %s?"
-msgstr "%sの変更を申請してもよろしいですか？"
+msgstr "%sの変更を申請してもよろしいですか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This changeset is no longer open for editing."
@@ -7560,12 +7560,12 @@ msgstr "バリアント削除の確認"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Do you want to remove the new variant %(variant)s ?"
-msgstr "新しいバリアント %(variant)s を削除しますか？"
+msgstr "新しいバリアント %(variant)s を削除しますか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Confirm removal of variant %(variant)s"
-msgstr "バリアント %(variant)s の削除の確認"
+msgstr "バリアント %(variant)s の削除を確定"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -7637,7 +7637,7 @@ msgstr "ユニバース"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Skeletons"
-msgstr "号の下書き"
+msgstr "号の基本データ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Bulk Changes"
@@ -7737,7 +7737,7 @@ msgstr "[任意] 目的:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[Optional] How or where do you plan to use the data?"
-msgstr "[任意] データをどのように、またはどこで使う予定ですか？"
+msgstr "[任意] データをどのように、またはどこで使う予定ですか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -7780,7 +7780,7 @@ msgstr[0] "バリアント号"
 msgctxt "statistics"
 msgid "issue index"
 msgid_plural "issue indexes"
-msgstr[0] "号のインデックス"
+msgstr[0] "インデックス済みの号"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
@@ -8015,7 +8015,7 @@ msgstr "項目"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owner"
-msgstr "担当者"
+msgstr "オーナー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes"
@@ -8071,7 +8071,7 @@ msgstr "投票者数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Valid?"
-msgstr "有効？"
+msgstr "有効?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Voting Period"
@@ -8141,7 +8141,7 @@ msgstr "結果が無効のため、投票者は非表示です。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Absent Voters"
-msgstr "欠席者"
+msgstr "未投票者"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ballot"
@@ -8173,7 +8173,7 @@ msgstr "[本文なし]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thank you for voting on this topic!"
-msgstr "この議案への投票ありがとうございます！"
+msgstr "この議案への投票ありがとうございます!"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -8332,7 +8332,7 @@ msgid ""
 "ERROR! No options have been defined for this ballot! Please contact the "
 "voting administrator."
 msgstr ""
-"エラー！この投票には選択肢が定義されていません。投票管理者に連絡してください"
+"エラー! この投票には選択肢が定義されていません。投票管理者に連絡してください"
 "。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -8900,7 +8900,7 @@ msgstr "出版社:"
 #, python-format
 msgid "Displaying %(start)s to %(end)s of %(counter)s issue."
 msgid_plural "Displaying %(start)s to %(end)s of %(counter)s issues."
-msgstr[0] "%(counter)s号中%(start)sから%(end)sを表示しています。"
+msgstr[0] "%(counter)s冊中%(start)sから%(end)sを表示しています。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No issues found."
@@ -9005,7 +9005,7 @@ msgstr "出版全体:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of Issues:"
-msgstr "号数:"
+msgstr "冊数:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's Brand Emblem:"
@@ -9086,11 +9086,11 @@ msgstr "初出:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including specifications"
-msgstr "号一覧(派生を含む)"
+msgstr "号一覧(特化形を含む)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including generalisations"
-msgstr "号一覧(上位の分類を含む)"
+msgstr "号一覧(一般化形を含む)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Characters Appeared With"
@@ -9122,7 +9122,7 @@ msgstr "グループ所属を追加"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Overviews of Character Origin Universe:"
-msgstr "キャラクターの起源ユニバース別の概要:"
+msgstr "キャラクターの出身ユニバース別の概要:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "without a universe"
@@ -9152,7 +9152,7 @@ msgstr "GCD :: キャラクターのユニバース :: %(name)s - %(universe)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(name)s with origin %(universe)s"
-msgstr "起源が%(universe)sの%(name)s"
+msgstr "%(universe)s出身の%(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character Relation"
@@ -9357,7 +9357,7 @@ msgstr "署名:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "generic"
-msgstr "総称"
+msgstr "汎用"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Awards for Issues:"
@@ -9608,7 +9608,7 @@ msgstr "グループメンバーを追加"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Overviews of Group Origin Universe:"
-msgstr "グループの起源ユニバース別の概要:"
+msgstr "グループの出身ユニバース別の概要:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group Members:"
@@ -9789,20 +9789,20 @@ msgid "<a href='%(page_url)s'>%(counter)s issue</a> with content to migrate."
 msgid_plural ""
 "<a href='%(page_url)s'>%(counter)s issues</a> with content to migrate."
 msgstr[0] ""
-"移行が必要な内容のある<a href='%(page_url)s'>%(counter)s号</a>があります。"
+"移行が必要な内容のある<a href='%(page_url)s'>%(counter)s冊</a>があります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publication Date:"
 msgid_plural "Publication Dates:"
-msgstr[0] "刊行日:"
+msgstr[0] "刊行期間:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of Issues Published:"
-msgstr "刊行号数:"
+msgstr "刊行冊数:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Format:"
-msgstr "判型:"
+msgstr "形式:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Color:"
@@ -9858,7 +9858,7 @@ msgstr "受賞:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking:"
-msgstr "追跡:"
+msgstr "番号の引き継ぎ:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes:"
@@ -9901,11 +9901,11 @@ msgstr "号を並べ替え"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Edit Series Bonds"
-msgstr "シリーズ間の関連を編集"
+msgstr "シリーズ関係を編集"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Series Bond"
-msgstr "シリーズ間の関連を追加"
+msgstr "シリーズ関係を追加"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reserve Upcoming Issues"
@@ -10071,10 +10071,10 @@ msgid ""
 "site.  You may edit this information on your <a "
 "href=\"%(profile_url)s\">profile page</a>."
 msgstr ""
-"登録の際に、Eメールアドレスなどの個人情報をお尋ねします。Eメールアドレスのド"
-"メインは外部サービスで確認されます。この情報は、サイトへのデータ投稿に対する"
-"フィードバックの送信など、機能を提供する目的にのみ使用します。この情報は<a hr"
-"ef=\"%(profile_url)s\">プロフィールページ</a>で編集できます。"
+"登録の際に、メールアドレスなどの個人情報をお尋ねします。メールアドレスのドメ"
+"インは外部サービスで確認されます。この情報は、サイトへのデータ投稿に対するフ"
+"ィードバックの送信など、機能を提供する目的にのみ使用します。この情報は<a href"
+"=\"%(profile_url)s\">プロフィールページ</a>で編集できます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10234,11 +10234,11 @@ msgstr "レーベルグループ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Parent"
-msgstr "親"
+msgstr "親出版社"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "#&nbsp;Issues"
-msgstr "号数"
+msgstr "冊数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Began"
@@ -10395,7 +10395,7 @@ msgstr "デジタル版かどうか"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "quality rating from 1 (poor) to 5 (excellent)"
-msgstr "1(悪い)から5(非常に良い)までの品質評価"
+msgstr "1(悪い)から5(優秀)までの品質評価"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -10404,9 +10404,9 @@ msgid ""
 "For other collections these will not be set automatically, but the defaults "
 "can be changed accordingly."
 msgstr ""
-"既定の所有コレクションのアイテムには自動的に「own」の状態が付き、既定の欲しい"
-"ものコレクションのアイテムはすべて「want」の状態になります。その他のコレクシ"
-"ョンでは自動設定されませんが、既定値は必要に応じて変更できます。"
+"既定の所有コレクションのアイテムには自動的に「所有している」の状態が付き、既"
+"定の欲しいものコレクションのアイテムはすべて「欲しい」の状態になります。その"
+"他のコレクションでは自動設定されませんが、既定値は必要に応じて変更できます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "One can import existing collection data in two ways"
@@ -10625,17 +10625,17 @@ msgstr "次のアイテム"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "In: %(collection_link)s / %(indexer)s"
-msgstr "収録先: %(collection_link)s / %(indexer)s"
+msgstr "登録先: %(collection_link)s / %(indexer)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "In: %(collection_link)s Also in: %(other_links)s"
-msgstr "収録先: %(collection_link)s 他の収録先: %(other_links)s"
+msgstr "登録先: %(collection_link)s 他の登録先: %(other_links)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "In: %(collection_link)s"
-msgstr "収録先: %(collection_link)s"
+msgstr "登録先: %(collection_link)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:99
@@ -10767,7 +10767,7 @@ msgstr "号の一括変更"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue variant add (with base)"
-msgstr "号のバリアント追加(基本版を含む)"
+msgstr "号のバリアント追加(基本号を含む)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Unassign"
@@ -10865,7 +10865,7 @@ msgstr ""
 #, python-format
 msgid "%(count)s issue, from %(first)s to %(last)s."
 msgid_plural "%(count)s issues, from %(first)s to %(last)s."
-msgstr[0] "%(first)sから%(last)sまでの%(count)s号。"
+msgstr[0] "%(first)sから%(last)sまでの%(count)s冊。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -11030,8 +11030,8 @@ msgid ""
 "publisher page and brands and indicia publishers from the page of their "
 "parent publisher."
 msgstr ""
-"号は該当するシリーズページから、シリーズは出版社ページから、レーベルと奥付の"
-"発行所は親出版社のページから追加します。"
+"号は該当するシリーズページから、シリーズは出版社ページから、レーベルロゴと奥"
+"付の発行所は親出版社のページから追加します。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Changing Issues"
@@ -11041,7 +11041,7 @@ msgstr "号の変更"
 #, python-format
 msgid "%(count)s issue matches the search criteria."
 msgid_plural "%(count)s issues match the search criteria."
-msgstr[0] "%(count)s号が検索条件に一致します。"
+msgstr[0] "%(count)s冊が検索条件に一致します。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11052,7 +11052,7 @@ msgid_plural ""
 "Only %(count)s of these issues are currently unreserved and will be part of "
 "this bulk change."
 msgstr[0] ""
-"これらのうち現在予約されていない%(count)s号のみが、この一括変更の対象になりま"
+"これらのうち現在予約されていない%(count)s冊のみが、この一括変更の対象になりま"
 "す。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11064,7 +11064,7 @@ msgid_plural ""
 "The following %(count)s issues are currently reserved by other indexers and "
 "will not be part of the change:"
 msgstr[0] ""
-"次の%(count)s号は現在ほかのインデクサーが予約しているため、変更の対象になりま"
+"次の%(count)s冊は現在ほかのインデクサーが予約しているため、変更の対象になりま"
 "せん:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11116,7 +11116,7 @@ msgstr "グループ変更セットでは奥付の発行所はサポートされ
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Brands not supported in group changesets."
-msgstr "グループ変更セットではレーベルはサポートされていません。"
+msgstr "グループ変更セットではレーベルロゴはサポートされていません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series not supported in group changesets."
@@ -11240,7 +11240,7 @@ msgstr "(%(base_issue)sのバリアント)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Migrate Editing"
-msgstr "編集を移行"
+msgstr "編集クレジットを移行"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Edit Issue Fields"
@@ -11256,21 +11256,21 @@ msgstr "前の号と比較してコピー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Compare With & Copy From Base Issue"
-msgstr "基本の号と比較してコピー"
+msgstr "基本号と比較してコピー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "A cover sequence exists for the cover artwork, which is different between "
 "variant and base."
 msgstr ""
-"バリアントと基本版で異なる表紙イラストのための表紙シーケンスがあります。"
+"バリアントと基本号で異なる表紙イラストのための表紙シーケンスがあります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Changes between variant and base besides the cover are so far not supported, "
 "while some changes can be captured in the notes."
 msgstr ""
-"表紙以外のバリアントと基本版の違いは今のところサポートされていませんが、一部"
+"表紙以外のバリアントと基本号の違いは今のところサポートされていませんが、一部"
 "の変更は備考に記録できます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11294,7 +11294,7 @@ msgid ""
 "A cover sequence can be added in case the cover artwork is different between "
 "variant and base."
 msgstr ""
-"表紙イラストがバリアントと基本版で異なる場合は、表紙シーケンスを追加できます"
+"表紙イラストがバリアントと基本号で異なる場合は、表紙シーケンスを追加できます"
 "。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11364,7 +11364,7 @@ msgstr "クレジットを移行"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Restore"
-msgstr "元に戻す"
+msgstr "復元"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "number of sequence to copy"
@@ -11509,7 +11509,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "E-Mail"
-msgstr "Eメール"
+msgstr "メールアドレス"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Covers Pending Review"
@@ -11587,7 +11587,7 @@ msgstr "複数の表紙があり、バリアントに移す必要がある号"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Stories with type filler"
-msgstr "種類がフィラーのストーリー"
+msgstr "種類が埋め草のストーリー"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Special projects page in the wiki"
@@ -11606,7 +11606,7 @@ msgstr "号: 複数の表紙あり"
 msgid "Displaying %(start)s to %(end)s of %(total)s issue with several covers."
 msgid_plural ""
 "Displaying %(start)s to %(end)s of %(total)s issues with several covers."
-msgstr[0] "複数の表紙がある%(total)s号中%(start)sから%(end)sを表示しています。"
+msgstr[0] "複数の表紙がある%(total)s冊中%(start)sから%(end)sを表示しています。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue"
@@ -11843,7 +11843,7 @@ msgstr "%(series)sを<a href=\"%(url)s\">%(publisher)s</a>に移動しますか?
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Confirm move of series %(series)s to publisher %(publisher)s"
-msgstr "シリーズ%(series)sの出版社%(publisher)sへの移動の確認"
+msgstr "シリーズ%(series)sの出版社%(publisher)sへの移動を確定"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Confirm Series Move"
@@ -11857,7 +11857,7 @@ msgstr "%(issue)sを%(series)sに移動しますか?"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Confirm move of issue %(issue)s to series %(series)s"
-msgstr "号%(issue)sのシリーズ%(series)sへの移動の確認"
+msgstr "号%(issue)sのシリーズ%(series)sへの移動を確定"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Confirm Issue Move"
@@ -12068,7 +12068,7 @@ msgstr "刊行中"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Count"
-msgstr "号数"
+msgstr "冊数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series Year Began"
@@ -12104,11 +12104,11 @@ msgstr "表紙の日付"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of the issue are reprints"
-msgstr "号の一部が再録"
+msgstr "号の一部が他からの再録"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "parts of the issue are reprinted"
-msgstr "号の一部が再録されている"
+msgstr "号の一部が後に他で再録"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "issue level reprints from sequences"
@@ -12180,7 +12180,7 @@ msgstr "テキストのクレジットのみ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First line"
-msgstr "冒頭の台詞"
+msgstr "冒頭の一文"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reprint Link Notes"
@@ -12202,14 +12202,14 @@ msgstr "紐づけされた再録ではない"
 msgid ""
 "Page count must be a decimal number or a pair of decimal numbers separated "
 "by a hyphen."
-msgstr "ページ数は小数、またはハイフンで区切った2つの小数で入力してください。"
+msgstr "ページ数は数値、またはハイフンで区切った2つの数値で入力してください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Issue count must be an integer or an integer range reparated by a hyphen "
 "(e.g. 100-200, 100-, -200)."
 msgstr ""
-"号数は整数、またはハイフンで区切った整数の範囲で入力してください(例: 100-200"
+"冊数は整数、またはハイフンで区切った整数の範囲で入力してください(例: 100-200"
 "、100-、-200)。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -12274,7 +12274,7 @@ msgstr "次のキャラクターの正体"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "older version of"
-msgstr "次のキャラクターの旧バージョン"
+msgstr "次のキャラクターの年長版"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "specialization of"
@@ -12282,7 +12282,7 @@ msgstr "次の対象の特化形"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "republished as"
-msgstr "改題後の名称"
+msgstr "再刊時の名称"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "alias of"
@@ -12294,7 +12294,7 @@ msgstr "次の対象の別ユニバース版"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "identity also held by"
-msgstr "同じ正体を持つ"
+msgstr "同じ名を名乗った別の人物"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "younger version of"
@@ -12340,7 +12340,7 @@ msgstr "準"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "uncertain"
-msgstr "不確か"
+msgstr "未確定"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12359,7 +12359,7 @@ msgstr "表紙の追加・差し替え"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(name)s (%(year)s series)"
-msgstr "%(name)s (%(year)sのシリーズ)"
+msgstr "%(name)s (%(year)s年のシリーズ)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "GCD Official (type is deprecated)"
@@ -12503,7 +12503,7 @@ msgstr "出典: %(source)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owned by"
-msgstr "所有者"
+msgstr "このクリエイターの所有者"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Employer of"
@@ -12795,12 +12795,12 @@ msgstr "再録リンクは異なる号どうしを結ぶ必要があります。
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "in %(issue)s <i>sequence</i> %(story)s"
-msgstr "%(issue)sの<i>シーケンス</i> %(story)s"
+msgstr "%(issue)sの<i>シーケンス</i> %(story)sに再録"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "in %(issue)s"
-msgstr "%(issue)s内"
+msgstr "%(issue)sに再録"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12841,7 +12841,7 @@ msgstr "アルバム"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(name)s (%(publisher)s, %(year)s series)"
-msgstr "%(name)s (%(publisher)s、%(year)sのシリーズ)"
+msgstr "%(name)s (%(publisher)s、%(year)s年のシリーズ)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[no title indexed]"
@@ -12938,7 +12938,7 @@ msgstr "原語でのストーリーアーク"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Matched Search"
-msgstr "一致した検索"
+msgstr "検索に一致したクレジット"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -12976,11 +12976,11 @@ msgstr "不明な国"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which is reprinted"
-msgstr "その再録先:"
+msgstr "さらに再録:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "which are reprinted"
-msgstr "それらの再録先:"
+msgstr "それらはさらに再録:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13042,7 +13042,7 @@ msgstr "これらのオブジェクトには生データのエクスポートは
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show issues by <a href='{url}'>publication date</a>."
-msgstr "<a href='{url}'>発行日順</a>で号を表示します。"
+msgstr "<a href='{url}'>刊行日順</a>で号を表示します。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show issues by <a href='{url}'>on-sale date</a>."
@@ -13050,7 +13050,7 @@ msgstr "<a href='{url}'>発売日順</a>で号を表示します。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show covers by <a href='{url}'>publication date</a>."
-msgstr "<a href='{url}'>発行日順</a>で表紙を表示します。"
+msgstr "<a href='{url}'>刊行日順</a>で表紙を表示します。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Show covers by <a href='{url}'>on-sale date</a>."
@@ -13493,7 +13493,7 @@ msgstr "既定の所有コレクション"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default want collection"
-msgstr "既定の欲しい物コレクション"
+msgstr "既定の欲しいものコレクション"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Default language"
@@ -13509,7 +13509,7 @@ msgstr "コレクション"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number"
-msgstr "通し番号"
+msgstr "シーケンス番号"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "US basic grading scale"
@@ -13853,8 +13853,8 @@ msgid ""
 "Having more votes than winners sets up ranked choice voting. Leave max votes "
 "blank to allow as many ranks as options."
 msgstr ""
-"当選者数より投票数が多いと順位付け投票になります。最大投票数を空欄にすると、"
-"選択肢の数だけ順位を付けられます。"
+"1人あたりの票数が当選者数より多いと順位付け投票になります。最大投票数を空欄に"
+"すると、選択肢の数だけ順位を付けられます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -13934,7 +13934,7 @@ msgstr "すべての出典を表示"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Previous"
-msgstr "前へ"
+msgstr "前の版"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "GCD Daily Creators"
@@ -14072,7 +14072,7 @@ msgstr "クリエイターカレンダー"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(publisher)s, %(display_year_began)s Series"
-msgstr "%(publisher)s、%(display_year_began)sのシリーズ"
+msgstr "%(publisher)s、%(display_year_began)s年のシリーズ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Related Links"
@@ -14127,7 +14127,7 @@ msgstr "GCD :: %(description)s :: %(name)s :: 変更履歴"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Published in %(name)s"
-msgstr "%(name)sに掲載"
+msgstr "%(name)sで刊行"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Series Data"
@@ -14222,7 +14222,7 @@ msgstr "出典"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator portrait _s pending"
-msgstr "クリエイターの肖像 _s 保留中"
+msgstr "クリエイターの新しい肖像画像が承認待ちです"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "my.comics.org"
@@ -14234,7 +14234,7 @@ msgid ""
 "Information about the comic %(short_name)s, which has a publication date of "
 "%(publication_date)s and was published by %(publisher)s."
 msgstr ""
-"コミック%(short_name)sの情報です。発行日は%(publication_date)s、出版社は%(pub"
+"コミック%(short_name)sの情報です。刊行日は%(publication_date)s、出版社は%(pub"
 "lisher)sです。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -14383,7 +14383,7 @@ msgstr "GCD :: 学校 :: %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Received"
-msgstr "受賞年"
+msgstr "取得年"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Years"
@@ -14624,8 +14624,8 @@ msgstr ""
 "古いインデックスの多くは、フィーチャーのキャラクターをキャラクター欄にも記載"
 "していません。そのため、(ページ上部の検索欄を使う)通常のキャラクター検索は、"
 "フィーチャー欄かキャラクター欄のどちらかに一致するものを返します。この検索動"
-"作は、技術的な理由により詳細検索では対応していません。「一部の項目をOR」のオ"
-"プションを使うと、ある程度は再現できます。"
+"作は、技術的な理由により詳細検索では対応していません。「クレジットはOR、その"
+"他の項目はAND」のオプションを使うと、ある程度は再現できます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14694,9 +14694,9 @@ msgid ""
 "story. With both sources selected, each role can match a linked or text "
 "credit."
 msgstr ""
-"ストーリーのクレジットと関連するストーリーの詳細は、削除されていない同一のス"
-"トーリーに対して照合します。両方の参照元を選択した場合、各役割は紐づけされた"
-"クレジットとテキストのクレジットのどちらにも一致します。"
+"ストーリーのクレジットとストーリーに関するその他の詳細は、削除されていない同"
+"一のストーリーに対して照合します。両方の参照元を選択した場合、各役割は紐づけ"
+"されたクレジットとテキストのクレジットのどちらにも一致します。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add other roles to the credit in Essentials. Use one input per role."
@@ -14741,7 +14741,7 @@ msgid ""
 "Match and sort. Word order and punctuation matter. Only the options labeled "
 "case sensitive distinguish uppercase from lowercase."
 msgstr ""
-"テキスト項目では、「一致条件と並び順」で「完全に一致」「で始まる」「を含む」"
+"テキスト項目では、「一致条件と並び順」で「完全一致」「前方一致」「部分一致」"
 "のいずれかを選びます。語順と句読点も区別されます。「大文字と小文字を区別」と"
 "記された項目だけが、大文字と小文字を区別します。"
 
@@ -14793,7 +14793,7 @@ msgstr ""
 "致します。テキストのクレジットは、カタログに入力されたとおりの名前に一致しま"
 "す。紐づけされたストーリークレジットでは、1つの役割に複数の名前をセミコロンで"
 "区切って入力します。ANDはすべての名前が必要で、ORはいずれかで一致します。テキ"
-"ストのクレジットではこのように名前を分けません。号の編集でも同様です。"
+"ストのクレジットではこのように名前を分けません。「号の編集」欄でも同様です。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14805,7 +14805,7 @@ msgstr ""
 "号の検索にストーリーのクレジットを含めると、該当するストーリーの詳細と役割は"
 "、削除されていない1つのストーリーに対して照合されます。たとえばANDの場合、あ"
 "るストーリーの脚本クレジットと別のストーリーの作画クレジットでは条件を満たし"
-"ません。号の編集は引き続き号そのものに適用されます。"
+"ません。「号の編集」の条件は引き続き号そのものに適用されます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14915,7 +14915,7 @@ msgid ""
 "publisher, or date range and try again."
 msgstr ""
 "50,000件を超える結果は表示されません。範囲の広いクレジット検索では、一致する"
-"号数がプレビューで分かる前に、絞り込みを求められることもあります。絞り込み条"
+"冊数がプレビューで分かる前に、絞り込みを求められることもあります。絞り込み条"
 "件は保持され、部分的な一覧は表示しません。シリーズ、出版社、期間のいずれかを"
 "追加して、もう一度お試しください。"
 
@@ -14974,7 +14974,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Note that for a bulk change the number of issues cannot be larger than 100."
-msgstr "一括変更では、号数は100以下にする必要があります。"
+msgstr "一括変更では、対象は100冊以下にする必要があります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Select This Series"
@@ -15219,7 +15219,7 @@ msgid ""
 "title, issue or volume number, publication or copyright date, publisher, "
 "printer, and editorial and production staff."
 msgstr ""
-"タイトル、号数や巻数、発行日や著作権の日付、出版社、印刷所、編集・制作スタッ"
+"タイトル、号数や巻数、刊行日や著作権の日付、出版社、印刷所、編集・制作スタッ"
 "フなど、出版データが記載されたテキスト部分はどれでもアップロードできます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15315,8 +15315,7 @@ msgstr ""
 msgid ""
 "One of the names has to be selected as the GCD official name by selecting "
 "'Is official name'."
-msgstr ""
-"名前の1つは、「正式名である」を選んでGCDの正式名に指定する必要があります。"
+msgstr "名前の1つは、「正式名称」を選んでGCDの正式名に指定する必要があります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15375,13 +15374,12 @@ msgid ""
 "Enter either the name of an influence or a link to an influence, but not "
 "both."
 msgstr ""
-"影響を受けた人物の名前かリンクのどちらか一方を入力してください。両方は入力で"
-"きません。"
+"影響元の名前かリンクのどちらか一方を入力してください。両方は入力できません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Either the name of an influence or a link to an influence needs to be given."
-msgstr "影響を受けた人物の名前かリンクのどちらかが必要です。"
+msgstr "影響元の名前かリンクのどちらかが必要です。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Years in range do not validate."
@@ -15608,8 +15606,8 @@ msgid ""
 "You cannot specify an indicia frequency and check \"no indicia frequency\" "
 "at the same time."
 msgstr ""
-"奥付の発行頻度の指定と「発行頻度なし」のチェックを同時にすることはできません"
-"。"
+"奥付の発行頻度の指定と「奥付の発行頻度なし」のチェックを同時にすることはでき"
+"ません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15637,7 +15635,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Save And Migrate Editing"
-msgstr "保存して編集を移行"
+msgstr "保存して編集クレジットを移行"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "title"
@@ -15731,7 +15729,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot check page count uncertain without a page count."
-msgstr "ページ数がない場合は、「ページ数不確か」をチェックできません。"
+msgstr "ページ数がない場合は、「ページ数は不確か」をチェックできません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You cannot specify a barcode and check \"no barcode\" at the same time."
@@ -15740,7 +15738,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add this issue after"
-msgstr "この号の後に追加"
+msgstr "この号を次の号の後に追加"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15881,7 +15879,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of issues in each volume"
-msgstr "各巻の号数"
+msgstr "各巻の冊数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15928,7 +15926,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of issues in each year"
-msgstr "各年の号数"
+msgstr "各年の冊数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15954,7 +15952,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of issues in each year/volume"
-msgstr "各年・巻の号数"
+msgstr "各年・巻の冊数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16155,11 +16153,11 @@ msgstr "奥付の印刷所"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence link"
-msgstr "影響を受けた人物へのリンク"
+msgstr "影響元のリンク"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence name"
-msgstr "影響を受けた人物の名前"
+msgstr "影響元の名前"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is comics publication"
@@ -16187,15 +16185,15 @@ msgstr "出典あり"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues per cycle"
-msgstr "1サイクルの号数"
+msgstr "1サイクルの冊数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues per volume"
-msgstr "各巻の号数"
+msgstr "各巻の冊数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues per year"
-msgstr "年間の号数"
+msgstr "年間の冊数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Job number"
@@ -16243,7 +16241,7 @@ msgstr "脚本なし"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of issues"
-msgstr "号数"
+msgstr "冊数"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number type"
@@ -16311,7 +16309,7 @@ msgstr "署名表記"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sourced by"
-msgstr "出典の提供者"
+msgstr "出典元"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Story arc"
@@ -16327,11 +16325,11 @@ msgstr "上"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Tracking notes"
-msgstr "追跡用の備考"
+msgstr "番号の引き継ぎに関する備考"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
-msgstr "ヘルプをオフ"
+msgstr "無効な項目の説明"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Url"
@@ -16355,31 +16353,31 @@ msgstr "作品のタイトル"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work type"
-msgstr "作品の種類"
+msgstr "仕事の種類"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work urls"
-msgstr "作品のURL"
+msgstr "仕事のURL"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work years"
-msgstr "活動年"
+msgstr "仕事の年"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began"
-msgstr "全体の開始年"
+msgstr "通算の開始年"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began uncertain"
-msgstr "全体の開始年は不確か"
+msgstr "通算の開始年は不確か"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended"
-msgstr "全体の終了年"
+msgstr "通算の終了年"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall ended uncertain"
-msgstr "全体の終了年は不確か"
+msgstr "通算の終了年は不確か"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publishing of comics cannot start before publishing at all."
@@ -16619,7 +16617,7 @@ msgstr "単発シリーズには号のタイトルを設定できません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Singleton series cannot have tracking notes."
-msgstr "単発シリーズには追跡用の備考を設定できません。"
+msgstr "単発シリーズには番号の引き継ぎに関する備考を設定できません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17201,8 +17199,8 @@ msgid ""
 "Do not use [] around unofficial story titles, check the unofficial checkbox "
 "instead."
 msgstr ""
-"非公式のストーリータイトルを[]で囲まず、代わりに「非公式」欄をチェックしてく"
-"ださい。"
+"非公式のストーリータイトルを[]で囲まず、代わりに「非公式タイトル」欄をチェッ"
+"クしてください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The sequence type cannot have a feature."
@@ -17258,7 +17256,7 @@ msgstr "あらすじの欄は%(limit)d文字以内にしてください。"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Page count uncertain must be checked if the page count is not filled in."
-msgstr "ページ数が未入力の場合は、「ページ数不確か」をチェックしてください。"
+msgstr "ページ数が未入力の場合は、「ページ数は不確か」をチェックしてください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "DOI"
@@ -17396,7 +17394,7 @@ msgstr "奥付の発行所"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Not Printed,Printed"
-msgstr "未印刷,印刷あり"
+msgstr "記載なし,記載あり"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17520,8 +17518,8 @@ msgid ""
 "for the issue or at least one of the sequences."
 msgstr ""
 "全シーケンスのページ数の合計は%(page_count_sum)sで、号のページ数%(page_count)"
-"sを超えています。迷う場合は、号か少なくとも1つのシーケンスの「ページ数不確か"
-"」にチェックしてください。"
+"sを超えています。迷う場合は、号か少なくとも1つのシーケンスの「ページ数は不確"
+"か」にチェックしてください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17667,19 +17665,19 @@ msgstr "変更を手放せるのは承認者だけです。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be put into discussion by its indexer or approver."
-msgstr "変更を議論中にできるのはインデクサーか承認者だけです。"
+msgstr "変更を協議中にできるのはインデクサーか承認者だけです。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only REVIEWING changes can be put into discussion."
-msgstr "議論中にできるのは審査中の変更だけです。"
+msgstr "協議中にできるのは審査中の変更だけです。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only EDITING OR REVIEWING changes can be put into discussion."
-msgstr "議論中にできるのは編集中または審査中の変更だけです。"
+msgstr "協議中にできるのは編集中または審査中の変更だけです。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A comment is required to put a change into discussion."
-msgstr "変更を議論中にするにはコメントが必要です。"
+msgstr "変更を協議中にするにはコメントが必要です。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be approved by its approver."
@@ -17735,14 +17733,15 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Cannot add brands since \"%(parent)s\" is deleted or pending deletion."
-msgstr "「%(parent)s」は削除済みか削除待ちのため、レーベルを追加できません。"
+msgstr ""
+"「%(parent)s」は削除済みか削除待ちのため、レーベルグループを追加できません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid ""
 "Cannot add brands since \"%(brand_group)s\" is deleted or pending deletion."
 msgstr ""
-"「%(brand_group)s」は削除済みか削除待ちのため、レーベルを追加できません。"
+"「%(brand_group)s」は削除済みか削除待ちのため、レーベルロゴを追加できません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17754,7 +17753,7 @@ msgstr "ID %(brand_group_id)dのレーベルグループが見つかりません
 msgid ""
 "Cannot add brands since \"%(publisher)s\" is deleted or pending deletion."
 msgstr ""
-"「%(publisher)s」は削除済みか削除待ちのため、レーベルを追加できません。"
+"「%(publisher)s」は削除済みか削除待ちのため、レーベルロゴを追加できません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17774,7 +17773,7 @@ msgstr "「%(publisher)s」は削除待ちのため、レーベルの使用を�
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Select Publisher where the Brand %(name)s was in use"
-msgstr "レーベル%(name)sを使用していた出版社を選択"
+msgstr "レーベルロゴ%(name)sを使用していた出版社を選択"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "a publisher"
@@ -17879,7 +17878,7 @@ msgstr "バリアントの号には、ストーリーを2つ以上追加でき�
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You must supply a sequence number for the new story."
-msgstr "新しいストーリーには通し番号を指定する必要があります。"
+msgstr "新しいストーリーにはシーケンス番号を指定する必要があります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17887,12 +17886,13 @@ msgid ""
 "use.  You may use a decimal number to insert a sequence between two existing "
 "sequences, or a negative number to insert before sequence zero."
 msgstr ""
-"新しいストーリーは、使われていない通し番号で追加してください。小数を使うと既"
-"存の2つのシーケンスの間に、負の数を使うとシーケンス0の前に挿入できます。"
+"新しいストーリーは、使われていないシーケンス番号で追加してください。小数を使"
+"うと既存の2つのシーケンスの間に、負の数を使うとシーケンス0の前に挿入できます"
+"。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number must be a number."
-msgstr "通し番号は数値にしてください。"
+msgstr "シーケンス番号は数値にしてください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Error in accessing this routine."
@@ -18178,8 +18178,8 @@ msgid ""
 "A sequence was moved to this variant. Please use Move To Other Issue to move "
 "it back before removing the variant."
 msgstr ""
-"シーケンスがこのバリアントに移動されています。バリアントを削除する前に、「他"
-"の号へ移動」で元に戻してください。"
+"シーケンスがこのバリアントに移動されています。バリアントを削除する前に、「別"
+"の号に移動」で元に戻してください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may delete or restore stories."
@@ -18335,8 +18335,8 @@ msgid ""
 "Cannot add NonComicWork creators since \"%(creator)s\" is deleted or pending "
 "deletion."
 msgstr ""
-"クリエイター「%(creator)s」は削除済みか削除待ちのため、コミック以外の仕事を追"
-"加できません。"
+"クリエイター「%(creator)s」は削除済みか削除待ちのため、漫画以外の仕事を追加で"
+"きません。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may migrate stories."
@@ -18649,12 +18649,12 @@ msgstr "結果が多すぎます。号数を入力してください。"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(series_name)s (%(publisher_name)s, %(year)s series) #%(number)s"
-msgstr "%(series_name)s (%(publisher_name)s、%(year)sのシリーズ) #%(number)s"
+msgstr "%(series_name)s (%(publisher_name)s、%(year)s年のシリーズ) #%(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(series_name)s (%(publisher_name)s, ? series) #%(number)s"
-msgstr "%(series_name)s (%(publisher_name)s、?のシリーズ) #%(number)s"
+msgstr "%(series_name)s (%(publisher_name)s、?年のシリーズ) #%(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18664,12 +18664,12 @@ msgstr "検索: %(heading)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Search for: %(heading)s, seq.# %(sequence_number)s"
-msgstr "検索: %(heading)s、通し番号 %(sequence_number)s"
+msgstr "検索: %(heading)s、シーケンス番号 %(sequence_number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(heading)s"
-msgstr "一致する検索: %(heading)s"
+msgstr "%(heading)sの検索に一致"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18679,12 +18679,12 @@ msgstr "シリーズ検索: %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(series_name)s (%(publisher_name)s, %(year)s series)"
-msgstr "%(series_name)s (%(publisher_name)s、%(year)sのシリーズ)"
+msgstr "%(series_name)s (%(publisher_name)s、%(year)s年のシリーズ)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(publisher)s"
-msgstr "一致する検索: %(publisher)s"
+msgstr "%(publisher)sの検索に一致"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."
@@ -19085,11 +19085,11 @@ msgstr "キー日付の候補: %(date)s - 確認して手動で欄にコピー�
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Auto-set from publication and on-sale dates"
-msgstr "発行日と発売日から自動設定"
+msgstr "刊行日と発売日から自動設定"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Auto-set from publication date"
-msgstr "発行日から自動設定"
+msgstr "刊行日から自動設定"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Auto-set from on-sale date"
@@ -19117,7 +19117,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "GCD :: Add Bulk Issue Skeletons"
-msgstr "GCD :: 号の枠を一括追加"
+msgstr "GCD :: 号の基本データを一括追加"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19274,7 +19274,7 @@ msgstr "比較中 :: %(revision)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "For Characters, keep those already in Target and add only the others"
-msgstr "キャラクターは、移行先にすでにあるものを残し、それ以外だけを追加"
+msgstr "キャラクターは、「対象」にすでにあるものを残し、それ以外だけを追加"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Copy Selected Values"
@@ -19488,7 +19488,7 @@ msgid ""
 "The following fields are set for all issues in the issue range.  Keep in "
 "mind that publication date, key date and notes will always be blank."
 msgstr ""
-"次の項目は、号の範囲内のすべての号に設定されます。発行日、キー日付、備考は常"
+"次の項目は、号の範囲内のすべての号に設定されます。刊行日、キー日付、備考は常"
 "に空欄になります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -19667,15 +19667,15 @@ msgstr "%(issue_one)sに戻る。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Clearing reservation of publishers and series (older than one week)"
-msgstr "出版社とシリーズの予約を解除中(1週間より古いもの)"
+msgstr "出版社とシリーズの予約を解除(1週間より古いもの)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "Clearing reservation of issues, discard cover uploads in editing state "
 "(older than three weeks / nine for issues from ongoing reservations)"
 msgstr ""
-"号の予約を解除し、編集中の表紙アップロードを破棄中(3週間より古いもの / 継続予"
-"約の号は9週間)"
+"号の予約を解除し、編集中の表紙アップロードを破棄(3週間より古いもの / 継続予約"
+"の号は9週間)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create Matching Sequence"
@@ -19747,7 +19747,7 @@ msgstr "押すと、この表紙で新しいバリアント号を作成します
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create variant for cover"
-msgstr "表紙のバリアントを作成"
+msgstr "この表紙でバリアント号を作成"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Replace"
@@ -19850,13 +19850,13 @@ msgid ""
 "Are you sure you want to remove the following story (sequence number: "
 "%(sequence_number)s) from the edit of %(issue)s ?"
 msgstr ""
-"次のストーリー(通し番号: %(sequence_number)s)を%(issue)sの編集から削除しても"
-"よろしいですか?"
+"次のストーリー(シーケンス番号: %(sequence_number)s)を%(issue)sの編集から削除"
+"してもよろしいですか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(story)s Character Order"
-msgstr "%(story)s キャラクターの並び順"
+msgstr "%(story)sのキャラクターの並び順"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reordering Characters"
@@ -19867,8 +19867,8 @@ msgid ""
 "You can reorder the characters in a story by clicking and moving one "
 "sequence (or more) to the correct position."
 msgstr ""
-"シーケンスを1つ(または複数)クリックして正しい位置へ移動すると、ストーリー内の"
-"キャラクターを並べ替えられます。"
+"ストーリー内のキャラクターは、1人(または複数)をクリックして正しい位置に移動す"
+"ることで並べ替えられます。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19919,12 +19919,12 @@ msgstr "--- 以下のキャラクターはアルファベット順に並びま�
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(series)s Issue Order"
-msgstr "%(series)s 号の並び順"
+msgstr "%(series)sの号の並び順"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<a href=\"%(url)s\">%(series)s</a> Issue Order"
-msgstr "<a href=\"%(url)s\">%(series)s</a> 号の並び順"
+msgstr "<a href=\"%(url)s\">%(series)s</a>の号の並び順"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20013,7 +20013,7 @@ msgstr "データベースに確定"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(issue)s Story Order"
-msgstr "%(issue)s ストーリーの順序"
+msgstr "%(issue)sのストーリーの順序"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Reordering Stories"
@@ -20034,9 +20034,9 @@ msgid ""
 "numbers, you can move one and shift others up or down with a minimal number "
 "of changes. For instance:"
 msgstr ""
-"通し番号を1つ以上変更して、号内のストーリーを並べ替えることもできます。このフ"
-"ォームの番号は整数でなくてもよいため、1つを移動したり、ほかを上下にずらしたり"
-"するのが最小限の変更で済みます。たとえば:"
+"シーケンス番号を1つ以上変更して、号内のストーリーを並べ替えることもできます。"
+"このフォームの番号は整数でなくてもよいため、1つを移動したり、ほかを上下にずら"
+"したりするのが最小限の変更で済みます。たとえば:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20044,9 +20044,9 @@ msgid ""
 "numbers calculated by the code, so do not worry about what exact numbers are "
 "used in this form. They only need to be in the correct order."
 msgstr ""
-"データベースに保存される実際の通し番号は、コードが計算した整数になります。こ"
-"のフォームで使う具体的な数値は気にしなくてかまいません。順序が正しければ十分"
-"です。"
+"データベースに保存される実際のシーケンス番号は、コードが計算した整数になりま"
+"す。このフォームで使う具体的な数値は気にしなくてかまいません。順序が正しけれ"
+"ば十分です。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20380,7 +20380,7 @@ msgstr[0] "表紙%(count)s点"
 #, python-format
 msgid "%(count)s issue"
 msgid_plural "%(count)s issues"
-msgstr[0] "%(count)s号"
+msgstr[0] "%(count)s冊"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20427,7 +20427,7 @@ msgstr "賞"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "brand"
-msgstr "レーベル"
+msgstr "レーベルロゴ"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "brand_group"
@@ -20579,13 +20579,13 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<a href=\"%(url)s\">%(name)s</a> (%(year)s series)"
-msgstr "<a href=\"%(url)s\">%(name)s</a> (%(year)sのシリーズ)"
+msgstr "<a href=\"%(url)s\">%(name)s</a> (%(year)s年のシリーズ)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(issue_count)s issue (%(indexed)s&nbsp;indexed)"
 msgid_plural "%(issue_count)s issues (%(indexed)s&nbsp;indexed)"
-msgstr[0] "%(issue_count)s号 (インデックス済み&nbsp;%(indexed)s)"
+msgstr[0] "%(issue_count)s冊 (インデックス済み&nbsp;%(indexed)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "pending cover"
@@ -20646,7 +20646,7 @@ msgstr "フィーチャーロゴのスキャンをアップロード"
 #, python-format
 msgid "Yes (note: the series has %(count)d issue)"
 msgid_plural "Yes (note: the series has %(count)d issues)"
-msgstr[0] "はい(注: このシリーズには%(count)d号あります)"
+msgstr[0] "はい(注: このシリーズには%(count)d冊あります)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20762,9 +20762,9 @@ msgid_plural "pending variant adds"
 msgstr[0] "保留中のバリアント追加"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Existing variant with covers"
-msgid_plural "Existing variants with covers"
-msgstr[0] "表紙のある既存のバリアント"
+msgid "Existing variant without cover"
+msgid_plural "Existing variants without covers"
+msgstr[0] "表紙のない既存のバリアント"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20782,13 +20782,13 @@ msgstr[0] "%(number)s件のストーリーを%(issue_revision)sにコピー"
 #, python-format
 msgid "Confirm Copy of %(number)s Objects"
 msgid_plural "Confirm Copy of %(number)s Objects"
-msgstr[0] "%(number)s件のオブジェクトのコピーを確認"
+msgstr[0] "%(number)s件のオブジェクトのコピーを確定"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Confirm Copy of %(number)s Stories"
 msgid_plural "Confirm Copy of %(number)s Stories"
-msgstr[0] "%(number)s件のストーリーのコピーを確認"
+msgstr[0] "%(number)s件のストーリーのコピーを確定"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -20980,7 +20980,7 @@ msgstr "差し替え対象"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "marked for replacement for series starting with %(letter)s"
-msgstr "差し替え対象（%(letter)sで始まるシリーズ）"
+msgstr "差し替え対象(%(letter)sで始まるシリーズ)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Statistics by language, ordered by number of"
@@ -20996,13 +20996,13 @@ msgid ""
 "1 to %(count)d of %(count)d issue found that can be selected for import."
 msgid_plural ""
 "1 to %(count)d of %(count)d issues found that can be selected for import."
-msgstr[0] "インポートに選択できる号: %(count)d号中1〜%(count)d"
+msgstr[0] "インポートに選択できる号: %(count)d冊中1〜%(count)d"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid ""
 "Do you want to remove the issue %(issue)s from the reading list %(name)s?"
-msgstr "号 %(issue)s をリーディングリスト %(name)s から削除しますか？"
+msgstr "号 %(issue)s をリーディングリスト %(name)s から削除しますか?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21030,7 +21030,7 @@ msgstr "%(publisher)sの刊行中のシリーズ"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with character %(name)s with origin %(universe)s"
-msgstr "起源が%(universe)sのキャラクター「%(name)s」が登場"
+msgstr "%(universe)s出身のキャラクター「%(name)s」が登場"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21040,12 +21040,12 @@ msgstr "キャラクター「%s」が登場"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with character %s with origin without a universe"
-msgstr "起源がユニバースなしのキャラクター「%s」が登場"
+msgstr "出身ユニバースのないキャラクター「%s」が登場"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with group %(name)s with origin %(universe)s"
-msgstr "起源が%(universe)sのグループ「%(name)s」が登場"
+msgstr "%(universe)s出身のグループ「%(name)s」が登場"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21055,7 +21055,7 @@ msgstr "グループ「%s」が登場"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with group %s with origin without a universe"
-msgstr "起源がユニバースなしのグループ「%s」が登場"
+msgstr "出身ユニバースのないグループ「%s」が登場"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "See series monthly timeline"
@@ -21063,7 +21063,7 @@ msgstr "シリーズの月ごとの年表を見る"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(depends on key dates being set correctly)."
-msgstr "（キー日付が正しく設定されている必要があります）。"
+msgstr "(キー日付が正しく設定されている必要があります)。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "See series details by issue"
@@ -21072,7 +21072,7 @@ msgstr "シリーズの号ごとの詳細を見る"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
 "(displays one row per issue with no gaps, by the regular issue sort order)"
-msgstr "（1号につき1行を間を空けずに、通常の号の並び順で表示します）"
+msgstr "(1号につき1行を間を空けずに、通常の号の並び順で表示します)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21116,7 +21116,7 @@ msgstr "新しいアカウントを登録する前に"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "before registering a new account."
-msgstr "してください。"
+msgstr "してから、新しいアカウントを登録してください。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21161,7 +21161,7 @@ msgstr "%(noun)s %(total)s件中%(start)s〜%(end)s"
 #, python-format
 msgid ""
 "Note that for a bulk change the number of %(noun)s cannot be larger than 100."
-msgstr "一括変更では、%(noun)sは100以下にする必要があります。"
+msgstr "一括変更では、%(noun)sの数は100以下にする必要があります。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "from"
@@ -21186,7 +21186,7 @@ msgstr "キーワードに次の文字は使用できません: "
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Adding the Award: %(award)s for %(kind)s: %(recipient)s"
-msgstr "賞の追加: %(award)s（%(kind)s: %(recipient)s）"
+msgstr "賞の追加: %(award)s(%(kind)s: %(recipient)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(Variant)"

@@ -98,7 +98,7 @@ msgstr "Il link per la reimpostazione della password non era valido, forse perch
 
 #: apps/indexer/templates/indexer/password_reset_done.html:5
 msgid "Password reset successful"
-msgstr "Reimpostazione della password riuscita"
+msgstr "Richiesta di reimpostazione della password inviata"
 
 #: apps/indexer/templates/indexer/password_reset_done.html:9
 msgid "Password reset sent"
@@ -234,7 +234,7 @@ msgstr "Più di 500 righe. Suddividi il file di importazione in parti più picco
 #: apps/mycomics/views.py:1075
 #, python-format
 msgid "%s is already subscribed for the collection %s."
-msgstr "%s è già sottoscritto per la collezione %s."
+msgstr "%s è già sottoscritta per la collezione %s."
 
 #: apps/mycomics/views.py:1083
 #, python-format
@@ -270,7 +270,7 @@ msgstr "Impostazioni salvate."
 
 #: apps/mycomics/views.py:1497
 msgid "Location saved."
-msgstr "Posizione salvata."
+msgstr "Luogo salvato."
 
 #: apps/mycomics/views.py:1500
 msgid "Entered data was incorrect."
@@ -278,7 +278,7 @@ msgstr "I dati inseriti non erano corretti."
 
 #: apps/mycomics/views.py:1519
 msgid "Location deleted."
-msgstr "Posizione eliminata."
+msgstr "Luogo eliminato."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: apps/oi/views.py:230
@@ -793,12 +793,12 @@ msgstr "Copertine contrassegnate per la sostituzione"
 #: templates/gcd/status/daily_changes.html:15
 #: templates/gcd/status/daily_changes.html:229
 msgid "Changes for "
-msgstr "Modifiche per "
+msgstr "Modifiche in data "
 
 #: templates/gcd/status/daily_covers.html:18
 #: templates/gcd/status/daily_covers.html:44
 msgid "Covers for "
-msgstr "Copertine per "
+msgstr "Copertine in data "
 
 #: templates/gcd/status/daily_covers.html:25
 #: templates/gcd/status/daily_covers.html:50
@@ -864,7 +864,7 @@ msgstr "Sottoscrivi"
 #: templates/mycomics/bits/series_control.html:31
 #: templates/mycomics/bits/tw_series_control.html:42
 msgid "subscribed for"
-msgstr "sottoscritto per"
+msgstr "sottoscritta per"
 
 #: templates/mycomics/bits/tw_series_control.html:30
 msgid "Subscribe Series For"
@@ -1078,7 +1078,7 @@ msgstr "Annulla la sottoscrizione della serie nella collezione "
 #: templates/mycomics/collection_subscriptions.html:13
 #: templates/mycomics/collection_subscriptions.html:30
 msgid "Do you want to unsubscribe from the series <b>"
-msgstr "Vuoi annullare la sottoscrizione dalla serie <b>"
+msgstr "Vuoi annullare la sottoscrizione della serie <b>"
 
 #: templates/mycomics/collection_subscriptions.html:58
 msgid "Pull"
@@ -1139,13 +1139,14 @@ msgid ""
 "            "
 msgstr ""
 "\n"
-"              <p>Nella pagina seguente otterrai un elenco di numeri candidati "
-"in base al file caricato.\n"
-"              Da lì, segna i numeri che vuoi importare in una collezione, "
-"ad esempio per le\n"
+"              <p>Nella pagina seguente otterrai un elenco di numeri "
+"candidati in base al file caricato.\n"
+"              Da lì, segna i numeri che vuoi importare in una collezione, ad "
+"esempio per le\n"
 "              varianti probabilmente vorrai aggiungerne solo una. Dopo aver "
 "cliccato \"Seleziona numeri\"\n"
-"              potrai scegliere una collezione e confermare l'importazione.</p>\n"
+"              potrai scegliere una collezione e confermare "
+"l'importazione.</p>\n"
 "\n"
 "              <p>Per motivi computazionali, non importare più di 500 righe "
 "per file.\n"
@@ -1153,8 +1154,8 @@ msgstr ""
 "\n"
 "              <p>È possibile importare un file csv, dove ogni riga ha voci "
 "separate da tabulazione per un numero.\n"
-"              La prima voce è il nome della serie, la seconda il numero "
-"del fascicolo.\n"
+"              La prima voce è il nome della serie, la seconda il numero del "
+"fascicolo.\n"
 "              Facoltativamente una terza voce per il nome dell'editore, e "
 "una quarta per il codice della lingua.</p>\n"
 "\n"
@@ -1168,7 +1169,7 @@ msgstr ""
 "sostituzione prima dell'importazione, alcuni editori (es. DC, Image) sono "
 "gestiti dal codice.\n"
 "              Alcuni nomi di serie richiedono una sostituzione nel file da "
-"importare, così come gli Annuals.</p>\n"
+"importare, così come gli Annual.</p>\n"
 "            "
 
 #: templates/mycomics/collections.html:78
@@ -1287,7 +1288,7 @@ msgstr "Copia lista di lettura"
 
 #: templates/mycomics/tw_user_base.html:9 templates/mycomics/user_base.html:9
 msgid "News for "
-msgstr "Notizie per "
+msgstr "Notizie su "
 
 #: templates/mycomics/tw_user_base.html:38 templates/mycomics/user_base.html:38
 msgid "News"
@@ -1350,10 +1351,10 @@ msgid "brands"
 msgstr "marchi"
 
 msgid "indicia publishers"
-msgstr "dettagli editori"
+msgstr "editori indicati nel colophon"
 
 msgid "issue indexes"
-msgstr "indici di pubblicazione"
+msgstr "numeri indicizzati"
 
 msgid "stories"
 msgstr "sezioni"
@@ -1384,7 +1385,7 @@ msgstr "Sceneggiatura"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Pencils"
-msgstr "Disegni"
+msgstr "Matite"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Inks"
@@ -1623,7 +1624,7 @@ msgstr "Editore indicato nel colophon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Parent Publisher"
-msgstr "Editore principale"
+msgstr "Casa madre"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate"
@@ -1657,8 +1658,8 @@ msgstr "Oggi"
 #, python-format
 msgid "%(count)d issue in %(dates)s"
 msgid_plural "%(count)d issues in %(dates)s"
-msgstr[0] "%(count)d numero in %(dates)s"
-msgstr[1] "%(count)d numeri in %(dates)s"
+msgstr[0] "%(count)d numero, %(dates)s"
+msgstr[1] "%(count)d numeri, %(dates)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Covers"
@@ -1966,22 +1967,22 @@ msgstr "la sottonumerazione prosegue in %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(issue)s"
-msgstr "si fonde con %(number)s da %(issue)s"
+msgstr "dal numero %(number)s vi confluisce %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(series)s"
-msgstr "si fonde con %(number)s da %(series)s"
+msgstr "dal numero %(number)s vi confluisce %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(issue)s"
-msgstr "nasce dalla fusione da %(issue)s"
+msgstr "vi confluisce %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(series)s"
-msgstr "nasce dalla fusione da %(series)s"
+msgstr "vi confluisce %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2305,7 +2306,7 @@ msgstr "Firma dell'autore eliminata"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Abstract"
-msgstr "Sintesi"
+msgstr "Riassunto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Issue After"
@@ -2373,7 +2374,7 @@ msgstr "Colore"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Name"
-msgstr "Nome accreditato"
+msgstr "Dicitura del credito"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Type"
@@ -2557,7 +2558,7 @@ msgstr "Editore del colophon non stampato"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Influence Link"
-msgstr "Legame di influenza"
+msgstr "Collegamento di influenza"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Comics Publication"
@@ -2569,7 +2570,7 @@ msgstr "È accreditato"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current?"
-msgstr "Attuale?"
+msgstr "In corso?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Death"
@@ -2589,7 +2590,7 @@ msgstr "È il nome ufficiale"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Origin"
-msgstr "È un'origine"
+msgstr "È una storia delle origini"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Signed"
@@ -2649,7 +2650,7 @@ msgstr "Nessun marchio"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Colors"
-msgstr "Nessun colorista"
+msgstr "Senza colori"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Editing"
@@ -2661,7 +2662,7 @@ msgstr "Nessuna periodicità nel colophon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Inks"
-msgstr "Nessuna china"
+msgstr "Senza chine"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Isbn"
@@ -2669,11 +2670,11 @@ msgstr "Nessun ISBN"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Letters"
-msgstr "Nessun lettering"
+msgstr "Senza lettering"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Pencils"
-msgstr "Nessuna matita"
+msgstr "Senza matite"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Rating"
@@ -2681,7 +2682,7 @@ msgstr "Nessuna classificazione per età"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Script"
-msgstr "Nessuna sceneggiatura"
+msgstr "Senza sceneggiatura"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No Title"
@@ -2693,7 +2694,7 @@ msgstr "Nessun volume"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number Type"
-msgstr "Tipo di numero"
+msgstr "Tipo di codice"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "On Sale Date Uncertain"
@@ -2745,7 +2746,7 @@ msgstr "Formato editoriale"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Rating"
-msgstr "Classificazione per età"
+msgstr "Classificazione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Relation Type"
@@ -2761,19 +2762,19 @@ msgstr "Scuola"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began"
-msgstr "Anno di inizio della scuola"
+msgstr "Anno di inizio degli studi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began Uncertain"
-msgstr "Anno di inizio della scuola incerto"
+msgstr "Anno di inizio degli studi incerto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended"
-msgstr "Anno di fine della scuola"
+msgstr "Anno di fine degli studi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended Uncertain"
-msgstr "Anno di fine della scuola incerto"
+msgstr "Anno di fine degli studi incerto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed As"
@@ -2797,7 +2798,7 @@ msgstr "Tipo di fonte"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sourced By"
-msgstr "Fonte di"
+msgstr "Fonte"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Target"
@@ -2873,7 +2874,7 @@ msgstr "URL delle opere"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Years"
-msgstr "Anni di attività"
+msgstr "Anni dell'opera"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year Began Uncertain"
@@ -3260,7 +3261,7 @@ msgstr "Copertina a caso di un emblema del marchio"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Random Cover from %s"
-msgstr "Copertina a caso di %s"
+msgstr "Copertina a caso: %s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Random Cover from Series"
@@ -3337,7 +3338,7 @@ msgstr "numeri"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "ordered by number of"
 msgid "variant issues"
-msgstr "numeri variant"
+msgstr "numeri variante"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "ordered by number of"
@@ -3937,13 +3938,13 @@ msgstr "Classifica nazionale:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "<span class=\"font-bold\">%(rank)s</span> place"
-msgstr "<span class=\"font-bold\">%(rank)s</span>º posto"
+msgstr "<span class=\"font-bold\">%(rank)s</span> posto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(IMPs to next place: <span class=\"font-bold\">%(imps)s</span>)"
 msgstr ""
-"(IMP per il posto successivo: <span class=\"font-bold\">%(imps)s</span>)"
+"(IMP per salire di un posto: <span class=\"font-bold\">%(imps)s</span>)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -4095,7 +4096,7 @@ msgstr "Modifica profilo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ongoing Reservations"
-msgstr "Prenotazioni in corso"
+msgstr "Prenotazioni permanenti"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Registration"
@@ -4418,7 +4419,7 @@ msgstr ""
 "partire dalla prima approvazione; dopo potrai anche prenotare tutti i nuovi "
 "numeri di una serie, oltre a modificare un numero alla volta. Puoi vedere il "
 "tuo attuale numero massimo di modifiche nella pagina del tuo profilo, da cui "
-"puoi anche modificarlo."
+"puoi anche modificare il tuo profilo."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -4816,11 +4817,11 @@ msgstr "mostra lo stato di conservazione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show acquisition date"
-msgstr "mostra la data di acquisto"
+msgstr "mostra la data di acquisizione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell data"
-msgstr "mostra i dati di vendita"
+msgstr "mostra la data di vendita"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
@@ -4940,7 +4941,7 @@ msgstr "Anno di acquisizione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Variants Added Since"
-msgstr "Varianti aggiunte da"
+msgstr "Varianti aggiunte dal"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Added"
@@ -5114,7 +5115,7 @@ msgstr "Modifica dell'elemento della lista di lettura: %(issue)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(id)d is not the ID of a valid %(target)s"
-msgstr "%(id)d non è l'ID di un %(target)s valido"
+msgstr "%(id)d non è un ID valido per: %(target)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -5126,8 +5127,8 @@ msgid ""
 "The numeric database ID of a series that does not already have an ongoing "
 "reservation"
 msgstr ""
-"L'ID numerico nel database di una serie che non ha già una prenotazione in "
-"corso"
+"L'ID numerico nel database di una serie che non ha già una prenotazione "
+"permanente"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5243,7 +5244,7 @@ msgstr "Nella cultura occidentale di solito \"cognome, nome\"."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character names with existing credits cannot be removed."
 msgstr ""
-"I nomi di personaggio con crediti esistenti non possono essere rimossi."
+"I nomi di personaggio già usati nelle storie non possono essere rimossi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5273,7 +5274,7 @@ msgstr "Seleziona l'eventuale universo di origine del personaggio."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group names with existing credits cannot be removed."
-msgstr "I nomi di gruppo con crediti esistenti non possono essere rimossi."
+msgstr "I nomi di gruppo già usati nelle storie non possono essere rimossi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5436,7 +5437,7 @@ msgstr "Anno di fine incerto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature names with existing credits cannot be removed."
-msgstr "I nomi di testata con crediti esistenti non possono essere rimossi."
+msgstr "I nomi di testata già usati nelle storie non possono essere rimossi."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5719,8 +5720,8 @@ msgstr "Inserisci anche il giorno, come AAAA-MM-GG: le date ne hanno bisogno."
 #, python-format
 msgid "The weekday of this date (%s) is not ticked in On weekdays."
 msgstr ""
-"Il giorno della settimana di questa data (%s) non è selezionato in Nei "
-"giorni della settimana."
+"Il giorno della settimana di questa data (%s) non è selezionato in «Nei "
+"giorni della settimana»."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -6283,7 +6284,8 @@ msgstr "I numeri di questa serie hanno un numero di volume."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's age guidelines are present for issues of this series."
-msgstr "I numeri di questa serie riportano le indicazioni di età dell'editore."
+msgstr ""
+"I numeri di questa serie riportano la fascia d'età indicata dall'editore."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publications in this series are mostly comics publications."
@@ -6402,11 +6404,11 @@ msgstr "Nessun codice a barre"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's age guidelines"
-msgstr "Indicazioni di età dell'editore"
+msgstr "Fascia d'età indicata dall'editore"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "No publisher's age guidelines"
-msgstr "Nessuna indicazione di età dell'editore"
+msgstr "Nessuna fascia d'età indicata dall'editore"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's brand emblem"
@@ -6660,12 +6662,13 @@ msgstr "Seleziona questa casella se non c'è codice a barre."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The publisher's age guidelines as printed on the item."
-msgstr "Le indicazioni di età dell'editore come stampate sulla pubblicazione."
+msgstr ""
+"La fascia d'età indicata dall'editore, come stampata sulla pubblicazione."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Check this box if there are no publisher's age guidelines."
 msgstr ""
-"Seleziona questa casella se non ci sono indicazioni di età dell'editore."
+"Seleziona questa casella se non c'è una fascia d'età indicata dall'editore."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6685,10 +6688,10 @@ msgid ""
 "<i>variant with cover artwork different to base</i> (Artwork Difference)."
 msgstr ""
 "Scegli tra <i>variante con disegno di copertina e scansione della copertina "
-"identici alla base</i> (No Difference), <i>variante con scansione della "
-"copertina diversa, ma disegno di copertina identico alla base</i> (Only Scan "
-"Difference) e <i>variante con disegno di copertina diverso dalla base</i> "
-"(Artwork Difference)."
+"identici alla base</i> (Nessuna differenza), <i>variante con scansione della "
+"copertina diversa, ma disegno di copertina identico alla base</i> (Solo "
+"differenze di scansione) e <i>variante con disegno di copertina diverso "
+"dalla base</i> (Differenza nei disegni)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -7612,7 +7615,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "These new sequences will be removed with it: %(sequences)s"
-msgstr "Con esso saranno rimosse queste nuove sezioni: %(sequences)s"
+msgstr "Con essa saranno rimosse queste nuove sezioni: %(sequences)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Confirm Variant Removal"
@@ -7841,7 +7844,7 @@ msgctxt "statistics"
 msgid "variant issue"
 msgid_plural "variant issues"
 msgstr[0] "numero variante"
-msgstr[1] "numeri variant"
+msgstr[1] "numeri variante"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgctxt "statistics"
@@ -8096,7 +8099,7 @@ msgstr "Punto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owner"
-msgstr "Responsabile"
+msgstr "Titolare"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes"
@@ -8104,7 +8107,7 @@ msgstr "Note"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Open"
-msgstr "Aperti"
+msgstr "Aperto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Pending"
@@ -8670,8 +8673,9 @@ msgid ""
 "This %(description)s has been deleted.  The most recent change in its "
 "history should include a comment explaining the deletion."
 msgstr ""
-"Questo %(description)s è stato eliminato. La modifica più recente nella sua "
-"cronologia dovrebbe contenere un commento che spiega l'eliminazione."
+"Questa scheda (%(description)s) è stata eliminata. La modifica più recente "
+"nella sua cronologia dovrebbe contenere un commento che spiega "
+"l'eliminazione."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Date Approved"
@@ -8767,7 +8771,7 @@ msgstr "Nome della serie"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:21
 msgid "Series Name &amp; Issue #"
-msgstr "Nome della serie e numero #"
+msgstr "Nome della serie e numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/search_for.html:24
@@ -9115,7 +9119,7 @@ msgstr "Pubblicazione complessiva:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of Issues:"
-msgstr "Numero di numeri:"
+msgstr "Totale numeri:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's Brand Emblem:"
@@ -9180,7 +9184,7 @@ msgstr "(obsoleto)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "First Published in:"
-msgstr "Prima pubblicazione in:"
+msgstr "Prima pubblicazione:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including specifications"
@@ -9308,7 +9312,7 @@ msgstr "Elenco dei coautori"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "via story credit search for \"%(name)s\""
-msgstr "tramite ricerca nei crediti delle storie di \"%(name)s\""
+msgstr "tramite ricerca di \"%(name)s\" nei crediti delle storie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issues to be Migrated"
@@ -9452,7 +9456,7 @@ msgstr "Firme:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "generic"
-msgstr "generica"
+msgstr "generico"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Awards for Issues:"
@@ -9516,7 +9520,7 @@ msgstr[1] "Anni:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Employer Name"
-msgstr "Nome del committente"
+msgstr "Nome del datore di lavoro"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Title:"
@@ -9576,7 +9580,7 @@ msgstr "Tipo di opera:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Employer Name:"
-msgstr "Nome del committente:"
+msgstr "Nome del datore di lavoro:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work Role:"
@@ -9592,7 +9596,7 @@ msgstr "URL dell'opera:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator Relation"
-msgstr "Relazione dell'autore"
+msgstr "Relazione tra autori"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator:"
@@ -9656,7 +9660,7 @@ msgstr "Loghi della testata"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(type)s Logos"
-msgstr "Loghi %(type)s"
+msgstr "Loghi: %(type)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature Relations"
@@ -9899,7 +9903,7 @@ msgstr[1] "Date di pubblicazione:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number of Issues Published:"
-msgstr "Numero di numeri pubblicati:"
+msgstr "Numeri pubblicati:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Format:"
@@ -9993,7 +9997,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Image Resources Status"
-msgstr "Stato delle risorse immagine"
+msgstr "Stato delle risorse grafiche"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Issues"
@@ -10018,11 +10022,12 @@ msgstr "Prenota i prossimi numeri"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "The ongoing issue reservation for this series is held by %(indexer)s."
-msgstr "La prenotazione in corso dei numeri di questa serie è di %(indexer)s."
+msgstr ""
+"La prenotazione permanente dei numeri di questa serie è di %(indexer)s."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Free ongoing reservation"
-msgstr "Libera la prenotazione in corso"
+msgstr "Libera la prenotazione permanente"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Story Arc Relation"
@@ -10489,7 +10494,7 @@ msgstr "stato di conservazione, con diverse scale di valutazione disponibili"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "date of acquistion or sale"
-msgstr "data di acquisto o di vendita"
+msgstr "data di acquisizione o di vendita"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "is owned vs. is wanted"
@@ -10501,7 +10506,7 @@ msgstr "luogo di conservazione o di acquisto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "was read, is for sale, or is signed"
-msgstr "se è stato letto, se è in vendita o se è firmato"
+msgstr "se è stato letto, se è in vendita o se è autografato"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "purchase price, market value, or sell price."
@@ -10609,9 +10614,14 @@ msgid "Do you want to remove the issue %(issue)s from the collection %(name)s?"
 msgstr "Vuoi rimuovere il numero %(issue)s dalla collezione %(name)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
+#, python-format
+msgid "Editing item in collection %(collection_link)s"
+msgstr "Modifica elemento nella collezione %(collection_link)s"
+
+# Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/bits/tw_collection_item_form.html:7
 msgid "Today (acquisition date)"
-msgstr "Oggi (data di acquisto)"
+msgstr "Oggi (data di acquisizione)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/bits/tw_collection_item_form.html:13
@@ -10681,7 +10691,7 @@ msgstr[1] "%(counter)s copie registrate come in vendita."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change"
-msgstr "Cambia"
+msgstr "Modifica"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add This Issue To Collection"
@@ -10853,12 +10863,12 @@ msgstr "Lista di lettura:"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "provided by <a href=\"%(url)s\">%(name)s</a>"
-msgstr "fornito da <a href=\"%(url)s\">%(name)s</a>"
+msgstr "fornita da <a href=\"%(url)s\">%(name)s</a>"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "provided by %(name)s"
-msgstr "fornito da %(name)s"
+msgstr "fornita da %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Toggle navigation"
@@ -11309,7 +11319,7 @@ msgstr[1] ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Number"
-msgstr "Numero dell'albo"
+msgstr "Numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Display Number"
@@ -11461,7 +11471,7 @@ msgstr "Aggiungi numero variante"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Edit Issue & Sequence Reprint Links"
-msgstr "Modifica i link di ristampa del numero e delle sezioni"
+msgstr "Modifica i collegamenti di ristampa del numero e delle sezioni"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add Reprint"
@@ -11592,17 +11602,17 @@ msgstr "Invia lo spostamento per l'approvazione"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(sequence)s Character Order"
-msgstr "%(sequence)s Ordine dei personaggi"
+msgstr "%(sequence)s: ordine dei personaggi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(sequence)s Character Appearance"
-msgstr "%(sequence)s Apparizione dei personaggi"
+msgstr "%(sequence)s: apparizione dei personaggi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(sequence)s Character Importance"
-msgstr "%(sequence)s Importanza dei personaggi"
+msgstr "%(sequence)s: importanza dei personaggi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -11679,7 +11689,7 @@ msgstr "Copertine in attesa di approvazione"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "reviewed by %(approver)s"
-msgstr "revisionata da %(approver)s"
+msgstr "in revisione da parte di %(approver)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Editing Queue"
@@ -12105,7 +12115,8 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only changes with an approver may be unassigned."
-msgstr "Solo le modifiche con un approvatore possono essere disassegnate."
+msgstr ""
+"L'assegnazione si può annullare solo per le modifiche con un approvatore."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only changes with an approver may be discussed."
@@ -12234,7 +12245,7 @@ msgstr "Note sulla serie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Not Reserved"
-msgstr "Non prenotati"
+msgstr "Non prenotate"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
@@ -12470,7 +12481,7 @@ msgstr "alias di"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "alternate universe version of"
-msgstr "versione di un universo alternativo di"
+msgstr "versione da un universo alternativo di"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "identity also held by"
@@ -12512,7 +12523,7 @@ msgstr "gruppo precedente"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "formal"
-msgstr "formale"
+msgstr "effettivo"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "associated"
@@ -12878,7 +12889,7 @@ msgstr "Documento legale"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "News citation"
-msgstr "Citazione da notizie"
+msgstr "Citazione dalla stampa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's records"
@@ -13248,7 +13259,7 @@ msgstr "Stato delle scansioni di copertina"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(%(covers)s for %(issues)s available)."
-msgstr "(%(covers)s per %(issues)s disponibili)."
+msgstr "(Disponibili: %(covers)s per %(issues)s)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "# Usages"
@@ -13311,11 +13322,11 @@ msgstr "numeri con alcune sezioni"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not reprinted"
-msgstr "non ristampato"
+msgstr "non ristampate"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "reprinted"
-msgstr "ristampato"
+msgstr "ristampate"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "not supported for this feature type"
@@ -13641,7 +13652,7 @@ msgstr "In vendita"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed"
-msgstr "Firmato"
+msgstr "Autografato"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Price paid"
@@ -14014,7 +14025,7 @@ msgstr "Il quorum deve essere sempre almeno 1"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Closed"
-msgstr "Chiusa"
+msgstr "Chiuso"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Pass / Fail"
@@ -14422,7 +14433,7 @@ msgstr "Fonti"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Creator portrait _s pending"
-msgstr "Ritratto dell'autore _s in attesa"
+msgstr "Ritratto dell'autore in attesa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "my.comics.org"
@@ -14481,7 +14492,7 @@ msgstr "Periodicità indicata nel colophon:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's Age Guidelines:"
-msgstr "Indicazioni di età dell'editore:"
+msgstr "Fascia d'età indicata dall'editore:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Printer:"
@@ -14672,7 +14683,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query"
-msgstr "Ricerca"
+msgstr "Cerca"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query Control"
@@ -14834,7 +14845,7 @@ msgstr ""
 "riquadro di ricerca in cima alle pagine) trova corrispondenze sia nel campo "
 "testata sia nel campo personaggi. Per motivi tecnici la ricerca avanzata non "
 "supporta questo comportamento.  Lo si può simulare in parte con l'opzione "
-"\"OR su alcuni campi\"."
+"\"OR tra i crediti, AND per gli altri campi\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -14906,7 +14917,7 @@ msgid ""
 "story. With both sources selected, each role can match a linked or text "
 "credit."
 msgstr ""
-"I crediti della storia e i dettagli della storia correlata sono verificati "
+"I crediti della storia e i relativi dettagli della storia sono verificati "
 "sulla stessa storia non eliminata. Con entrambe le origini selezionate, ogni "
 "ruolo può corrispondere a un credito collegato o testuale."
 
@@ -15387,7 +15398,7 @@ msgid ""
 "No covers for non-comics publications if the issue has less than %(limit)s "
 "indexed comics content."
 msgstr ""
-"Niente copertine per le pubblicazioni non a fumetti se il numero ha meno di "
+"Niente copertine per le pubblicazioni non a fumetti se il numero ha meno del "
 "%(limit)s di contenuto a fumetti indicizzato."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15573,8 +15584,8 @@ msgid ""
 "For alphabetical sorting we use the sort name, which often is 'family name, "
 "given name'."
 msgstr ""
-"Per l'ordinamento alfabetico usiamo il nome di ordinamento, che spesso è "
-"'cognome, nome'."
+"Per l'ordine alfabetico usiamo il campo «Nome per l'ordinamento», che spesso "
+"è 'cognome, nome'."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15902,7 +15913,7 @@ msgstr "periodicità nel colophon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "indicia_printer"
-msgstr "stampatore nel colophon"
+msgstr "stampatore indicato nel colophon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "isbn"
@@ -16003,7 +16014,7 @@ msgid ""
 msgstr ""
 "Seleziona questa casella perché il numero ti sia prenotato automaticamente "
 "quando viene approvato, a meno che qualcuno non abbia ottenuto prima la "
-"prenotazione in corso della serie."
+"prenotazione permanente della serie."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[add as first issue]"
@@ -16511,7 +16522,7 @@ msgstr "Quantità di numeri"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Number type"
-msgstr "Tipo di numero"
+msgstr "Tipo di codice"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "On sale date"
@@ -16523,11 +16534,11 @@ msgstr "Nome dell'organizzazione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page began"
-msgstr "Pagina iniziale"
+msgstr "Pagina di inizio"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page ended"
-msgstr "Pagina finale"
+msgstr "Pagina di fine"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Paper stock"
@@ -16555,19 +16566,19 @@ msgstr "Scansione"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began"
-msgstr "Anno di inizio della scuola"
+msgstr "Anno di inizio degli studi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began uncertain"
-msgstr "Anno di inizio della scuola incerto"
+msgstr "Anno di inizio degli studi incerto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended"
-msgstr "Anno di fine della scuola"
+msgstr "Anno di fine degli studi"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended uncertain"
-msgstr "Anno di fine della scuola incerto"
+msgstr "Anno di fine degli studi incerto"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed as"
@@ -16595,7 +16606,7 @@ msgstr "Note di tracciamento"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
-msgstr "Aiuto disattivato"
+msgstr "Aiuto sui campi disattivati"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Url"
@@ -16611,23 +16622,23 @@ msgstr "Larghezza"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work role"
-msgstr "Ruolo nel lavoro"
+msgstr "Ruolo nell'opera"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work title"
-msgstr "Titolo del lavoro"
+msgstr "Titolo dell'opera"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work type"
-msgstr "Tipo di lavoro"
+msgstr "Tipo di opera"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work urls"
-msgstr "URL dei lavori"
+msgstr "URL dell'opera"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work years"
-msgstr "Anni dei lavori"
+msgstr "Anni dell'opera"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began"
@@ -16841,9 +16852,9 @@ msgid ""
 "you when it is approved, unless you have gone over your ongoing reservation "
 "limit at that time."
 msgstr ""
-"Seleziona questa casella perché la prenotazione in corso di questa serie ti "
-"sia assegnata quando viene approvata, a meno che in quel momento tu non "
-"abbia superato il tuo limite di prenotazioni in corso."
+"Seleziona questa casella perché la prenotazione permanente di questa serie "
+"ti sia assegnata quando viene approvata, a meno che in quel momento tu non "
+"abbia superato il tuo limite di prenotazioni permanenti."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Move to publisher with id"
@@ -16882,7 +16893,7 @@ msgstr "Ha un ISBN"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Has Publisher's age guidelines "
-msgstr "Ha le indicazioni di età dell'editore "
+msgstr "Ha la fascia d'età indicata dall'editore "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16929,7 +16940,7 @@ msgstr "Note sul legame tra serie."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(genre)s (deprecated)"
-msgstr "%(genre)s (deprecato)"
+msgstr "%(genre)s (obsoleto)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Migrate"
@@ -17278,7 +17289,7 @@ msgid ""
 "be checked in case the type of credit does not apply."
 msgstr ""
 "Per i tipi di sezione con campi non facoltativi, va spuntata la casella "
-"«nessuno» corrispondente se quel tipo di credito non si applica."
+"«Senza…» corrispondente se quel tipo di credito non si applica."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17351,7 +17362,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "the old text field for characters,"
-msgstr "il vecchio campo di testo dei personaggi,"
+msgstr "nel vecchio campo di testo dei personaggi,"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17558,8 +17569,8 @@ msgstr "Logo della testata errato per questa sezione."
 #, python-format
 msgid "%(credit)s field and No %(credit)s checkbox cannot both be filled in."
 msgstr ""
-"Non si possono compilare insieme il campo %(credit)s e la casella Nessun "
-"%(credit)s."
+"Non si possono compilare insieme il campo «%(credit)s» e la casella «Senza "
+"%(credit)s»."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17674,7 +17685,7 @@ msgstr "titolo del numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "rating"
-msgstr "classificazione per età"
+msgstr "fascia d'età"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -17701,7 +17712,7 @@ msgstr "Sì,No"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid " (ongoing reservation held by %(first_name)s %(last_name)s)"
-msgstr " (prenotazione in corso di %(first_name)s %(last_name)s)"
+msgstr " (prenotazione permanente di %(first_name)s %(last_name)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Indicia publisher"
@@ -17989,7 +18000,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
-msgstr "Una modifica può essere rilasciata solo dal suo approvatore."
+msgstr "Solo l'approvatore può annullare l'assegnazione di una modifica."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be put into discussion by its indexer or approver."
@@ -18127,8 +18138,8 @@ msgid ""
 "Cannot add indicia printers since \"%(parent)s\" is deleted or pending "
 "deletion."
 msgstr ""
-"Non si possono aggiungere stampatori perché \"%(parent)s\" è eliminato o in "
-"attesa di eliminazione."
+"Non si possono aggiungere stampatori indicati nel colophon perché "
+"\"%(parent)s\" è eliminato o in attesa di eliminazione."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18143,8 +18154,8 @@ msgstr ""
 msgid ""
 "Cannot add an issue since \"%(series)s\" is deleted or pending deletion."
 msgstr ""
-"Non si può aggiungere un numero perché \"%(series)s\" è eliminato o in "
-"attesa di eliminazione."
+"Non si può aggiungere un numero perché la serie \"%(series)s\" è eliminata o "
+"in attesa di eliminazione."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may add variants."
@@ -18158,8 +18169,8 @@ msgstr "La copertina selezionata non corrisponde al numero selezionato."
 #, python-format
 msgid "Cannot add issues since \"%(series)s\" is deleted or pending deletion."
 msgstr ""
-"Non si possono aggiungere numeri perché \"%(series)s\" è eliminato o in "
-"attesa di eliminazione."
+"Non si possono aggiungere numeri perché la serie \"%(series)s\" è eliminata "
+"o in attesa di eliminazione."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -18236,7 +18247,7 @@ msgstr "A un numero variante non si può aggiungere più di una storia."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "You must supply a sequence number for the new story."
-msgstr "Devi indicare un numero di sequenza per la nuova storia."
+msgstr "Devi indicare un numero di sezione per la nuova storia."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -18244,13 +18255,13 @@ msgid ""
 "use.  You may use a decimal number to insert a sequence between two existing "
 "sequences, or a negative number to insert before sequence zero."
 msgstr ""
-"Le nuove storie vanno aggiunte con un numero di sequenza non ancora usato.  "
+"Le nuove storie vanno aggiunte con un numero di sezione non ancora usato.  "
 "Puoi usare un numero decimale per inserire una sezione tra due esistenti, o "
-"un numero negativo per inserirla prima della sequenza zero."
+"un numero negativo per inserirla prima della sezione zero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sequence number must be a number."
-msgstr "Il numero di sequenza deve essere un numero."
+msgstr "Il numero di sezione deve essere un numero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Error in accessing this routine."
@@ -18357,8 +18368,8 @@ msgid ""
 "Sequences of type \"about comics\" can only be copied to a series which has "
 "\"about comics\" sequences."
 msgstr ""
-"Le sezioni di tipo \"about comics\" si possono copiare solo in una serie che "
-"ha sezioni \"about comics\"."
+"Le sezioni di tipo \"sul fumetto\" si possono copiare solo in una serie che "
+"ha sezioni \"sul fumetto\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may copy stories."
@@ -18561,7 +18572,7 @@ msgid ""
 "this time.  If you are a new user this number is very low or even zero, but "
 "will increase as your first few changes are approved."
 msgstr ""
-"Hai raggiunto il numero massimo di prenotazioni in corso che puoi avere in "
+"Hai raggiunto il numero massimo di prenotazioni permanenti che puoi avere in "
 "questo momento.  Se sei un nuovo utente questo numero è molto basso o "
 "addirittura zero, ma aumenterà man mano che le tue prime modifiche saranno "
 "approvate."
@@ -18571,8 +18582,8 @@ msgstr ""
 msgid ""
 "Cannot reserve issues since \"%(series)s\" is deleted or pending deletion."
 msgstr ""
-"Impossibile prenotare numeri perché \"%(series)s\" è eliminato o in attesa "
-"di eliminazione."
+"Impossibile prenotare numeri perché la serie \"%(series)s\" è eliminata o in "
+"attesa di eliminazione."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19064,7 +19075,7 @@ msgstr "Ricerca di: %(heading)s, seq. n. %(sequence_number)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(heading)s"
-msgstr "ricerca corrispondente a: %(heading)s"
+msgstr "per la ricerca di: %(heading)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19079,7 +19090,7 @@ msgstr "%(series_name)s (%(publisher_name)s, serie del %(year)s)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(publisher)s"
-msgstr "ricerca corrispondente a: %(publisher)s"
+msgstr "per la ricerca di: %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."
@@ -19543,7 +19554,7 @@ msgstr ""
 "numeri con numerazione irregolare vanno aggiunti uno alla volta. Puoi "
 "chiedere che un numero ti sia prenotato automaticamente all'approvazione "
 "solo quando aggiungi i numeri uno alla volta (e la serie non è già oggetto "
-"di una prenotazione in corso)."
+"di una prenotazione permanente)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -19557,7 +19568,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add single"
-msgstr "Aggiunta singola"
+msgstr "Aggiungi uno"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add a single issue"
@@ -19565,7 +19576,7 @@ msgstr "Aggiungi un solo numero"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add multiple"
-msgstr "Aggiunta multipla"
+msgstr "Aggiungi più numeri"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Add multiple issues with whole issue numbers"
@@ -20111,7 +20122,7 @@ msgid ""
 msgstr ""
 "Cancellazione delle prenotazioni di numeri e scarto dei caricamenti di "
 "copertine in modifica (più vecchi di tre settimane / nove per i numeri di "
-"prenotazioni in corso)"
+"prenotazioni permanenti)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Create Matching Sequence"
@@ -20214,8 +20225,8 @@ msgid ""
 "issue, with the right 'change' button one can edit the other side of the "
 "reprint link."
 msgstr ""
-"Con il pulsante 'change' a sinistra si può riposizionare un collegamento di "
-"ristampa all'interno di questo numero, con il pulsante 'change' a destra si "
+"Con il pulsante 'Cambia' a sinistra si può riposizionare un collegamento di "
+"ristampa all'interno di questo numero, con il pulsante 'Cambia' a destra si "
 "può modificare l'altro capo del collegamento."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -20289,7 +20300,7 @@ msgid ""
 "Are you sure you want to remove the following story (sequence number: "
 "%(sequence_number)s) from the edit of %(issue)s ?"
 msgstr ""
-"Vuoi davvero rimuovere la storia seguente (numero di sequenza: "
+"Vuoi davvero rimuovere la storia seguente (numero di sezione: "
 "%(sequence_number)s) dalla modifica di %(issue)s?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -20306,8 +20317,8 @@ msgid ""
 "You can reorder the characters in a story by clicking and moving one "
 "sequence (or more) to the correct position."
 msgstr ""
-"Puoi riordinare i personaggi di una storia cliccando e spostando una voce (o "
-"più) nella posizione corretta."
+"Puoi riordinare i personaggi di una storia cliccando e spostando un "
+"personaggio (o più) nella posizione corretta."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20481,7 +20492,7 @@ msgid ""
 "of changes. For instance:"
 msgstr ""
 "Puoi riordinare le storie di un numero anche cambiando uno o più numeri di "
-"sequenza. Poiché i numeri di questo modulo non devono essere interi, puoi "
+"sezione. Poiché i numeri di questo modulo non devono essere interi, puoi "
 "spostarne uno e far scorrere gli altri in su o in giù con il minimo di "
 "modifiche. Per esempio:"
 
@@ -20491,7 +20502,7 @@ msgid ""
 "numbers calculated by the code, so do not worry about what exact numbers are "
 "used in this form. They only need to be in the correct order."
 msgstr ""
-"I numeri di sequenza effettivamente salvati nel database saranno numeri "
+"I numeri di sezione effettivamente salvati nel database saranno numeri "
 "interi calcolati dal codice, quindi non preoccuparti dei numeri esatti usati "
 "in questo modulo. Devono solo essere nell'ordine corretto."
 
@@ -20926,7 +20937,7 @@ msgstr "opera non a fumetti dell'autore"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_relation"
-msgstr "relazione dell'autore"
+msgstr "relazione tra autori"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "creator_school"
@@ -21239,10 +21250,10 @@ msgstr[0] "aggiunta di variante in attesa"
 msgstr[1] "aggiunte di varianti in attesa"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Existing variant with covers"
-msgid_plural "Existing variants with covers"
-msgstr[0] "Variante esistente con copertine"
-msgstr[1] "Varianti esistenti con copertine"
+msgid "Existing variant without cover"
+msgid_plural "Existing variants without covers"
+msgstr[0] "Variante esistente senza copertine"
+msgstr[1] "Varianti esistenti senza copertine"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21473,12 +21484,12 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "marked for replacement"
-msgstr "segnalate da sostituire"
+msgstr "da sostituire"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "marked for replacement for series starting with %(letter)s"
-msgstr "segnalate da sostituire, di serie che iniziano con %(letter)s"
+msgstr "da sostituire, di serie che iniziano con %(letter)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Statistics by language, ordered by number of"
@@ -21542,7 +21553,7 @@ msgstr "con il personaggio %s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with character %s with origin without a universe"
-msgstr "con il personaggio %s con origine senza un universo"
+msgstr "con il personaggio %s senza universo di origine"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21557,7 +21568,7 @@ msgstr "con il gruppo %s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with group %s with origin without a universe"
-msgstr "con il gruppo %s con origine senza un universo"
+msgstr "con il gruppo %s senza universo di origine"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "See series monthly timeline"
@@ -21591,7 +21602,7 @@ msgstr[1] "con i nomi:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "to"
-msgstr "a"
+msgstr "-"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21601,7 +21612,7 @@ msgstr "nel %(year)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "used at %(publisher)s"
-msgstr "usati presso %(publisher)s"
+msgstr "in uso presso %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "using on-sale date"
@@ -21660,7 +21671,7 @@ msgstr "per la tua <a href=\"#search_terms\">ricerca</a>"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(start)s to %(end)s of %(total)s %(noun)s"
-msgstr "da %(start)s a %(end)s di %(total)s %(noun)s"
+msgstr "Da %(start)s a %(end)s di %(total)s %(noun)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

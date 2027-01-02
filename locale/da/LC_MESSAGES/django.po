@@ -649,13 +649,13 @@ msgstr "Udgivelseshyppighed ifølge kolofon"
 #: templates/gcd/bits/issue_data.html:20
 #: templates/gcd/bits/tw_issue_data.html:40
 msgid "On-sale Date"
-msgstr "Udgivelsesdato"
+msgstr "Dato i handlen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/issue_data.html:25
 #: templates/gcd/bits/tw_issue_data.html:45
 msgid "Publisher's Age Guidelines"
-msgstr "Forlagets aldersanbefaling"
+msgstr "Forlagets aldersmærkning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/issue_data.html:29
@@ -1123,7 +1123,7 @@ msgstr "Redigerer eksemplar i samlingen"
 #: templates/mycomics/settings.html:128
 #: templates/mycomics/tw_generic_edit_form.html:42
 msgid "Submit"
-msgstr "Gem"
+msgstr "Send"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/mycomics/collection_item.html:75
@@ -1322,14 +1322,14 @@ msgstr ""
 "\n"
 "              <p>På den følgende side får du en liste over mulige numre ud "
 "fra den uploadede fil.\n"
-"              Markér på listen de numre, du vil importere til en "
-"samling; af\n"
+"              Markér på listen de numre, du vil importere til en samling; "
+"af\n"
 "              varianter vil du sandsynligvis kun tilføje ét. Når du har "
-"klikket på 'Select issues', kan du\n"
+"klikket på 'Vælg numre', kan du\n"
 "              vælge en samling og bekræfte importen.</p>\n"
 "\n"
-"              <p>Af beregningsmæssige årsager må du ikke importere mere "
-"end 500 linjer pr. fil.\n"
+"              <p>Af beregningsmæssige årsager må du ikke importere mere end "
+"500 linjer pr. fil.\n"
 "              Større filer skal deles op på forhånd.</p>\n"
 "\n"
 "              <p>Du kan importere en csv-fil, hvor hver linje har "
@@ -1721,7 +1721,7 @@ msgstr "som feature på originalsproget"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "main arc of"
-msgstr "hovedbue for"
+msgstr "hovedhistoriebue for"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "story arc in another language"
@@ -2143,22 +2143,22 @@ msgstr "undernummereringen fortsætter i %(series)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(issue)s"
-msgstr "lægges sammen med %(number)s fra %(issue)s"
+msgstr "optager %(issue)s fra og med %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges with %(number)s from %(series)s"
-msgstr "lægges sammen med %(number)s fra %(series)s"
+msgstr "optager %(series)s fra og med %(number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(issue)s"
-msgstr "sammenlægning fra %(issue)s"
+msgstr "optager %(issue)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "merges from %(series)s"
-msgstr "sammenlægning fra %(series)s"
+msgstr "optager %(series)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -2246,7 +2246,7 @@ msgstr "[YDERLIGERE]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[none printed]"
-msgstr "[intet trykt]"
+msgstr "[ikke trykt]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "[ADDED]"
@@ -2550,7 +2550,7 @@ msgstr "Farve"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Name"
-msgstr "Krediteringsnavn"
+msgstr "Beskrivelse af krediteringen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Credit Type"
@@ -2618,7 +2618,7 @@ msgstr "Mål"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Disambiguation"
-msgstr "Skelnen"
+msgstr "Skelnetekst"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Display Volume With Number"
@@ -2746,7 +2746,7 @@ msgstr "Er krediteret"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current?"
-msgstr "Nuværende?"
+msgstr "Igangværende?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Death"
@@ -2758,7 +2758,7 @@ msgstr "Er flashback"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Master"
-msgstr "Er hovedpost"
+msgstr "Er hovedforlag"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Official Name"
@@ -2766,7 +2766,7 @@ msgstr "Er officielt navn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Origin"
-msgstr "Er oprindelse"
+msgstr "Er oprindelseshistorie"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Is Signed"
@@ -2938,19 +2938,19 @@ msgstr "Skole"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began"
-msgstr "Skolens startår"
+msgstr "Startår på skolen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Began Uncertain"
-msgstr "Skolens startår usikkert"
+msgstr "Startår på skolen usikkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended"
-msgstr "Skolens slutår"
+msgstr "Slutår på skolen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School Year Ended Uncertain"
-msgstr "Skolens slutår usikkert"
+msgstr "Slutår på skolen usikkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed As"
@@ -2974,7 +2974,7 @@ msgstr "Kildetype"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sourced By"
-msgstr "Kilde fra"
+msgstr "Kilde"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Target"
@@ -3240,7 +3240,7 @@ msgstr[1] "objekter"
 msgctxt "items of a list"
 msgid "objects"
 msgid_plural "objects"
-msgstr[0] "objekter"
+msgstr[0] "objekt"
 msgstr[1] "objekter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -4258,7 +4258,7 @@ msgstr "Redigér profil"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Ongoing Reservations"
-msgstr "Igangværende reservationer"
+msgstr "Løbende reservationer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Registration"
@@ -4979,7 +4979,7 @@ msgstr "vis anskaffelsesdato"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show sell data"
-msgstr "vis salgsoplysninger"
+msgstr "vis salgsdato"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "show location"
@@ -5277,8 +5277,8 @@ msgid ""
 "The numeric database ID of a series that does not already have an ongoing "
 "reservation"
 msgstr ""
-"Det numeriske database-ID for en serie, der ikke allerede har en "
-"igangværende reservation"
+"Det numeriske database-ID for en serie, der ikke allerede har en løbende "
+"reservation"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5392,7 +5392,7 @@ msgstr "I den vestlige kultur normalt \"efternavn, fornavn\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character names with existing credits cannot be removed."
-msgstr "Figurnavne med eksisterende krediteringer kan ikke fjernes."
+msgstr "Figurnavne, der allerede bruges i historier, kan ikke fjernes."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5422,7 +5422,7 @@ msgstr "Vælg det univers, figuren stammer fra, hvis der er et."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Group names with existing credits cannot be removed."
-msgstr "Gruppenavne med eksisterende krediteringer kan ikke fjernes."
+msgstr "Gruppenavne, der allerede bruges i historier, kan ikke fjernes."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5584,7 +5584,7 @@ msgstr "Slutår usikkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Feature names with existing credits cannot be removed."
-msgstr "Featurenavne med eksisterende krediteringer kan ikke fjernes."
+msgstr "Featurenavne, der allerede bruges i historier, kan ikke fjernes."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5785,7 +5785,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Repeat every"
-msgstr "Gentag hver"
+msgstr "Gentag med et interval på"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "days"
@@ -5809,7 +5809,7 @@ msgstr "Ved uger markeres ugedagene nedenfor."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "On weekdays"
-msgstr "På ugedage"
+msgstr "På disse ugedage"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -5859,7 +5859,8 @@ msgstr "Angiv også dagen som ÅÅÅÅ-MM-DD: datoerne kræver den."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "The weekday of this date (%s) is not ticked in On weekdays."
-msgstr "Ugedagen for denne dato (%s) er ikke markeret under På ugedage."
+msgstr ""
+"Ugedagen for denne dato (%s) er ikke markeret under \"På disse ugedage\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -6628,8 +6629,8 @@ msgid ""
 "<i>[January] 2009</i>. "
 msgstr ""
 "Udgivelsesdatoen, som den er trykt på eller i hæftet, med hele årstallet og "
-"månedens navn (hvis nogen) skrevet ud. Dele af datoen, der ikke er trykt i "
-"hæftet, men er kendt, skal sættes i skarpe parenteser, såsom <i>[January] "
+"månedens navn (hvis der er en) skrevet ud. Dele af datoen, der ikke er trykt "
+"i hæftet, men er kendt, skal sættes i skarpe parenteser, såsom <i>[January] "
 "2009</i>. "
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -6735,8 +6736,8 @@ msgid ""
 "comment in the notes field"
 msgstr ""
 "Det nøjagtige selskab, der er anført som udgiver i kolofonen, hvis der er "
-"et.  Hvis der ikke er noget, kan indehaveren af ophavsretten (hvis nogen) "
-"bruges med en kommentar i notefeltet"
+"et.  Hvis der ikke er noget, kan indehaveren af ophavsretten (hvis der er "
+"en) bruges med en kommentar i notefeltet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -6815,10 +6816,10 @@ msgid ""
 "<i>variant with cover artwork different to base</i> (Artwork Difference)."
 msgstr ""
 "Vælg mellem <i>variant, hvor både forsidetegningen og scanningen af forsiden "
-"er identisk med basisnummeret</i> (No Difference), <i>variant med en anden "
-"scanning af forsiden, men samme forsidetegning som basisnummeret</i> (Only "
-"Scan Difference) og <i>variant med en anden forsidetegning end "
-"basisnummeret</i> (Artwork Difference)."
+"er identisk med basisnummeret</i> (Ingen forskel), <i>variant med en anden "
+"scanning af forsiden, men samme forsidetegning som basisnummeret</i> (Kun "
+"forskel i scanningen) og <i>variant med en anden forsidetegning end "
+"basisnummeret</i> (Forskel i tegningen)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Enter the first and if existing last page."
@@ -7008,8 +7009,8 @@ msgid ""
 "%(publisher)s: %(years)s. The years of the publisher may be wrong: you can "
 "still submit the change."
 msgstr ""
-"Seriens år ligger uden for forlaget %(publisher)ss år: %(years)s. Forlagets "
-"år kan være forkerte: du kan stadig indsende ændringen."
+"Seriens år ligger uden for årene for forlaget %(publisher)s: %(years)s. "
+"Forlagets år kan være forkerte: du kan stadig indsende ændringen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Series with the same name at this publisher"
@@ -7116,12 +7117,12 @@ msgstr "Kasseret"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(note: before the first year %(year)d of the publisher %(publisher)s)"
-msgstr "(bemærk: før forlaget %(publisher)ss første år %(year)d)"
+msgstr "(bemærk: før det første år %(year)d for forlaget %(publisher)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(note: after the last year %(year)d of the publisher %(publisher)s)"
-msgstr "(bemærk: efter forlaget %(publisher)ss sidste år %(year)d)"
+msgstr "(bemærk: efter det sidste år %(year)d for forlaget %(publisher)s)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -8220,7 +8221,7 @@ msgstr "Punkt"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Owner"
-msgstr "Ansvarlig"
+msgstr "Ejer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Notes"
@@ -9144,7 +9145,7 @@ msgid ""
 msgstr ""
 "Denne side forsøger at vise, hvordan numrene i serien blev udgivet over tid, "
 "ved at lægge dem ud på en månedlig tidslinje med skiftevis farvede rækker, "
-"der nogenlunde svarer til måneder.  Farvelægningen siger ikke noget for "
+"der nogenlunde svarer til måneder.  Farvelægningen har ingen betydning for "
 "udgivelser hver anden måned, hvert kvartal eller årligt.  Ugentlige eller "
 "andre hyppigere end månedlige numre samles i samme farverække efter måned."
 
@@ -9314,7 +9315,7 @@ msgstr "Første gang udgivet i:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including specifications"
-msgstr "Nummerliste, med specificeringer"
+msgstr "Nummerliste, med specialiseringer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue List, including generalisations"
@@ -9380,7 +9381,7 @@ msgstr "GCD :: Figurens univers :: %(name)s - %(universe)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(name)s with origin %(universe)s"
-msgstr "%(name)s med oprindelse %(universe)s"
+msgstr "%(name)s med oprindelse i %(universe)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Character Relation"
@@ -9474,7 +9475,7 @@ msgstr "Efternavn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Disambiguation:"
-msgstr "Skelnen:"
+msgstr "Skelnetekst:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Other Names:"
@@ -10160,7 +10161,7 @@ msgstr "Tilføj historiebuerelation"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sub Arc:"
-msgstr "Delbue:"
+msgstr "Underbue:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(story arc relation)"
@@ -10503,7 +10504,7 @@ msgstr "Udgiver ifølge kolofon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Surrogate?"
-msgstr "Surrogat?"
+msgstr "Stedfortræder?"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Yes,-"
@@ -10666,7 +10667,7 @@ msgid ""
 "a cvs-file where each line consists of series name, issue number, publisher "
 "name (optional), language code (optional)"
 msgstr ""
-"en cvs-fil, hvor hver linje består af serienavn, nummer, forlagsnavn "
+"en csv-fil, hvor hver linje består af serienavn, nummer, forlagsnavn "
 "(valgfrit) og sprogkode (valgfrit)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -11133,7 +11134,7 @@ msgid ""
 "the same text, and the same key date unless an on-sale date gives the day."
 msgstr ""
 "Disse datoer har ingen dag: numre fra samme måned eller samme år får samme "
-"tekst og samme nøgledato, medmindre udgivelsesdatoen angiver dagen."
+"tekst og samme nøgledato, medmindre en dato i handlen angiver dagen."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "What you typed in the list:"
@@ -11149,7 +11150,7 @@ msgstr "Nummer"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "(uncertain)"
-msgstr "(usikkert)"
+msgstr "(usikker)"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11687,7 +11688,7 @@ msgstr ""
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Give the name \"%(name)s\" of %(creator)s to another creator"
-msgstr "Giv %(creator)ss navn \"%(name)s\" til en anden skaber"
+msgstr "Giv navnet \"%(name)s\" fra %(creator)s til en anden skaber"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -11862,7 +11863,7 @@ msgstr "Numre med flere forsider, der skal flyttes til varianter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Stories with type filler"
-msgstr "Historier af typen filler"
+msgstr "Historier af typen fyldstof"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Special projects page in the wiki"
@@ -12351,7 +12352,7 @@ msgstr "Ikke reserveret"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Current"
-msgstr "Løbende"
+msgstr "Nuværende"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Issue Count"
@@ -12957,7 +12958,7 @@ msgstr "assistent"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Book citation"
-msgstr "Bogcitat"
+msgstr "Bogkilde"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Comic credit"
@@ -12977,7 +12978,7 @@ msgstr "Skaberens egne optegnelser"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Internet citation"
-msgstr "Internetcitat"
+msgstr "Internetkilde"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Interview"
@@ -12989,7 +12990,7 @@ msgstr "Juridisk dokument"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "News citation"
-msgstr "Nyhedscitat"
+msgstr "Nyhedskilde"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Publisher's records"
@@ -13144,7 +13145,7 @@ msgstr "[ingen titel indekseret]"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "For information, linked characters with disambiguation and universe:"
-msgstr "Til orientering, linkede figurer med skelnen og univers:"
+msgstr "Til orientering, linkede figurer med skelnetekst og univers:"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "pencils"
@@ -13357,7 +13358,7 @@ msgstr "Status for forsidescanninger"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "(%(covers)s for %(issues)s available)."
-msgstr "(%(covers)s til %(issues)s er tilgængelige)."
+msgstr "(der findes %(covers)s til %(issues)s)."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "# Usages"
@@ -13430,11 +13431,11 @@ msgstr "understøttes ikke for denne type feature"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Name does not exist at character generalization."
-msgstr "Navnet findes ikke ved figurens generalisering."
+msgstr "Navnet findes ikke i figurens generalisering."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Name does not exist at group generalization."
-msgstr "Navnet findes ikke ved gruppens generalisering."
+msgstr "Navnet findes ikke i gruppens generalisering."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -13656,7 +13657,7 @@ msgid ""
 "Use AND all fields to combine conditions. See the guide below for how OR "
 "works."
 msgstr ""
-"Brug OG mellem alle felter for at kombinere betingelser. Se vejledningen "
+"Brug OG for alle felter for at kombinere betingelser. Se vejledningen "
 "nedenfor om, hvordan ELLER virker."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -14205,11 +14206,10 @@ msgstr ""
 "Hvis noget er gået galt med din stemme, eller hvis afstemningen tillader, at "
 "du\n"
 "ændrer din stemme, og du ønsker det, skal du give følgende to oplysninger\n"
-"til den ansvarlige for afstemningen (%s),\n"
+"til afstemningsadministratoren (%s),\n"
 "så din konto kan kobles sammen med dine stemmer.  Bemærk, at en ændring af "
 "din stemme\n"
-"kan kræve, at du oplyser den ansvarlige for afstemningen om, hvad du har "
-"stemt.\n"
+"kan kræve, at du oplyser afstemningsadministratoren om, hvad du har stemt.\n"
 "\n"
 "hemmelig nøgle:\n"
 "'%s'\n"
@@ -14218,7 +14218,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "GCD secret ballot receipt"
-msgstr "GCD kvittering for hemmelig afstemning"
+msgstr "GCD-kvittering for hemmelig afstemning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Countries used in series, creator and indexer tables"
@@ -14435,7 +14435,7 @@ msgstr "GCD :: %(description)s :: %(name)s :: Ændringshistorik"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Published in %(name)s"
-msgstr "Udgivet i %(name)s"
+msgstr "Udgivet på %(name)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Change History For Series Data"
@@ -14676,7 +14676,7 @@ msgstr "åbnes i et nyt vindue"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Editing Series Data"
-msgstr "Redigerer seriedata"
+msgstr "Redigering af seriedata"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -14779,7 +14779,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query"
-msgstr "Søgning"
+msgstr "Søg"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Query Control"
@@ -14941,8 +14941,8 @@ msgstr ""
 "Derfor giver standardsøgningen efter figurer (i søgefeltet øverst på "
 "siderne) resultater fra enten feltet feature eller feltet figurer. Den "
 "søgemåde understøttes af tekniske grunde ikke i den avancerede søgning.  Du "
-"kan til en vis grad efterligne den med muligheden \"ELLER mellem nogle "
-"felter\"."
+"kan til en vis grad efterligne den med muligheden \"ELLER for krediteringer, "
+"OG for øvrige felter\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15065,9 +15065,9 @@ msgid ""
 "Match and sort. Word order and punctuation matter. Only the options labeled "
 "case sensitive distinguish uppercase from lowercase."
 msgstr ""
-"For tekstfelter vælger du Præcist match, Begynder med eller Indeholder under "
-"Match og sortering. Ordenes rækkefølge og tegnsætning har betydning. Kun de "
-"muligheder, der er mærket versalfølsom, skelner mellem store og små "
+"For tekstfelter vælger du Matcher præcist, Begynder med eller Indeholder "
+"under Match og sortering. Ordenes rækkefølge og tegnsætning har betydning. "
+"Kun de muligheder, der er mærket versalfølsom, skelner mellem store og små "
 "bogstaver."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -15077,11 +15077,11 @@ msgid ""
 "credits; it can also treat some other filters within a group as "
 "alternatives. It is not a way to build arbitrary AND/OR expressions."
 msgstr ""
-"Brug <strong>OG mellem alle felter</strong>, når du vil kombinere "
-"betingelser. <strong>ELLER mellem krediteringer, OG mellem øvrige "
-"felter</strong> er mest beregnet til alternative krediteringer; den kan også "
-"behandle nogle andre filtre i en gruppe som alternativer. Den kan ikke "
-"bruges til at opbygge vilkårlige OG/ELLER-udtryk."
+"Brug <strong>OG for alle felter</strong>, når du vil kombinere betingelser. "
+"<strong>ELLER for krediteringer, OG for øvrige felter</strong> er mest "
+"beregnet til alternative krediteringer; den kan også behandle nogle andre "
+"filtre i en gruppe som alternativer. Den kan ikke bruges til at opbygge "
+"vilkårlige OG/ELLER-udtryk."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15120,8 +15120,8 @@ msgstr ""
 "officielle navn. Tekstkrediteringer matcher navnet, som det er skrevet i "
 "kataloget. Ved linkede historiekrediteringer adskilles navne i samme rolle "
 "med semikolon: OG kræver alle navnene, ELLER tillader et hvilket som helst. "
-"Tekstkrediteringer deler ikke navne på den måde, og det gør redaktion af "
-"numre heller ikke."
+"Tekstkrediteringer deler ikke navne på den måde, og det gør Redaktion af "
+"nummeret heller ikke."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -15133,7 +15133,7 @@ msgstr ""
 "Når en søgning efter numre omfatter historiekrediteringer, tjekkes de "
 "relevante oplysninger om historien og rollerne på én ikke-slettet historie. "
 "Med OG tæller f.eks. en manuskriptkreditering på én historie og en "
-"tegnekreditering på en anden ikke. Redaktion af numre gælder stadig selve "
+"tegnekreditering på en anden ikke. Redaktion af nummeret gælder stadig selve "
 "nummeret."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -16155,7 +16155,8 @@ msgstr "vælg et trykkeri ifølge kolofon"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "The exact printer listed in the indicia or colophon, if any."
-msgstr "Det nøjagtige trykkeri, der er anført i kolofonen, hvis noget."
+msgstr ""
+"Det nøjagtige trykkeri, der er anført i kolofonen, hvis der er anført et."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -16605,11 +16606,11 @@ msgstr "Organisationens navn"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page began"
-msgstr "Startside"
+msgstr "Første side"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Page ended"
-msgstr "Slutside"
+msgstr "Sidste side"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Paper stock"
@@ -16637,19 +16638,19 @@ msgstr "Scanning"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began"
-msgstr "Skolens startår"
+msgstr "Startår på skolen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year began uncertain"
-msgstr "Skolens startår usikkert"
+msgstr "Startår på skolen usikkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended"
-msgstr "Skolens slutår"
+msgstr "Slutår på skolen"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "School year ended uncertain"
-msgstr "Skolens slutår usikkert"
+msgstr "Slutår på skolen usikkert"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Signed as"
@@ -16677,7 +16678,7 @@ msgstr "Sporingsnoter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Turned off help"
-msgstr "Hjælpetekster slået fra"
+msgstr "Hjælp om deaktiverede felter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Url"
@@ -16709,7 +16710,7 @@ msgstr "Webadresser til værker"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Work years"
-msgstr "Arbejdsår"
+msgstr "Værkets år"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Year overall began"
@@ -16966,7 +16967,7 @@ msgid ""
 "The series name is only one word, you cannot specify a leading article in "
 "this case."
 msgstr ""
-"Serienavnet består kun af ét ord, så du kan ikke angive en indledende "
+"Serienavnet består kun af ét ord, så du kan ikke angive en foranstillet "
 "artikel."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17496,7 +17497,7 @@ msgid ""
 msgstr ""
 "Genoptryksnoter i fritekst kan bruges om tegneseriemateriale, der ikke "
 "findes i vores database, enten fordi nummeret slet ikke er indekseret, eller "
-"fordi det ikke kan findes der, f.eks. avisstriber."
+"fordi det ikke kan indekseres, f.eks. avisstriber."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -17745,7 +17746,7 @@ msgid ""
 "Note: %(label)s \"%(item)s\" used in %(year)d, before its first year "
 "%(year_began)d."
 msgstr ""
-"Bemærk: %(label)s \"%(item)s\" er brugt i %(year)d, før dens første år "
+"Bemærk: %(label)s \"%(item)s\" er brugt i %(year)d, før det første år "
 "%(year_began)d."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -17754,7 +17755,7 @@ msgid ""
 "Note: %(label)s \"%(item)s\" used in %(year)d, after its last year "
 "%(year_ended)d."
 msgstr ""
-"Bemærk: %(label)s \"%(item)s\" er brugt i %(year)d, efter dens sidste år "
+"Bemærk: %(label)s \"%(item)s\" er brugt i %(year)d, efter det sidste år "
 "%(year_ended)d."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
@@ -18045,7 +18046,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be released by its approver."
-msgstr "En ændring må kun frigives af sin godkender."
+msgstr "Kun godkenderen kan fjerne tildelingen af en ændring."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A change may only be put into discussion by its indexer or approver."
@@ -18402,8 +18403,8 @@ msgid ""
 "Sequences of type \"about comics\" can only be copied to a series which has "
 "\"about comics\" sequences."
 msgstr ""
-"Sekvenser af typen \"about comics\" kan kun kopieres til en serie, der har "
-"\"about comics\"-sekvenser."
+"Sekvenser af typen \"om tegneserier\" kan kun kopieres til en serie, der har "
+"\"om tegneserier\"-sekvenser."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Only the reservation holder may copy stories."
@@ -19093,17 +19094,17 @@ msgstr "%(series_name)s (%(publisher_name)s, serie fra ?) #%(number)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Search for: %(heading)s"
-msgstr "Søg efter: %(heading)s"
+msgstr "Søgning efter: %(heading)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Search for: %(heading)s, seq.# %(sequence_number)s"
-msgstr "Søg efter: %(heading)s, sekv.nr. %(sequence_number)s"
+msgstr "Søgning efter: %(heading)s, sekv.nr. %(sequence_number)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(heading)s"
-msgstr "søgning, der matcher: %(heading)s"
+msgstr "der matcher søgningen efter: %(heading)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -19118,7 +19119,7 @@ msgstr "%(series_name)s (%(publisher_name)s, serie fra %(year)s)"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching search for: %(publisher)s"
-msgstr "søgning, der matcher: %(publisher)s"
+msgstr "der matcher søgningen efter: %(publisher)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This selection requires sequences only."
@@ -19564,7 +19565,7 @@ msgstr ""
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "GCD :: Add Bulk Issue Skeletons"
-msgstr "GCD :: Tilføj skabeloner for flere numre"
+msgstr "GCD :: Tilføj flere nummerskeletter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20340,7 +20341,7 @@ msgid ""
 "sequence (or more) to the correct position."
 msgstr ""
 "Du kan ændre rækkefølgen af figurerne i en historie ved at klikke på en "
-"sekvens (eller flere) og flytte den til den rigtige plads."
+"figur (eller flere) og flytte den til den rigtige plads."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid ""
@@ -20720,7 +20721,7 @@ msgid ""
 "leave this page without clicking \"Submit\", your upload will be lost."
 msgstr ""
 "Markér venligst forsidedelen af forsiden til %(issue)s. Bemærk, at dit "
-"upload går tabt, hvis du forlader siden uden at klikke på \"Gem\"."
+"upload går tabt, hvis du forlader siden uden at klikke på \"Send\"."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21271,10 +21272,10 @@ msgstr[0] "afventende tilføjelse af variant"
 msgstr[1] "afventende tilføjelser af varianter"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Existing variant with covers"
-msgid_plural "Existing variants with covers"
-msgstr[0] "Eksisterende variant med forsider"
-msgstr[1] "Eksisterende varianter med forsider"
+msgid "Existing variant without cover"
+msgid_plural "Existing variants without covers"
+msgstr[0] "Eksisterende variant uden forsider"
+msgstr[1] "Eksisterende varianter uden forsider"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21562,7 +21563,7 @@ msgstr "af løbende serier fra %(publisher)s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with character %(name)s with origin %(universe)s"
-msgstr "med figuren %(name)s med oprindelse %(universe)s"
+msgstr "med figuren %(name)s med oprindelse i %(universe)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21572,12 +21573,12 @@ msgstr "med figuren %s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with character %s with origin without a universe"
-msgstr "med figuren %s med oprindelse uden univers"
+msgstr "med figuren %s uden oprindelsesunivers"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with group %(name)s with origin %(universe)s"
-msgstr "med gruppen %(name)s med oprindelse %(universe)s"
+msgstr "med gruppen %(name)s med oprindelse i %(universe)s"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
@@ -21587,7 +21588,7 @@ msgstr "med gruppen %s"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "with group %s with origin without a universe"
-msgstr "med gruppen %s med oprindelse uden univers"
+msgstr "med gruppen %s uden oprindelsesunivers"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "See series monthly timeline"
