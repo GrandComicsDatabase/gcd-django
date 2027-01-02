@@ -10,7 +10,7 @@ import django.urls as urlresolvers
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html, format_html_join
 from django.utils.safestring import mark_safe
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext as _, gettext_lazy
 
 import django_filters
 import django_tables2 as tables
@@ -402,8 +402,8 @@ class CollectionItemFilter(django_filters.FilterSet):
       label="Publication Date")
     variants_since = django_filters.DateFilter(
       method='filter_variants_since',
-      label=_("Variants Added Since"),
-      help_text=_("YYYY-MM-DD"),
+      label=gettext_lazy("Variants Added Since"),
+      help_text=gettext_lazy("YYYY-MM-DD"),
       input_formats=['%Y-%m-%d'],
       # the browser's list of earlier dates would cover the Submit button
       widget=DateInput(attrs={'autocomplete': 'off'}))
@@ -669,8 +669,8 @@ class CollectionItemCoverTable(IssueCoverTable):
     when they were added to the collection.
     """
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
-    issue = tables.Column(verbose_name=_('Issue'))
-    added = tables.Column(accessor='id', verbose_name=_('Added'),
+    issue = tables.Column(verbose_name=gettext_lazy('Issue'))
+    added = tables.Column(accessor='id', verbose_name=gettext_lazy('Added'),
                           initial_sort_descending=True)
     remove_item = tables.Column(accessor='id',
                                 attrs={"div": {"class": "mt-auto"}},
