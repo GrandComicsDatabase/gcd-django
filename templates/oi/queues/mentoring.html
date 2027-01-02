@@ -20,7 +20,7 @@ GCD :: Mentoring New Indexers
     <tr class="hover:bg-blue-50 [&>td]:px-1">
       <td><a href="{% url "view_profile" user_id=indexer.id %}">{{ indexer.indexer }}</a><br></td>
       <td>{{ indexer.indexer.country }}</td>
-      <td>{{ indexer.last_login|naturaltime }}</td>
+      <td>{{ indexer.last_login|default_if_none:""|naturaltime }}</td>
       <td>
         <form class="my-1" method="POST" action="{% url "mentor_not_new" user_id=indexer.id %}">
           {% csrf_token %}

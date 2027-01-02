@@ -4,7 +4,6 @@ runs in a thread with its own database connection, and they are lined
 up behind a row that the test holds, never by timed waits.
 """
 import threading
-import time
 from contextlib import contextmanager
 from datetime import timedelta
 from unittest import mock
@@ -12,7 +11,7 @@ from unittest import mock
 import pytest
 
 from django.contrib.auth.models import Permission, User
-from django.db import connection, connections, transaction
+from django.db import connections, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -20,12 +19,14 @@ from django.utils import timezone
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (
-    Changeset, PublisherRevision, CTYPES, _get_revision_lock)
+    Changeset, IssueRevision, PublisherRevision, CTYPES, IMP_APPROVER_VALUE,
+    _get_revision_lock)
+from apps.oi.tests.lock_waits import wait_for_lock_waits
 
 
 @pytest.mark.django_db(transaction=True)
 def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
-                                          any_country):
+                                          any_added_issue, any_country):
     """
     Two submits of one change, a submit and the sweep of old
     reservations, then two sweeps reach the change at the same moment:
@@ -127,6 +128,159 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
         change.refresh_from_db()
         assert change.approver == winner
 
+    # An editor ticks the away box while the indexer submits a change that
+    # this editor sent back, then while an indexer discards one: both wait
+    # for the change and not for each other. Whichever comes first, the
+    # submitted change ends in the general queue with one comment of the
+    # editor, and the discarded one stays discarded.
+    assigned.refresh_from_db()
+    assigned.discard(mentor)
+    editor = _editor('away_editor', any_country)
+    change = _open_change(any_indexer, any_added_publisher)
+    Changeset.objects.filter(id=change.id).update(approver=editor)
+
+    responses = _behind_held_row(
+      change, _tick_away(editor),
+      lambda: first.post(reverse('submit', kwargs={'id': change.id}), data))
+
+    assert [response.status_code for response in responses] == [302, 302]
+    change.refresh_from_db()
+    assert (change.state, change.approver) == (states.PENDING, None)
+    assert change.comments.filter(commenter=editor).count() == 1
+
+    change.discard(any_indexer)
+    editor = _editor('other_away_editor', any_country)
+    change = _open_change(any_indexer, any_added_publisher)
+    Changeset.objects.filter(id=change.id).update(approver=editor)
+    results = [None]
+    thread = threading.Thread(target=_run,
+                              args=(results, 0, _tick_away(editor)))
+
+    with _held_then_discarded(change):
+        thread.start()
+        wait_for_lock_waits('oi_changeset')
+    thread.join(60)
+
+    assert results[0].status_code == 302
+    assert Indexer.objects.get(user=editor).is_away is True
+    change.refresh_from_db()
+    assert (change.state, change.approver) == (states.DISCARDED, editor)
+    assert not change.comments.filter(commenter=editor).exists()
+    assert Indexer.objects.get(user=editor).imps == IMP_APPROVER_VALUE
+
+    # The sweep of old reservations and then the tick of an editor reach
+    # an older issue change and a newer publisher change of this editor,
+    # while another request holds the newer one, then the older one: both
+    # take the older one first, so neither holds one while it waits for
+    # the other.
+    for name, held_one in (('third_away_editor', 1),
+                           ('fourth_away_editor', 0)):
+        editor = _editor(name, any_country)
+        old = timezone.now() - timedelta(weeks=52)
+        older = Changeset.objects.create(indexer=any_indexer,
+                                         state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+        IssueRevision.clone(data_object=any_added_issue, changeset=older)
+        newer = _open_change(any_indexer, any_added_publisher)
+        both = Changeset.objects.filter(id__in=(older.id, newer.id))
+        both.update(approver=editor, created=old)
+        older.issuerevisions.update(modified=old)
+
+        responses = _behind_held_row(
+          (older, newer)[held_one],
+          lambda: sweeper.get(reverse('clear_issues')), _tick_away(editor))
+
+        assert [response.status_code for response in responses] == [200, 302]
+        assert Indexer.objects.get(user=editor).is_away is True
+        assert set(both.values_list('state', flat=True)) == \
+            {states.DISCARDED}
+
+    # An editor unassigns a change and ticks the away box at the same
+    # moment: the tick finds the change no longer with this editor and
+    # leaves it as it is, with the one comment of the editor.
+    editor = _editor('fifth_away_editor', any_country)
+    change = _open_change(any_indexer, any_added_publisher)
+    Changeset.objects.filter(id=change.id).update(approver=editor,
+                                                  state=states.REVIEWING)
+    unassigning = _client(editor)
+
+    responses = _behind_held_row(
+      change,
+      lambda: unassigning.post(reverse('release', kwargs={'id': change.id}),
+                               {'comments': 'Unassigned.'}),
+      _tick_away(editor))
+
+    assert [response.status_code for response in responses] == [302, 302]
+    assert Indexer.objects.get(user=editor).is_away is True
+    change.refresh_from_db()
+    assert (change.state, change.approver) == (states.PENDING, None)
+    assert list(change.comments.values_list('text', flat=True)) == \
+        ['Unassigned.']
+
+    # The sweep writes the user of an older change, as its indexer or as
+    # the mentor who gets it, and then comes to a newer change, sent back
+    # by the same editor, who holds it while the tick writes that user:
+    # the sweep waits for the editor with no user row of its own.
+    change.discard(any_indexer)
+    for name, mentoring in (('sixth_away_editor', False),
+                            ('seventh_away_editor', True)):
+        editor = _editor(name, any_country)
+        indexer = editor
+        if mentoring:
+            indexer = User.objects.create_user('mentored')
+            Indexer.objects.create(user=indexer, country=any_country,
+                                   is_new=True, mentor=editor)
+        older = _open_change(indexer, any_added_publisher, weeks=52)
+        older.publisherrevisions.update(name='Changed')
+        newer = Changeset.objects.create(indexer=any_indexer,
+                                         state=states.OPEN, approver=editor,
+                                         change_type=CTYPES['issue'])
+        IssueRevision.clone(data_object=any_added_issue, changeset=newer)
+        Changeset.objects.filter(id=newer.id).update(created=old)
+        newer.issuerevisions.update(modified=old)
+
+        responses = _behind_held_row(
+          editor, _tick_away(editor),
+          lambda: sweeper.get(reverse('clear_issues')))
+
+        assert [response.status_code for response in responses] == [302, 200]
+        assert Indexer.objects.get(user=editor).is_away is True
+        older.refresh_from_db()
+        assert (older.state, older.approver) == (
+          (states.REVIEWING, editor) if mentoring else (states.PENDING, None))
+        newer.refresh_from_db()
+        assert (newer.state, newer.approver) == (states.DISCARDED, None)
+        older.discard(indexer)
+
+
+@pytest.mark.django_db
+def test_the_mentor_page_leads_to_the_changes_it_gave(any_country):
+    """
+    An editor who takes on a new indexer from the mentor page goes to
+    the changes under their review if they got changes of the indexer,
+    and back to the page they came from if there were none.
+    """
+    taking_on = _client(_editor('mentor', any_country))
+    mentee, changes = _new_indexer_with_pending('mentee', any_country)
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert response.status_code == 302
+    assert response.url == reverse('reviewing')
+    for change in changes:
+        change.refresh_from_db()
+        assert change.state == states.REVIEWING
+
+    mentee = User.objects.create_user('no_changes', password='no_changes')
+    Indexer.objects.create(user=mentee, country=any_country, is_new=True)
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert response.status_code == 302
+    assert response.url == page
+
 
 @pytest.mark.django_db
 def test_adding_points_leaves_the_other_columns(any_indexer):
@@ -164,6 +318,58 @@ def test_the_queue_keeps_an_existing_mentor(any_added_publisher, any_country):
 
 
 @pytest.mark.django_db
+def test_the_queue_makes_no_mentor_once_not_new(any_added_publisher,
+                                                any_country):
+    """
+    An indexer who stops being new after the queue has read them as new,
+    by another request, gets no mentor, and their changes stay pending.
+    """
+    mentee, changes = _new_indexer_with_pending('mentee', any_country)
+    assigned = _open_change(mentee, any_added_publisher)
+    Changeset.objects.filter(id=assigned.id).update(state=states.PENDING)
+    assign = Changeset.assign
+
+    def assign_then_not_new(changeset, *args, **kwargs):
+        """Read the indexer as new, then commit them as not new."""
+        if changeset.id == assigned.id:
+            assert changeset.indexer.indexer.is_new
+            Indexer.objects.filter(user=mentee).update(is_new=False)
+        return assign(changeset, *args, **kwargs)
+
+    with mock.patch.object(Changeset, 'assign', assign_then_not_new):
+        response = _client(_editor('editor', any_country)).post(
+          reverse('assign', kwargs={'id': assigned.id}), {'comments': ''})
+
+    assert response.status_code < 500
+    assert Indexer.objects.get(user=mentee).mentor is None
+    changes[0].refresh_from_db()
+    assert changes[0].state == states.PENDING
+
+
+@pytest.mark.django_db
+def test_the_mentor_page_makes_no_mentor_once_not_new(any_country):
+    """
+    An indexer who is no longer new when an editor sends the mentor
+    page, shown while they were new, gets no mentor, their changes stay
+    pending, and the page says that they need no mentor.
+    """
+    mentee, changes = _new_indexer_with_pending('mentee', any_country)
+    taking_on = _client(_editor('editor', any_country))
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+    assert b'Mentor this Indexer' in taking_on.get(page).content
+    Indexer.objects.filter(user=mentee).update(is_new=False)
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert Indexer.objects.get(user=mentee).mentor is None
+    for change in changes:
+        change.refresh_from_db()
+        assert change.state == states.PENDING
+    assert response.status_code == 200
+    assert b'This Indexer does not require a Mentor' in response.content
+
+
+@pytest.mark.django_db
 def test_a_change_no_longer_pending_is_left_alone(any_indexer, any_country):
     """A change that stopped being pending after the list is not assigned."""
     mentor = _editor('mentor', any_country)
@@ -188,6 +394,18 @@ def _editor(name, country):
         editor.user_permissions.add(Permission.objects.get(
           codename=codename, content_type__app_label='indexer'))
     return editor
+
+
+def _tick_away(editor):
+    """A call that sends the profile page of editor with the box ticked."""
+    client = _client(editor)
+    return lambda: client.post(
+      reverse('edit_profile', kwargs={'user_id': editor.id}),
+      {'email': 'editor@example.com', 'first_name': 'Some',
+       'last_name': 'Editor', 'country': editor.indexer.country_id,
+       'seen_privacy_policy': 'on', 'issue_detail': 1, 'cache_size': 3,
+       'variant_threshold': 6, 'reprint_threshold': 5, 'items_per_page': -1,
+       'is_away': 'on'})
 
 
 def _new_indexer_with_pending(name, country):
@@ -237,8 +455,9 @@ def _assert_one_state_change(changeset, state):
 
 def _behind_held_row(row, *calls):
     """
-    Hold row, start calls in threads, release it once each of them waits
-    for it, and return their results.
+    Hold row, start calls in threads, each once the one before it waits,
+    release row once all of them wait, and return their results.  A call
+    waits for row, or for a change that another call holds.
     """
     held, release = threading.Event(), threading.Event()
     holder = threading.Thread(target=_hold, args=(row, held, release))
@@ -248,9 +467,11 @@ def _behind_held_row(row, *calls):
     threads = [threading.Thread(target=_run, args=(results, index, call))
                for index, call in enumerate(calls)]
     try:
-        for thread in threads:
+        for count, thread in enumerate(threads, 1):
             thread.start()
-        _wait_for_lock_waits(type(row)._meta.db_table, len(calls))
+            wait_for_lock_waits(type(row)._meta.db_table, count,
+                                other=None if isinstance(row, Changeset)
+                                else Changeset._meta.db_table)
     finally:
         release.set()
         holder.join(30)
@@ -308,24 +529,3 @@ def _run(results, index, call):
         results[index] = error
     finally:
         connections.close_all()
-
-
-def _wait_for_lock_waits(table, count, timeout=30):
-    """
-    Wait until count transactions wait for a lock on a row of table, as
-    the server shows it.
-    """
-    end = time.monotonic() + timeout
-    with connection.cursor() as cursor:
-        while time.monotonic() < end:
-            cursor.execute(
-              'SELECT COUNT(*) FROM performance_schema.data_lock_waits w '
-              'JOIN performance_schema.data_locks l '
-              'ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID '
-              'WHERE l.OBJECT_SCHEMA = DATABASE() AND l.OBJECT_NAME = %s',
-              [table])
-            if cursor.fetchone()[0] >= count:
-                return
-            time.sleep(0.05)
-    raise AssertionError('fewer than %d transactions wait for %s'
-                         % (count, table))

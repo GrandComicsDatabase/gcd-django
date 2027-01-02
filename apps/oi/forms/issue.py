@@ -20,7 +20,7 @@ from .support import (GENERIC_ERROR_MESSAGE, ISSUE_HELP_LINKS,
                       KeywordBaseForm,
                       _set_help_labels, _init_no_isbn, _init_no_barcode,
                       _get_comments_form_field, _clean_keywords,
-                      _strip_list,
+                      _strip_list, _set_title_case_button,
                       HiddenInputWithHelp, PageCountInput)
 
 from apps.oi.models import CTYPES, IssueRevision, IssueCreditRevision, \
@@ -109,6 +109,7 @@ def get_issue_revision_form(publisher, series=None, revision=None,
 
         def __init__(self, *args, **kwargs):
             super(RuntimeIssueRevisionForm, self).__init__(*args, **kwargs)
+            _set_title_case_button(self, series.language)
             self.fields['indicia_publisher'].queryset = \
                 series.publisher.active_indicia_publishers_no_pending()
             position = self.helper['editing'].slice[0].positions[0]
@@ -325,6 +326,14 @@ def get_issue_revision_form(publisher, series=None, revision=None,
                             'A cover scan exists for this variant. Before '
                             'changing the variant cover status please first '
                             'delete the cover scan in a separate change.')
+
+                    if revision.changeset.change_type == CTYPES['variant_add']:
+                        if revision.changeset.coverrevisions.filter(
+                          issue=revision.variant_of, deleted=False).exists():
+                            raise forms.ValidationError(
+                              'A cover move exists for this variant. Before '
+                              'setting the variant cover status to "No '
+                              'Difference" please first undo the cover move.')
 
             if cd['no_title'] and cd['title']:
                 raise forms.ValidationError(
@@ -636,6 +645,9 @@ class IssueRevisionForm(KeywordBaseForm):
         }
         labels = ISSUE_LABELS
         help_texts = ISSUE_HELP_TEXTS
+
+    class Media:
+        js = ('js/oi/title_case.js',)
 
     def __init__(self, *args, **kwargs):
         super(IssueRevisionForm, self).__init__(*args, **kwargs)

@@ -23,6 +23,6 @@
   <a href="{{ series.get_absolute_url }}covers">Cover Gallery</a>
 </div>
 
-{% include "gcd/bits/status_tables.html" %}
+{% include "gcd/bits/status_tables.html" with index_status_issues=series.active_base_issues %}
 
 {% endblock %}

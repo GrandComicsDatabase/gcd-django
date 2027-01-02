@@ -1,8 +1,16 @@
+import secrets
+
+from django.forms import BooleanField
 from django.forms import ModelForm, Form, ChoiceField, Select, RadioSelect, \
-                         ValidationError
+                         ValidationError, ModelChoiceField
+from django.db.models import Q
+from django.utils.translation import gettext_lazy
+
+from apps.gcd.models import Issue
 from apps.mycomics.models import Collector, Collection, CollectionItem, \
                                  Location, PurchaseLocation, ConditionGrade, \
-                                 ReadingOrder, ReadingOrderItem
+                                 ReadingOrder, ReadingOrderItem, \
+                                 variant_label
 from apps.gcd.models.story import STORY_TYPES
 
 
@@ -31,9 +39,19 @@ class CollectionForm(ModelForm):
           choices=((True, "comic is for sale"),
                    (False, "comic is not for sale"))), }
 
+    shared = BooleanField(
+      required=False,
+      label=gettext_lazy(
+        "Collection can be viewed by anyone with its secret link"),
+      help_text=gettext_lazy(
+        "The link is at the bottom of the collection page. Unchecking "
+        "it withdraws the link, checking it again makes a new link."))
+    field_order = ['name', 'description', 'keywords', 'public', 'shared']
+
     def __init__(self, *args, **kwargs):
         super(CollectionForm, self).__init__(*args, **kwargs)
         instance = kwargs['instance']
+        self.fields['shared'].initial = bool(instance.share_key)
         self.fields['location_default'].queryset = \
             instance.collector.location_set.all()
         self.fields['purchase_location_default'].queryset = \
@@ -62,6 +80,17 @@ class CollectionForm(ModelForm):
                                   '"Show purchase location" needs to be '
                                   'activated.')
 
+    def save(self, commit=True):
+        """
+        Creates the key of the secret link when the box is checked and drops
+        it when the box is unchecked, so the withdrawn link stops working.
+        """
+        if not self.cleaned_data['shared']:
+            self.instance.share_key = ''
+        elif not self.instance.share_key:
+            self.instance.share_key = secrets.token_urlsafe(32)
+        return super(CollectionForm, self).save(commit)
+
 
 class LocationForm(ModelForm):
     class Meta:
@@ -75,17 +104,41 @@ class PurchaseLocationForm(ModelForm):
         exclude = ('user',)
 
 
+class IssueVariantField(ModelChoiceField):
+    """The issue of an item, chosen among its base issue and variants."""
+
+    def label_from_instance(self, obj):
+        """Return the label of the issue among the variants."""
+        return variant_label(obj)
+
+
 class CollectionItemForm(ModelForm):
     class Meta:
         model = CollectionItem
-        exclude = ('collections', 'issue', 'acquisition_date', 'sell_date')
-        widgets = {'own': Select(choices=((None, "---"),
+        exclude = ('collections', 'acquisition_date', 'sell_date')
+        field_classes = {'issue': IssueVariantField}
+        widgets = {'issue': Select(attrs={'class': 'w-full'}),
+                   'own': Select(choices=((None, "---"),
                                           (True, "I own this comic."),
                                           (False, "I want this comic."))), }
 
     def __init__(self, user, *args, **kwargs):
         super(CollectionItemForm, self).__init__(*args, **kwargs)
         instance = kwargs['instance']
+        # The item can be moved to the base issue or one of its variants.
+        # Each of the three conditions is an index lookup; the issues come
+        # with what their labels read, so the queries do not grow with them.
+        issue = instance.issue
+        base_id = issue.variant_of_id or issue.id
+        issues = Issue.objects.filter(
+          Q(id=issue.id) | Q(id=base_id, deleted=False) |
+          Q(variant_of_id=base_id, deleted=False))
+        if issues.count() > 1:
+            self.fields['issue'].queryset = issues.select_related(
+              'series', 'variant_of')
+            self.fields['issue'].empty_label = None
+        else:
+            self.fields.pop('issue')
         # This generates a query for each check. If problematic these can be
         # avoided by going to python for the checks on an evaluated collections
         collections = instance.collections.all()

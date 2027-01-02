@@ -5,7 +5,6 @@ from django.db import models
 from django.conf import settings
 from django.db.models import F
 import django.urls as urlresolvers
-from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
 
@@ -17,15 +16,9 @@ from apps.stddata.models import Country
 from .gcddata import GcdData, GcdLink
 from .image import Image
 from .support_tables import render_publisher, TW_COLUMN_ALIGN_RIGHT, \
-                            DailyChangesTable
+                            DailyChangesTable, UncertainColumn, \
+                            _display_year
 from .datasource import ExternalLink
-
-
-def _display_year(year, flag):
-    if year:
-        return str(year) + (' ?' if flag else '')
-    else:
-        return '?'
 
 
 class BasePublisher(GcdData):
@@ -81,9 +74,14 @@ class BasePublisher(GcdData):
 
 class Publisher(BasePublisher):
     class Meta:
-        ordering = ['name']
+        ordering = ['sort_name', 'year_began']
         app_label = 'gcd'
 
+    # The name without its leading article, for the sorted lists of the
+    # site.  serialize=False keeps it out of the API, whose serializer
+    # takes every serializable field, and out of dumpdata.
+    sort_name = models.CharField(max_length=255, db_index=True, default='',
+                                 serialize=False)
     country = models.ForeignKey(Country, on_delete=models.CASCADE)
 
     # Cached counts.
@@ -295,15 +293,30 @@ class Brand(BasePublisher):
     generic = models.BooleanField(default=False)
     image_resources = GenericRelation(Image)
 
+    @staticmethod
+    def emblem_prefetch():
+        """
+        Return the prefetch of the image of each emblem of a list.
+
+        The emblems of a list that prefetches it show their images
+        without a query each.
+        """
+        return models.Prefetch(
+          'image_resources', to_attr='emblem_images',
+          queryset=Image.objects.filter(type__id=3, deleted=False))
+
     @property
     def emblem(self):
-        img = Image.objects.filter(
-          object_id=self.id, deleted=False,
-          content_type=ContentType.objects.get_for_model(self), type__id=3)
-        if img:
-            return img.get()
-        else:
-            return None
+        """
+        Return the image of the emblem, or None.
+
+        From the prefetch of emblem_prefetch if the list has it, else
+        with a query that reads only that image.
+        """
+        if hasattr(self, 'emblem_images'):
+            images = self.emblem_images
+            return images[0] if images else None
+        return self.image_resources.filter(type__id=3, deleted=False).first()
 
     def has_dependents(self):
         return bool(self.issue_count or
@@ -477,8 +490,8 @@ class IndiciaPrinter(BasePublisher):
 
 class PublisherBaseTable(tables.Table):
     name = tables.Column()
-    year_began = tables.Column(verbose_name='Began')
-    year_ended = tables.Column(verbose_name='Ended')
+    year_began = UncertainColumn(verbose_name='Began')
+    year_ended = UncertainColumn(verbose_name='Ended')
     issue_count = tables.Column(verbose_name='Issues',
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
@@ -520,6 +533,13 @@ class PublisherSearchTable(PublisherBaseTable):
       initial_sort_descending=True,
       attrs={'td': {'class':
                     TW_COLUMN_ALIGN_RIGHT}})
+
+    def order_name(self, query_set, is_descending):
+        """Sort by the name without its leading article."""
+        direction = '-' if is_descending else ''
+        query_set = query_set.order_by(direction + 'sort_name',
+                                       'year_began')
+        return (query_set, True)
 
     def render_brand_count(self, value, record):
         return mark_safe('<a href="%sbrands/">%d</a>' %

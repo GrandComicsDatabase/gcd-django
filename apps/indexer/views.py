@@ -28,6 +28,7 @@ from django.contrib.auth import update_session_auth_hash
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.translation import gettext as _
+from django.views.decorators.debug import sensitive_post_parameters
 
 from django_contact_form.views import ContactFormView
 
@@ -35,7 +36,6 @@ from apps.indexer.models import Indexer, Error
 from apps.indexer.forms import ProfileForm, RegistrationForm, \
                                LongUsernameAuthenticationForm
 
-from apps.oi import states
 from apps.mycomics.models import Collector
 
 from .forms import UserContactForm
@@ -117,6 +117,7 @@ def error_view(request, error_text=''):
     return render(request, 'indexer/error.html', {'error_text': error_text})
 
 
+@sensitive_post_parameters('password')
 def login(request, template_name, landing_view='default_profile'):
     """
     Do some pre-checking before handing off to the standard login view.
@@ -189,6 +190,7 @@ def logout(request):
                         'Cannot logout because you are not logged in.')
 
 
+@sensitive_post_parameters('password', 'confirm_password')
 def register(request):
     """
     Handle the registration form.
@@ -503,6 +505,8 @@ thanks,
           'this was done in error.')
 
 
+@sensitive_post_parameters('old_password', 'new_password',
+                           'confirm_new_password')
 def profile(request, user_id=None, edit=False):
     """
     View method to display (with this method) or edit (using the
@@ -549,7 +553,8 @@ def profile(request, user_id=None, edit=False):
               'variant_threshold': profile_user.indexer.variant_threshold,
               'reprint_threshold': profile_user.indexer.reprint_threshold,
               'items_per_page': profile_user.indexer.items_per_page,
-            })
+              'is_away': profile_user.indexer.is_away,
+            }, editor=request.user.has_perm('indexer.can_approve'))
             context['form'] = form
         else:
             return render_error(
@@ -571,7 +576,8 @@ def update_profile(request, user_id=None):
         return render_error(request, 'You may only edit your own profile.')
 
     errors = []
-    form = ProfileForm(request.POST)
+    form = ProfileForm(request.POST,
+                       editor=request.user.has_perm('indexer.can_approve'))
     if not form.is_valid():
         return render(request, 'indexer/profile.html', {'form': form})
 
@@ -595,6 +601,9 @@ def update_profile(request, user_id=None):
         return render(request, 'indexer/profile.html', {'form': form,
                                                         'error_list': errors})
 
+    if form.cleaned_data.get('is_away') and not request.user.indexer.is_away:
+        request.user.indexer.release_reviews()
+
     request.user.first_name = form.cleaned_data['first_name']
     request.user.last_name = form.cleaned_data['last_name']
     request.user.email = form.cleaned_data['email']
@@ -603,7 +612,8 @@ def update_profile(request, user_id=None):
     request.user.save()
     update_session_auth_hash(request, request.user)
 
-    indexer = request.user.indexer
+    # Without the points, which a change closed meanwhile may have added.
+    indexer = Indexer.objects.defer('imps').get(user=request.user)
     indexer.notify_on_approve = form.cleaned_data['notify_on_approve']
     indexer.collapse_compare_view = form.cleaned_data['collapse_compare_view']
     indexer.show_wiki_links = form.cleaned_data['show_wiki_links']
@@ -621,6 +631,8 @@ def update_profile(request, user_id=None):
     indexer.variant_threshold = form.cleaned_data['variant_threshold']
     indexer.reprint_threshold = form.cleaned_data['reprint_threshold']
     indexer.items_per_page = form.cleaned_data['items_per_page']
+    if 'is_away' in form.cleaned_data:
+        indexer.is_away = form.cleaned_data['is_away']
     indexer.save()
 
     return HttpResponseRedirect(
@@ -642,13 +654,14 @@ def mentor(request, user_id):
 
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
-    # One statement, so that of two editors only one becomes the mentor.
+    # One statement, so that of two editors only one becomes the mentor,
+    # and only of an indexer who is still new.
     if request.method == 'POST' and Indexer.objects.filter(
+      is_new=True,
       id=indexer.id, mentor__isnull=True).update(mentor=request.user):
-        pending = user.changesets.filter(state=states.PENDING)
-        indexer.assign_pending_changes(request.user)
+        assigned = indexer.assign_pending_changes(request.user)
 
-        if pending.count():
+        if assigned:
             return HttpResponseRedirect(urlresolvers.reverse('reviewing'))
 
         # I kinda assume the HTTP_REFERER is always present, but just in case
@@ -656,7 +669,7 @@ def mentor(request, user_id):
             return HttpResponseRedirect(request.META['HTTP_REFERER'])
 
     indexer.refresh_from_db()
-    return render(request, 'indexer/mentor.html', {'user': user,
+    return render(request, 'indexer/mentor.html', {'profile_user': user,
                                                    'indexer': indexer})
 
 
