@@ -281,7 +281,9 @@ class Issue(GcdData):
         return self.indicia_printer.all()
 
     def active_code_numbers(self):
-        return self.code_number.filter(deleted=False)
+        """The code numbers, for Issue Data each read with its type."""
+        return self.code_number.filter(deleted=False)\
+                   .select_related('number_type').order_by('id')
 
     def get_cover_sequence(self):
         """
