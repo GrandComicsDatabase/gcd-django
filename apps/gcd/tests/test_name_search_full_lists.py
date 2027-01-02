@@ -676,51 +676,6 @@ def test_the_file_of_many_characters(client, member, file_limit, sort,
     assert _reads_whole_tables(reads) is (file_limit == 1)
 
 
-@pytest.mark.parametrize('sort', ('name', '-year_first_published'))
-def test_a_page_of_many_characters(client, db, file_limit, sort):
-    """
-    A page with more rows than the limit reads the tables whole too.
-
-    The number of rows comes from the address; the rows are equal.
-    """
-    one = _character('Same Name', issues=1, year=1950)
-    two = _character('Same Name', issues=2, year=1950)
-    query = {'sort': sort, 'per_page': 50}
-
-    rows = _cells(client, CHARACTERS, **query)
-    reads = _read_stories(_queries(client, CHARACTERS, **query))
-
-    assert [(row[-1], row[-2]) for row in rows] == [
-        (two.id, '2'), (one.id, '1')]
-    assert _reads_whole_tables(reads) is (file_limit == 1)
-
-
-@pytest.mark.parametrize(('number', 'page', 'per_page', 'whole'), (
-    (150, 1, 60, True), (150, 2, 60, True),
-    # the last page has 41 rows
-    (101, 2, 60, False),
-    (101, 2, 40, False)))
-def test_the_rows_of_the_page_count_for_the_limit(
-        client, db, monkeypatch, number, page, per_page, whole):
-    """
-    The limit is 50 rows, those of the page and the one that follows it.
-
-    Only the paginator asks for the number of rows of a short page.
-    """
-    monkeypatch.setattr('apps.gcd.models.support_tables.MAX_ROWS_BY_ID', 50)
-    ids = _characters('Same Name', number)
-    query = {'sort': 'name', 'page': page, 'per_page': per_page}
-
-    rows = _ids(client, CHARACTERS, **query)
-    queries = _queries(client, CHARACTERS, **query)
-    counts = [sql for sql in queries if sql.startswith('SELECT COUNT(*)') and
-              'FROM `gcd_character`' in sql]
-
-    assert rows == ids[(page - 1) * per_page:page * per_page]
-    assert _reads_whole_tables(_read_stories(queries)) is whole
-    assert len(counts) == (1 if per_page < 50 else 2)
-
-
 def test_the_names_of_many_creators_are_not_sorted(client, member, two_names,
                                                    monkeypatch):
     """Their ids say which credits count, in any order."""

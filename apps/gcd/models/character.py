@@ -862,14 +862,6 @@ class _CharactersWithIssues(SortedRows):
         super().__init__(query_set)
         self.count_all = count_all
 
-    def is_long(self, rows):
-        """Tell if a slice has too many rows to count them by their ids."""
-        limit = support_tables.MAX_ROWS_BY_ID
-        # a page of the usual length does not ask for the number of rows
-        if rows != slice(None) and rows.stop - rows.start <= limit:
-            return False
-        return len(range(self.query_set.count())[rows]) > limit
-
     def issue_count(self, rows):
         """Return the number of issues that sorts and fills a slice."""
         if self.count_all or rows == slice(None):
@@ -879,20 +871,21 @@ class _CharactersWithIssues(SortedRows):
         return Case(When(sort_name__in=names, then=_issues_of_row()),
                     default=0)
 
-    def count_in_whole_tables(self, rows):
-        """Return the sorted ids of a long slice, with their issues."""
+    def count_in_whole_tables(self):
+        """Return the sorted ids of a long file, with their issues."""
         counted = self.query_set.annotate(issue_count=Count(
           'character_names__storycharacter__story__issue',
           filter=Q(character_names__storycharacter__deleted=False),
           distinct=True))
         with support_tables.read_whole_tables(
               'gcd_story_character', 'gcd_story PRIMARY'):
-            return dict(counted.values_list('pk', 'issue_count')[rows])
+            return dict(counted.values_list('pk', 'issue_count'))
 
     def __getitem__(self, rows):
         """Return a slice of the characters."""
-        if self.is_long(rows):
-            issues = self.count_in_whole_tables(rows)
+        if (rows == slice(None) and
+                self.query_set.count() > support_tables.MAX_ROWS_BY_ID):
+            issues = self.count_in_whole_tables()
         else:
             counted = self.query_set.annotate(
               issue_count=self.issue_count(rows))

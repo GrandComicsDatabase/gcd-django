@@ -196,8 +196,8 @@ class SortedRows:
         return iter(self[:])
 
 
-# A file or a page with more rows than this reads the tables of their
-# credits or appearances whole: to look up each by its id takes longer.
+# A file with more rows than this reads the tables of their credits or
+# appearances whole: to look up each of these by its id takes longer.
 MAX_ROWS_BY_ID = 10000
 
 
