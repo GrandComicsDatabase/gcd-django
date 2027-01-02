@@ -2,8 +2,9 @@
 """Tests of the lists of creators and characters found by name.
 
 Without a text the lists hold all creators or characters. A page reads
-the credits or appearances of its own rows only; the rows, their order
-and their numbers are the ones of the whole list.
+the credits or appearances of its own rows only, except in the orders by
+issues and by first credit, which read those of the whole list; the rows,
+their order and their numbers are the ones of the whole list.
 """
 
 import csv
@@ -992,6 +993,21 @@ def test_a_short_list_after_a_long_one(client, four_creators,
     """A long list does not take the sorts from the next list."""
     assert 'Issues' not in _links(client, address)
     assert 'Issues' in _links(client, address + 'b c/')
+
+
+def test_a_text_that_finds_few_creators_keeps_the_sorts(
+        client, four_creators, limit_of_three, engine):
+    """The credits of the creators found count, not those of all creators."""
+    address = CREATORS + 'b creator/'
+
+    assert _links(client, address) == [
+        'Creator Name', 'Date of Birth', 'First Credit', 'Issues']
+    assert TOO_LONG not in client.get(address).content.decode()
+
+    # a text that finds all four creators gives a long list
+    address = CREATORS + 'creator/'
+    assert _links(client, address) == ['Creator Name', 'Date of Birth']
+    assert CREATORS_TOO_LONG in client.get(address).content.decode()
 
 
 @pytest.mark.parametrize(('address', 'sort'), (
