@@ -10,9 +10,10 @@ from apps.gcd.models import Story, Issue, Series, Reprint
 
 def test_reprint_model_exposes_api_v2_browse_index():
     index_map = {index.name: index.fields for index in Reprint._meta.indexes}
-    assert index_map['gcd_reprint_v2_browse_idx'] == [
-        'origin_issue', 'target_issue', 'id',
+    assert index_map.get('gcd_reprint_v2_list_idx') == [
+        'origin_issue', 'target_issue', 'id', 'created',
     ]
+    assert index_map.get('gcd_reprint_v2_created_idx') == ['created', 'id']
 
 
 @pytest.fixture

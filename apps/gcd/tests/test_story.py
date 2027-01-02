@@ -21,8 +21,11 @@ def test_stat_counts(is_comics, deleted):
 
 def test_story_model_exposes_api_v2_browse_and_modified_indexes():
     index_map = {index.name: index.fields for index in Story._meta.indexes}
-    assert index_map['gcd_story_v2_browse_idx'] == [
-        'deleted', 'issue', 'sequence_number', 'id',
+    assert index_map.get('gcd_story_v2_list_idx') == [
+        'deleted', 'issue', 'sequence_number', 'id', 'created', 'type',
+    ]
+    assert index_map.get('gcd_story_v2_created_idx') == [
+        'deleted', 'created', 'id',
     ]
     assert index_map['gcd_story_v2_modified_idx'] == [
         'deleted', 'modified', 'id',

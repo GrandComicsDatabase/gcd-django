@@ -3,12 +3,14 @@
 
 """Performance tests for reprint endpoints."""
 
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from apps.api_v2 import pagination
 from apps.gcd.models import Reprint, Story, StoryType
 
 
@@ -100,7 +102,7 @@ def test_reprint_list_query_count(api_client, issue):
         response = api_client.get(reverse('api-v2-reprint-list'))
 
     assert response.status_code == 200
-    assert len(context) == 3
+    assert len(context) == 4
 
 
 def test_reprint_detail_query_count(api_client, issue):
@@ -121,3 +123,78 @@ def test_reprint_detail_query_count(api_client, issue):
 
     assert response.status_code == 200
     assert len(context) == 2
+
+
+def test_reprint_list_reads_the_ids_of_the_page_first(api_client, issue):
+    """The reprint list finds its page by id, from an index alone."""
+    target_issue = _create_issue(issue.series, number='2', sort_code=2)
+    origin = _create_story(issue, title='Original Story', sequence_number=1)
+    for number in (1, 2):
+        target = _create_story(
+            target_issue,
+            title='Target Story',
+            sequence_number=number,
+        )
+        _create_reprint(origin, target)
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get(reverse('api-v2-reprint-list'))
+
+    assert response.status_code == 200
+    pages = [
+        query['sql']
+        for query in context
+        if 'ORDER BY `gcd_reprint`.`origin_issue_id`' in query['sql']
+        and 'LIMIT' in query['sql']
+    ]
+    assert len(pages) == 1
+    columns = pages[0].split(' FROM ')[0]
+    assert '`gcd_reprint`.`id`' in columns
+    assert columns.count('`gcd_reprint`.') == 1
+    assert ',' not in columns
+
+
+def test_reprint_walk_by_created_stays_between_its_ids(
+    api_client, issue, monkeypatch
+):
+    """A walk by ``created`` reads no reprint outside the ids it can give."""
+    monkeypatch.setattr(pagination, 'CURSOR_NEAR_IDS', 1, raising=False)
+    target_issue = _create_issue(issue.series, number='2', sort_code=2)
+    origin = _create_story(issue, title='Original Story', sequence_number=1)
+    targets = [
+        _create_story(
+            target_issue,
+            title='Target Story',
+            sequence_number=number,
+        )
+        for number in range(1, 7)
+    ]
+    rows = [_create_reprint(origin, target) for target in targets]
+    Reprint.objects.update(created=datetime(2020, 1, 1, tzinfo=UTC))
+    wanted = [rows[2].id, rows[3].id]
+    Reprint.objects.filter(id__in=wanted).update(
+        created=datetime(2026, 6, 1, tzinfo=UTC)
+    )
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get(
+            reverse('api-v2-reprint-list'),
+            {'created__gte': '2026-01-01', 'cursor': ''},
+        )
+
+    assert [row['id'] for row in response.data['results']] == wanted
+    statements = [query['sql'] for query in context]
+    bounds = [
+        sql
+        for sql in statements
+        if 'MIN(`gcd_reprint`.`id`)' in sql
+        and 'MAX(`gcd_reprint`.`id`)' in sql
+    ]
+    assert len(bounds) == 1
+    pages = [
+        sql
+        for sql in statements
+        if 'ORDER BY `gcd_reprint`.`id` ASC LIMIT' in sql
+    ]
+    first, last = wanted
+    assert f'`gcd_reprint`.`id` BETWEEN {first} AND {last}' in pages[-1]

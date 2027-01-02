@@ -107,11 +107,14 @@ def test_issue_model_exposes_api_v2_indexes():
     assert index_map['gcd_issue_v2_modified_idx'] == [
         'deleted', 'modified', 'id',
     ]
-    assert index_map['gcd_issue_v2_browse_idx'] == [
-        'deleted', 'series', 'sort_code', 'id',
+    assert index_map.get('gcd_issue_v2_list_idx') == [
+        'deleted', 'series', 'sort_code', 'id', 'created',
     ]
-    assert index_map['gcd_issue_v2_variant_idx'] == [
-        'deleted', 'variant_of', 'sort_code', 'id',
+    assert index_map.get('gcd_issue_v2_variant_list_idx') == [
+        'deleted', 'variant_of', 'sort_code', 'id', 'created',
+    ]
+    assert index_map.get('gcd_issue_v2_created_idx') == [
+        'deleted', 'created', 'id',
     ]
 
 

@@ -3,12 +3,14 @@
 
 """Performance tests for story endpoints."""
 
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from apps.api_v2 import pagination
 from apps.gcd.models import (
     CREDIT_TYPES,
     Character,
@@ -263,7 +265,7 @@ def test_story_list_query_count(api_client, issue):
         response = api_client.get(reverse('api-v2-story-list'))
 
     assert response.status_code == 200
-    assert len(context) == 3
+    assert len(context) == 4
 
 
 def test_story_detail_query_count(api_client, issue):
@@ -278,3 +280,63 @@ def test_story_detail_query_count(api_client, issue):
 
     assert response.status_code == 200
     assert len(context) == 9
+
+
+def test_story_list_reads_the_ids_of_the_page_first(api_client, issue):
+    """The story list finds its page by id, from an index alone."""
+    _create_story(issue, title='Lead Story', sequence_number=1)
+    _create_story(issue, title='Backup Story', sequence_number=2)
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get(reverse('api-v2-story-list'))
+
+    assert response.status_code == 200
+    pages = [
+        query['sql']
+        for query in context
+        if 'ORDER BY `gcd_story`.`issue_id`' in query['sql']
+        and 'LIMIT' in query['sql']
+    ]
+    assert len(pages) == 1
+    columns = pages[0].split(' FROM ')[0]
+    assert '`gcd_story`.`id`' in columns
+    assert columns.count('`gcd_story`.') == 1
+    assert ',' not in columns
+
+
+def test_story_walk_by_created_stays_between_its_ids(
+    api_client, issue, monkeypatch
+):
+    """A walk by ``created`` reads no story outside the ids it can give."""
+    monkeypatch.setattr(pagination, 'CURSOR_NEAR_IDS', 1, raising=False)
+    rows = [
+        _create_story(issue, title='Story', sequence_number=number)
+        for number in range(1, 7)
+    ]
+    Story.objects.update(created=datetime(2020, 1, 1, tzinfo=UTC))
+    wanted = [rows[2].id, rows[3].id]
+    Story.objects.filter(id__in=wanted).update(
+        created=datetime(2026, 6, 1, tzinfo=UTC)
+    )
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get(
+            reverse('api-v2-story-list'),
+            {'created__gte': '2026-01-01', 'cursor': ''},
+        )
+
+    assert [row['id'] for row in response.data['results']] == wanted
+    statements = [query['sql'] for query in context]
+    bounds = [
+        sql
+        for sql in statements
+        if 'MIN(`gcd_story`.`id`)' in sql and 'MAX(`gcd_story`.`id`)' in sql
+    ]
+    assert len(bounds) == 1
+    pages = [
+        sql
+        for sql in statements
+        if 'ORDER BY `gcd_story`.`id` ASC LIMIT' in sql
+    ]
+    first, last = wanted
+    assert f'`gcd_story`.`id` BETWEEN {first} AND {last}' in pages[-1]

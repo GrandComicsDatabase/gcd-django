@@ -12,6 +12,7 @@ queryset evaluation.
 
 import hashlib
 
+from django.db.models import Max
 from rest_framework_condition import etag, last_modified
 from rest_framework_condition.decorators import condition
 
@@ -48,7 +49,9 @@ def pk_is_valid(model, pk):
     return True
 
 
-def make_last_modified(model, *, soft_delete=True, queryset_getter=None):
+def make_last_modified(
+    model, *, soft_delete=True, queryset_getter=None, aggregate_params=()
+):
     """Return a ``last_modified(request, pk=None, **kwargs)`` callable.
 
     Detail (``pk`` provided) returns the row's ``modified`` timestamp,
@@ -64,6 +67,10 @@ def make_last_modified(model, *, soft_delete=True, queryset_getter=None):
     result set instead of the entire table. The callable receives the
     same ``request`` / ``pk`` / ``**kwargs`` the conditional decorator
     passes to the generated function and must return a queryset.
+
+    ``aggregate_params`` names the list filters that leave few rows, such
+    as the issues of one series. With one of them in the request the
+    timestamp is read from those rows, not from the ``modified`` index.
     """
 
     def _last_modified(request, pk=None, **kwargs):
@@ -83,6 +90,8 @@ def make_last_modified(model, *, soft_delete=True, queryset_getter=None):
             latest = (
                 qs.filter(pk=pk).values_list('modified', flat=True).first()
             )
+        elif any(request.GET.get(name) for name in aggregate_params):
+            latest = qs.aggregate(latest=Max('modified'))['latest']
         else:
             # Use the indexed modified column directly instead of an
             # aggregate scan so broad list endpoints stay cheap on the
@@ -99,7 +108,9 @@ def make_last_modified(model, *, soft_delete=True, queryset_getter=None):
     return _last_modified
 
 
-def make_etag(model, *, soft_delete=True, queryset_getter=None):
+def make_etag(
+    model, *, soft_delete=True, queryset_getter=None, aggregate_params=()
+):
     """Return an ``etag(request, pk=None, **kwargs)`` callable.
 
     The ETag is derived from the request path plus the latest modified
@@ -112,6 +123,7 @@ def make_etag(model, *, soft_delete=True, queryset_getter=None):
         model,
         soft_delete=soft_delete,
         queryset_getter=queryset_getter,
+        aggregate_params=aggregate_params,
     )
 
     def _etag(request, pk=None, **kwargs):
