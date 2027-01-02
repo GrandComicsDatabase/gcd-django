@@ -1,3 +1,4 @@
+from django.db import connection
 from django.db.models import Case, CharField, DecimalField, F, Func, \
                              Value, When
 from django.db.models.functions import Cast, Coalesce, Length, LPad, \
@@ -149,6 +150,121 @@ class UncertainColumn(tables.Column):
     def value(self, value):
         """Return the cell of a download."""
         return value
+
+
+class SortedRows:
+    """
+    The rows of a table in the order of a sort, read when they are shown.
+
+    A page reads the ids of its rows first and then only these rows, so
+    the database does not sort every row in its whole width. A subclass
+    adds the counts of the rows it reads, so a list is found, counted, and
+    sorted by the other columns, without them.
+    """
+
+    def __init__(self, query_set):
+        """
+        Keep the sorted rows.
+
+        The id ends the sort, so equal rows do not change their page.
+        """
+        self.query_set = query_set.order_by(*query_set.query.order_by, 'id')
+        # the ids of all rows, if the sort of a subclass reads them
+        self.ids = None
+
+    def order_by(self, *fields):
+        """Return the rows in a new order, for the next sort."""
+        return self.query_set.order_by(*fields)
+
+    def sorted_ids(self, rows):
+        """Return the ids of a slice of the rows."""
+        if self.ids is None:
+            return list(self.query_set.values_list('pk', flat=True)[rows])
+        return self.ids[rows]
+
+    def read_rows(self, ids):
+        """Return the rows with these ids, in their order."""
+        found = self.query_set.in_bulk(ids)
+        return [found[pk] for pk in ids if pk in found]
+
+    def __getitem__(self, rows):
+        """Return a slice of the rows."""
+        return self.read_rows(self.sorted_ids(rows))
+
+    def __iter__(self):
+        """Go through all the rows."""
+        return iter(self[:])
+
+
+# A file with more rows than this reads the tables of their credits or
+# appearances whole: to look up each of these by its id takes longer.
+MAX_ROWS_BY_ID = 10000
+
+
+def read_whole_tables(*names):
+    """
+    Return the context for one query that reads its tables whole.
+
+    Each name is a table that is read without its indexes, or a table and
+    the index that is not used. MySQL then reads each table or index once
+    and joins them by hash. The rows are the same.
+    """
+    hints = ' '.join('NO_INDEX(%s)' % name for name in names)
+
+    def add_hints(execute, sql, params, many, context):
+        return execute(sql.replace('SELECT', 'SELECT /*+ %s */' % hints, 1),
+                       params, many, context)
+
+    return connection.execute_wrapper(add_hints)
+
+
+# A list offers a sort by its credits or appearances only if it has at
+# most this number of them: the sort reads them all for each page.
+MAX_READ_TO_SORT = 25000
+
+
+class CostlySorts:
+    """
+    A table that offers some sorts in short lists only.
+
+    These sorts read many records for each row of the list, not only for
+    the rows of the page. To be put before the class of the table, which
+    gives `read_to_sort(rows)`: a query with a row for each record that
+    such a sort of these rows reads.
+    """
+
+    # the names of the columns with such a sort
+    costly_sorts = ()
+    # whether the list is too long for them
+    sorts_left_out = False
+
+    def __init__(self, data, order_by=None, offer_sorts=True, **kwargs):
+        """
+        Take the rows and the default sort, which is not a costly one.
+
+        `offer_sorts` is False for a table whose headings do not sort, as
+        in the search as you type: the length of its list is not read.
+        """
+        self.default_order = order_by
+        super().__init__(data, order_by=order_by, **kwargs)
+        if offer_sorts and self.read_to_sort(data)[
+              MAX_READ_TO_SORT:MAX_READ_TO_SORT + 1].exists():
+            self.sorts_left_out = True
+            # the table has its own copy of the columns
+            for name in self.costly_sorts:
+                self.columns[name].column.orderable = False
+
+    @property
+    def order_by(self):
+        """Return the sorts of the list, for the arrows in the headings."""
+        return super().order_by
+
+    @order_by.setter
+    def order_by(self, value):
+        """Sort the list, by default if none of the sorts is offered."""
+        tables.Table.order_by.fset(self, value)
+        if not self.order_by:
+            tables.Table.order_by.fset(self, self.default_order)
 
 
 class DailyChangesTable(tables.Table):

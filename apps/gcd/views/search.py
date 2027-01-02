@@ -10,7 +10,7 @@ from haystack.backends import SQ
 from stdnum import isbn as stdisbn
 from random import randint
 
-from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
+from django.db.models import Q, Count, Exists, \
                              OuterRef, prefetch_related_objects, \
                              CharField, TextField, Lookup
 from django.conf import settings
@@ -18,6 +18,7 @@ from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from urllib.parse import quote, unquote_plus
 
 from djqscsv import render_to_csv_response
@@ -42,7 +43,8 @@ from apps.gcd.models import Publisher, Series, Issue, IssueCredit, Cover, \
                             CreatorNameDetail, SeriesPublicationType, \
                             Award, ReceivedAward, Character, Group, Universe, \
                             Printer, StoryArc, Reprint
-from apps.gcd.models.character import CharacterSearchTable
+from apps.gcd.models.character import CharacterSearchTable, \
+                                      CharacterNameSearchTable
 from apps.gcd.models.cover import CoverIssuePublisherEditTable
 from apps.gcd.models.creator import CreatorSearchTable
 from apps.gcd.models.feature import FeatureSearchTable
@@ -107,9 +109,13 @@ def generic_by_name(request, name, q_obj, sort,
                     sqs=None,
                     things=None,
                     selected=None,
-                    table_inline=False):
+                    table_inline=False,
+                    creator_names=None):
     """
     Helper function for the most common search cases.
+
+    In the list of creators only the credits under `creator_names` count
+    for the first credit and the number of issues, or all if it is None.
     """
     base_name = 'unknown'
     plural_suffix = 's'
@@ -248,7 +254,8 @@ def generic_by_name(request, name, q_obj, sort,
             things = class_.objects.exclude(deleted=True).filter(q_obj)
         if related:
             things = things.select_related(*related)
-        things = things.distinct()
+        # the order of the download of the raw records
+        things = things.order_by('id')
         # the search loads the languages, types, birth dates and countries
         # that the rows show
         if class_ == Feature:
@@ -274,19 +281,20 @@ def generic_by_name(request, name, q_obj, sort,
             order_by = 'name'
             if (sort == ORDER_CHRONO):
                 order_by = 'year_first_published'
-            things = things.distinct()
-            things = things.annotate(issue_count=Count(
-                'character_names__storycharacter__story__issue',
-                filter=Q(character_names__storycharacter__deleted=False),
-                distinct=True))
             filter = FilterForLanguage(request.GET, things,
                                        language='language')
             things = filter.qs
             context['filter_form'] = filter.form
-            table = CharacterSearchTable(
+            table = CharacterNameSearchTable(
                 things,
+                offer_sorts=not table_inline,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
+            if table.sorts_left_out:
+                context['result_disclaimer'] = _(
+                  'This list has too many appearances to sort by issues. A '
+                  'more exact name or a chosen language gives a shorter '
+                  'list.')
         elif class_ == Group:
             things = things.select_related('language')
             order_by = 'name'
@@ -310,21 +318,16 @@ def generic_by_name(request, name, q_obj, sort,
             order_by = 'creator'
             if (sort == ORDER_CHRONO):
                 order_by = 'date_of_birth'
-            things = things.distinct()
-            things = things.annotate(
-                first_credit=Min(Case(When(
-                  creator_names__storycredit__story__issue__key_date='',
-                  then=Value('9999-99-99'),
-                ),
-                  default=F(
-                    'creator_names__storycredit__story__issue__key_date'))))
-            things = things.annotate(issue_count=Count(
-                'creator_names__storycredit__story__issue',
-                distinct=True))
             table = CreatorSearchTable(
                 things,
+                names=creator_names,
+                offer_sorts=not table_inline,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
+            if table.sorts_left_out:
+                context['result_disclaimer'] = _(
+                  'This list has too many credits to sort by issues or first '
+                  'credit. A more exact name gives a shorter list.')
         template = 'gcd/search/tw_list_sortable.html'
         if table_inline:
             template = 'gcd/bits/tw_render_table.html'
@@ -734,10 +737,16 @@ def creator_by_name(request, creator_name='', sort=ORDER_ALPHA,
                                things=things, template=template,
                                table_inline=table_inline)
     else:
-        q_obj = Q(creator_names__name__icontains=creator_name) | Q(
-            gcd_official_name__icontains=creator_name)
+        names = CreatorNameDetail.objects.filter(
+          Q(name__icontains=creator_name) |
+          Q(creator__gcd_official_name__icontains=creator_name))
+        # a subquery, as a join repeats a creator once per matching name
+        q_obj = Q(gcd_official_name__icontains=creator_name) | Q(
+            pk__in=names.values('creator'))
+        # every name matches an empty text
         return generic_by_name(request, creator_name, q_obj, sort,
-                               Creator, template, table_inline=table_inline)
+                               Creator, template, table_inline=table_inline,
+                               creator_names=names if creator_name else None)
 
 
 def creator_membership_by_name(request, creator_membership_name,

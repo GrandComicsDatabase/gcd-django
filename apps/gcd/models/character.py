@@ -1,6 +1,8 @@
 import django.urls as urlresolvers
 from django.db import models
-from django.db.models import F
+from django.db.models import Case, Count, F, OuterRef, Q, Subquery, \
+                             Value, When
+from django.db.models.functions import Coalesce
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 
@@ -11,7 +13,9 @@ import django_tables2 as tables
 from .gcddata import GcdData, GcdLink
 from apps.stddata.models import Language
 from .datasource import ExternalLink
-from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable, \
+from . import support_tables
+from .support_tables import TW_COLUMN_ALIGN_RIGHT, CostlySorts, \
+                            DailyChangesTable, SortedRows, \
                             UncertainColumn, _display_year
 
 
@@ -833,6 +837,100 @@ class CharacterSearchTable(CharacterTable):
 
     def value_issue_count(self, record):
         return record.issue_count
+
+
+def _issues_of_row():
+    """Return the number of issues of the character of each row."""
+    from .story import StoryCharacter
+    issues = StoryCharacter.objects.order_by().filter(
+      deleted=False, character__character=OuterRef('pk')).values(
+      'character__character').annotate(
+      issues=Count('story__issue', distinct=True))
+    return Coalesce(Subquery(issues.values('issues')), 0)
+
+
+class _CharactersWithIssues(SortedRows):
+    """
+    Sorted characters, each with its number of issues.
+
+    In the sorts by name and by year the issues sort only equal names, so
+    only the characters with the names of the page are counted.
+    """
+
+    def __init__(self, query_set, count_all=False):
+        """Keep the sorted characters and which of them are counted."""
+        super().__init__(query_set)
+        self.count_all = count_all
+
+    def issue_count(self, rows):
+        """Return the number of issues that sorts and fills a slice."""
+        if self.count_all or rows == slice(None):
+            return _issues_of_row()
+        names = list(self.query_set.values_list('sort_name',
+                                                flat=True)[rows])
+        return Case(When(sort_name__in=names, then=_issues_of_row()),
+                    default=0)
+
+    def count_in_whole_tables(self):
+        """Return the sorted ids of a long file, with their issues."""
+        counted = self.query_set.annotate(issue_count=Count(
+          'character_names__storycharacter__story__issue',
+          filter=Q(character_names__storycharacter__deleted=False),
+          distinct=True))
+        with support_tables.read_whole_tables(
+              'gcd_story_character', 'gcd_story PRIMARY'):
+            return dict(counted.values_list('pk', 'issue_count'))
+
+    def __getitem__(self, rows):
+        """Return a slice of the characters."""
+        if (rows == slice(None) and
+                self.query_set.count() > support_tables.MAX_ROWS_BY_ID):
+            issues = self.count_in_whole_tables()
+        else:
+            counted = self.query_set.annotate(
+              issue_count=self.issue_count(rows))
+            issues = dict(counted.values_list('pk', 'issue_count')[rows])
+        characters = self.read_rows(list(issues))
+        for character in characters:
+            character.issue_count = issues[character.pk]
+        return characters
+
+
+class CharacterNameSearchTable(CostlySorts, CharacterSearchTable):
+    """The characters found by name."""
+
+    costly_sorts = ('issue_count',)
+
+    def __init__(self, data, **kwargs):
+        """Name the number of issues, which the sorted rows count."""
+        super().__init__(data.annotate(issue_count=Value(0)), **kwargs)
+
+    def read_to_sort(self, rows):
+        """
+        Return the appearances of the characters.
+
+        A chosen language makes the rows distinct, so a row names the
+        appearance: else each character would count once.
+        """
+        return rows.order_by().filter(
+          character_names__storycharacter__isnull=False).values(
+          'character_names__storycharacter')
+
+    def order_name(self, query_set, is_descending):
+        """Sort by name, disambiguation and year, then most issues."""
+        query_set, _ = super().order_name(query_set, is_descending)
+        return (_CharactersWithIssues(query_set), True)
+
+    def order_year_first_published(self, query_set, is_descending):
+        """Sort by year, name and disambiguation, then most issues."""
+        query_set, _ = super().order_year_first_published(query_set,
+                                                          is_descending)
+        return (_CharactersWithIssues(query_set), True)
+
+    def order_issue_count(self, query_set, is_descending):
+        """Sort by the number of issues, which counts every character."""
+        query_set, _ = super().order_issue_count(query_set, is_descending)
+        return (_CharactersWithIssues(query_set, count_all=True), True)
 
 
 class CreatorCharacterTable(CharacterSearchTable):
