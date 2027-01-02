@@ -188,3 +188,24 @@ def test_queries_do_not_grow_with_the_covers(client, publisher):
     with CaptureQueriesContext(connection) as five:
         _get(client, PAGE)
     assert len(five) == len(two)
+
+
+@pytest.mark.parametrize('sort', ('',) + SORT_KEYS + tuple(
+    '-' + key for key in SORT_KEYS))
+def test_sort_ends_with_the_cover_id(client, covers, sort):
+    """
+    The query that sorts the covers ends its order with the id of the
+    cover, ascending in both directions of a sort, so that covers with the
+    same sort values always come in the same order.
+    """
+    with CaptureQueriesContext(connection) as queries:
+        _get(client, PAGE + ('?sort=%s' % sort if sort else ''))
+
+    [order] = [match.group(1) for match in
+               (re.search(r' FROM `gcd_cover` .* ORDER BY (.+) LIMIT ',
+                          query['sql']) for query in queries)
+               if match]
+    keys = order.split(', ')
+    assert len(keys) > 1
+    assert keys[-1] == '`gcd_cover`.`id` ASC', order
+    assert order.count('`gcd_cover`.`id`') == 1
