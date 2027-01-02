@@ -25,6 +25,7 @@ REFERENCE_FIXTURES = (
     ('gcd.RelationType', 'relationtype'),
     ('gcd.School', 'school'),
     ('gcd.SourceType', 'sourcetype'),
+    ('gcd.TopicType', 'topictype'),
     ('mycomics.ConditionGradeScale', 'conditiongradescale'),
     ('mycomics.ConditionGrade', 'conditiongrade'),
     ('voting.VoteType', 'vote-types'),

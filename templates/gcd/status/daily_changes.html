@@ -195,6 +195,27 @@ Switch to <a href="{{ other_url }}">{% if 'my' in choose_url_before %} all chang
 <div class="mb-2"></div>
   {% endif %}
 
+  {% if topics %}
+<a id="{{ topics.object_name }}"></a>
+<table class="sortable_listing mb-2">
+  <tr class="sortable_heading">
+    <th> Topic ({{ topics.count }}) </th>
+    <th> Type </th>
+    <th> Change History </th>
+  </tr>
+    {% for topic in topics %}
+  <tr class="{% cycle 'listing_even' 'listing_odd' %}">
+    <td> <a href="{{ topic.get_absolute_url }}">{{ topic }}</a> </td>
+    <td> {{ topic.topic_type|default:"without type" }} </td>
+    <td>
+      <a href="{% url "change_history" model_name='topic' id=topic.id %}">
+        Change History</a>
+    </td>
+  </tr>
+    {% endfor %}
+</table>
+  {% endif %}
+
   {% if issue_table.count %}
 <a id="{{ issue_table.object_name }}"></a>
     {% render_table issue_table %}

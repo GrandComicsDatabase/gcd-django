@@ -52,6 +52,14 @@ GCD :: Character :: {{ character.name }}
               <td>Keywords:</td>
               <td>{{ character|show_keywords:'character' }}</td>
             </tr>
+{% with topics=character|show_topics %}
+{% if topics %}
+            <tr>
+              <td>Topics:</td>
+              <td>{{ topics }}</td>
+            </tr>
+{% endif %}
+{% endwith %}
 {% endif %}
           </table>  
           <ul class="object-page-link-list">

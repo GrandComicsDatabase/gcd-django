@@ -56,7 +56,7 @@ def test_native_reset_management_sequence_can_seed_again(settings, tmp_path):
         'gcd.ImageType', 'gcd.StoryType', 'gcd.SeriesBondType',
         'gcd.SeriesPublicationType', 'gcd.Degree', 'gcd.MembershipType',
         'gcd.NameType', 'gcd.NonComicWorkRole', 'gcd.NonComicWorkType',
-        'gcd.RelationType', 'gcd.School', 'gcd.SourceType',
+        'gcd.RelationType', 'gcd.School', 'gcd.SourceType', 'gcd.TopicType',
         'mycomics.ConditionGradeScale', 'mycomics.ConditionGrade',
         'voting.VoteType',
     ):

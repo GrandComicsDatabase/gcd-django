@@ -136,6 +136,11 @@ urlpatterns = [
         name='keyword_autocomplete',
     ),
     path(
+        'autocomplete/topic_keyword/',
+        select_views.TopicKeywordAutocomplete.as_view(),
+        name='topic_keyword_autocomplete',
+    ),
+    path(
         'autocomplete/school/',
         select_views.SchoolAutocomplete.as_view(),
         name='school_autocomplete',

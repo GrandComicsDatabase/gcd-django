@@ -1,0 +1,65 @@
+- model: gcd.topictype
+  pk: 1
+  fields:
+    name: Objects
+    question: 1
+- model: gcd.topictype
+  pk: 2
+  fields:
+    name: Vehicles
+    question: 1
+- model: gcd.topictype
+  pk: 3
+  fields:
+    name: Peoples and species
+    question: 1
+- model: gcd.topictype
+  pk: 4
+  fields:
+    name: Roles and occupations
+    question: 1
+- model: gcd.topictype
+  pk: 5
+  fields:
+    name: Organizations
+    question: 1
+- model: gcd.topictype
+  pk: 6
+  fields:
+    name: Events
+    question: 1
+- model: gcd.topictype
+  pk: 7
+  fields:
+    name: Activities and sciences
+    question: 1
+- model: gcd.topictype
+  pk: 8
+  fields:
+    name: Themes and ideas
+    question: 1
+- model: gcd.topictype
+  pk: 9
+  fields:
+    name: Other
+    question: 1
+- model: gcd.topictype
+  pk: 10
+  fields:
+    name: Locations
+    question: 2
+- model: gcd.topictype
+  pk: 11
+  fields:
+    name: Periods
+    question: 3
+- model: gcd.topictype
+  pk: 12
+  fields:
+    name: Audiences
+    question: 4
+- model: gcd.topictype
+  pk: 13
+  fields:
+    name: Collecting terms
+    question: 5
