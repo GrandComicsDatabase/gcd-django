@@ -667,19 +667,20 @@ def test_a_long_list_of_characters(client, four_characters, limit_of_three):
     assert CHARACTERS_TOO_LONG in client.get(CHARACTERS).content.decode()
 
 
-def test_creators_at_the_limit(client, db, limit_of_three):
+@pytest.mark.parametrize('address', (CREATORS, CREATORS + 'a/'))
+def test_creators_at_the_limit(client, db, limit_of_three, address):
     """Three credits still sort; names without a credit do not count."""
     names = [_creator('A Creator'), _creator('B Creator')]
     _name(names[0].creator, 'An Alias')
     _credit(names[0], _story(), _story())
     _credit(names[1], _story())
 
-    assert _links(client, CREATORS) == [
+    assert _links(client, address) == [
         'Creator Name', 'Date of Birth', 'First Credit', 'Issues']
-    assert TOO_LONG not in client.get(CREATORS).content.decode()
+    assert TOO_LONG not in client.get(address).content.decode()
 
     _credit(names[1], _story())
-    assert _links(client, CREATORS) == ['Creator Name', 'Date of Birth']
+    assert _links(client, address) == ['Creator Name', 'Date of Birth']
 
 
 def test_characters_at_the_limit(client, db, limit_of_three):

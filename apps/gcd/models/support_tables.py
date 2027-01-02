@@ -174,10 +174,6 @@ class SortedRows:
         """Return the rows in a new order, for the next sort."""
         return self.query_set.order_by(*fields)
 
-    def annotate(self, **values):
-        """Return the rows with these values, for the next sort."""
-        return self.query_set.annotate(**values)
-
     def sorted_ids(self, rows):
         """Return the ids of a slice of the rows."""
         if self.ids is None:
@@ -196,6 +192,50 @@ class SortedRows:
     def __iter__(self):
         """Go through all the rows."""
         return iter(self[:])
+
+
+# A list offers a sort by its credits or appearances only if it has at
+# most this number of them: the sort reads them all for each page.
+MAX_READ_TO_SORT = 25000
+
+
+class CostlySorts:
+    """
+    A table that offers some sorts in short lists only.
+
+    These sorts read many records for each row of the list, not only for
+    the rows of the page. To be put before the class of the table, which
+    gives `read_to_sort(rows)`: the records that such a sort of these rows
+    reads.
+    """
+
+    # the names of the columns with such a sort
+    costly_sorts = ()
+    # whether the list is too long for them
+    sorts_left_out = False
+
+    def __init__(self, data, order_by=None, **kwargs):
+        """Take the rows and the default sort, which is not a costly one."""
+        self.default_order = order_by
+        super().__init__(data, order_by=order_by, **kwargs)
+        if self.read_to_sort(data)[
+              MAX_READ_TO_SORT:MAX_READ_TO_SORT + 1].exists():
+            self.sorts_left_out = True
+            # the table has its own copy of the columns
+            for name in self.costly_sorts:
+                self.columns[name].column.orderable = False
+
+    @property
+    def order_by(self):
+        """Return the sorts of the list, for the arrows in the headings."""
+        return super().order_by
+
+    @order_by.setter
+    def order_by(self, value):
+        """Sort the list, by default if none of the sorts is offered."""
+        tables.Table.order_by.fset(self, value)
+        if not self.order_by:
+            tables.Table.order_by.fset(self, self.default_order)
 
 
 class DailyChangesTable(tables.Table):

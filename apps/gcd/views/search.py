@@ -18,6 +18,7 @@ from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from urllib.parse import quote, unquote_plus
 
 from djqscsv import render_to_csv_response
@@ -288,6 +289,10 @@ def generic_by_name(request, name, q_obj, sort,
                 things,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
+            if table.sorts_left_out:
+                context['result_disclaimer'] = _(
+                  'This list is too long to sort by issues. Search for a '
+                  'name to get a shorter list.')
         elif class_ == Group:
             things = things.select_related('language')
             order_by = 'name'
@@ -316,6 +321,10 @@ def generic_by_name(request, name, q_obj, sort,
                 names=creator_names,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
+            if table.sorts_left_out:
+                context['result_disclaimer'] = _(
+                  'This list is too long to sort by issues or first credit. '
+                  'Search for a name to get a shorter list.')
         template = 'gcd/search/tw_list_sortable.html'
         if table_inline:
             template = 'gcd/bits/tw_render_table.html'

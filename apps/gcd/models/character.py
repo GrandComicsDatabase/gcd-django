@@ -13,8 +13,9 @@ import django_tables2 as tables
 from .gcddata import GcdData, GcdLink
 from apps.stddata.models import Language
 from .datasource import ExternalLink
-from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable, \
-                            SortedRows, UncertainColumn, _display_year
+from .support_tables import TW_COLUMN_ALIGN_RIGHT, CostlySorts, \
+                            DailyChangesTable, SortedRows, \
+                            UncertainColumn, _display_year
 
 
 class Multiverse(GcdData):
@@ -880,25 +881,35 @@ class _CharactersWithIssues(SortedRows):
         return characters
 
 
-class CharacterNameSearchTable(CharacterSearchTable):
+class CharacterNameSearchTable(CostlySorts, CharacterSearchTable):
     """The characters found by name."""
+
+    costly_sorts = ('issue_count',)
+
+    def __init__(self, data, **kwargs):
+        """Name the number of issues, which the sorted rows count."""
+        super().__init__(data.annotate(issue_count=Value(0)), **kwargs)
+
+    def read_to_sort(self, rows):
+        """Return the appearances of the characters."""
+        return rows.order_by().filter(
+          character_names__storycharacter__isnull=False).values(
+          'character_names__storycharacter')
 
     def order_name(self, query_set, is_descending):
         """Sort by name, disambiguation and year, then most issues."""
-        query_set, _ = super().order_name(
-          query_set.annotate(issue_count=Value(0)), is_descending)
+        query_set, _ = super().order_name(query_set, is_descending)
         return (_CharactersWithIssues(query_set), True)
 
     def order_year_first_published(self, query_set, is_descending):
         """Sort by year, name and disambiguation, then most issues."""
-        query_set, _ = super().order_year_first_published(
-          query_set.annotate(issue_count=Value(0)), is_descending)
+        query_set, _ = super().order_year_first_published(query_set,
+                                                          is_descending)
         return (_CharactersWithIssues(query_set), True)
 
     def order_issue_count(self, query_set, is_descending):
         """Sort by the number of issues, which counts every character."""
-        query_set, _ = super().order_issue_count(
-          query_set.annotate(issue_count=Value(0)), is_descending)
+        query_set, _ = super().order_issue_count(query_set, is_descending)
         return (_CharactersWithIssues(query_set, count_all=True), True)
 
 
