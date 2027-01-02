@@ -33,9 +33,11 @@
     <td class="align-top">
       <div class="w-[100px] sm:w-[200px] mt-1 text-center">
   {% if series.is_comics_publication and series.has_gallery %}
+    {% if image_issue %}
         <a href="{{ image_issue.get_absolute_url }}cover/4/">{{ image_tag }}</a>
         <a href="{{ image_issue.get_absolute_url }}">{{ image_issue.display_number }}</a><br>
     {{ image_issue.publication_date }}<br>
+    {% endif %}
         <a href="{{ series.get_absolute_url }}covers">Cover Gallery</a>
   {% endif %}
       </div>
@@ -46,6 +48,7 @@
           <ul>
             <li><span class="font-bold">Publisher:</span> <a href="{{ series.publisher.get_absolute_url }}">{{ series.publisher }}</a></li>
           </ul>
+  {% if series.id %}
           <ul class="object-page-link-list">
             <li><a href="{% url 'series_details' series_id=series.id %}">Details by Issue</a></li>
             <li><a href="{% url 'series_timeline' series_id=series.id %}">Series Monthly Timeline</a></li>
@@ -64,6 +67,7 @@
             <li><a href='{% url "series_migrate" series_id=series.id %}'>{{ series.issues_to_migrate.count }} issues</a> with content to migrate.</li>
   {% endif %}
           </ul>
+  {% endif %}
           <ul>
             <li><span class="font-bold">Publication Date{{ series.issue_count|pluralize }}:</span> {{ series.display_publication_dates }}</li>
   {% if series.issue_count %}
@@ -197,7 +201,7 @@
   {% with object=series object_class='series' object_name='series' %}
   {% include "gcd/bits/tw_status_banner.html" %}
   {% endwith %}
-  {% if user.is_authenticated and not series.pending_deletion %}
+  {% if user.is_authenticated and series.id and not series.pending_deletion %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_issues' series_id=series.id %}">
     Add Issues</a></btn>
     {% if perms.indexer.can_approve %}
@@ -243,7 +247,9 @@
 {% endblock editing %}
 
 {% block change_history %}
-  {% include "mycomics/bits/tw_series_control.html" %}
+  {% if series.id %}
+    {% include "mycomics/bits/tw_series_control.html" %}
+  {% endif %}
   {% with model_name='series' object=series %}
     {{ block.super }}
   {% endwith %}
