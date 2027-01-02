@@ -4,8 +4,10 @@
 The language menu of the top bar: the heading names the language in use, the
 list the other languages of the site, each in its own language. It opens
 without a script; the script of tw_search_bar.html closes it. With in_menu the
-list pushes down the next entries of the menu that holds it.
+list pushes down the next entries of the menu that holds it. Without a request
+no language is in use and no page can open again: there is no menu.
 {% endcomment %}
+{% if request %}
 {% site_languages as languages %}
 <details class="language-menu relative z-50">
 {% for language in languages %}
@@ -34,3 +36,4 @@ list pushes down the next entries of the menu that holds it.
   {% endfor %}
   </div>
 </details>
+{% endif %}

@@ -152,7 +152,7 @@ document.addEventListener("DOMContentLoaded", () => {
       menu.querySelectorAll('a[href^="?"]').forEach((link) => {
         const parameters = new URLSearchParams(location.search)
         parameters.set("lang", link.hreflang)
-        link.search = parameters
+        link.setAttribute("href", "?" + parameters)
       })
     })
   })

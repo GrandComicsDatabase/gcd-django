@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from html.parser import HTMLParser
 
+import polib
 import pytest
 from django.conf import settings as site_settings
 from django.template.loader import render_to_string
@@ -25,28 +26,49 @@ OWN_NAMES = {
     'pt': 'Português', 'sv': 'Svenska',
 }
 
-# Opens a menu with the links of stdin, {language: href}, on a page whose
-# address now ends with the search of stdin; prints where the links lead.
+# Opens the menu of a page once for each search of stdin, the end that the
+# address of the page has at that moment; prints where the links, {language:
+# href}, lead each time. As in a browser, a selector reads the href attribute
+# as it is now, and setting a part of the address writes the whole address
+# into that attribute.
 OPEN_MENU = """
-const [script, search, links] = JSON.parse(
+const [script, searches, links] = JSON.parse(
   require('fs').readFileSync(0, 'utf8'))
 const listeners = {}
-const anchors = Object.entries(links).map(([hreflang, href]) =>
-  Object.assign(new URL(href, 'http://site/page/'), {hreflang}))
+class Anchor {
+  constructor(hreflang, href) { Object.assign(this, {hreflang, value: href}) }
+  get url() { return new URL(this.value, 'http://site/page/') }
+  get href() { return this.url.href }
+  set href(value) { this.value = String(value) }
+  get search() { return this.url.search }
+  set search(value) {
+    const url = this.url
+    url.search = value
+    this.value = url.href
+  }
+  getAttribute(name) { return name === 'href' ? this.value : null }
+  setAttribute(name, value) { if (name === 'href') this.href = value }
+}
+const anchors = Object.entries(links).map((link) => new Anchor(...link))
 const menu = {
   addEventListener: (type, listener) => { listeners[type] = listener },
-  querySelectorAll: () => anchors.filter(
-    (link) => links[link.hreflang].startsWith('?')),
+  querySelectorAll: (selector) => {
+    const start = selector.match(/^a\\[href\\^="(.*)"\\]$/)[1]
+    return anchors.filter((link) => link.value.startsWith(start))
+  },
 }
 global.window = {addEventListener: () => {}}
-global.location = {search}
+global.location = {}
 global.document = {
   addEventListener: (type, listener) => listener(),
   querySelectorAll: (name) => name === '.language-menu' ? [menu] : [],
 }
 require('vm').runInThisContext(script)
-listeners.toggle()
-console.log(JSON.stringify(anchors.map((link) => link.href)))
+console.log(JSON.stringify(searches.map((search) => {
+  location.search = search
+  listeners.toggle()
+  return anchors.map((link) => link.href)
+})))
 """
 
 
@@ -233,7 +255,8 @@ def test_language_is_no_search_term(client, issue):
 def test_choice_keeps_the_address_changed_after_the_page_opened(client):
     """
     A search of the page to choose an object writes its words in the
-    address without opening the page again: the links follow the address.
+    address without opening the page again: at every opening of the menu
+    the links follow the address of that moment.
     The links to the start page, on the page of a form, stay as they are.
     """
     script = re.search(r'<script type="text/javascript">(.*?)</script>',
@@ -244,12 +267,36 @@ def test_choice_keeps_the_address_changed_after_the_page_opened(client):
 
     result = subprocess.run(
         [shutil.which('node'), '-e', OPEN_MENU], capture_output=True,
-        input=json.dumps([script, '?issue_number=1&lang=sv', links]),
+        input=json.dumps([script, ['', '?issue_number=1&lang=sv',
+                                   '?issue_number=2'], links]),
         text=True)
 
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [
-        'http://site/page/?issue_number=1&lang=it', 'http://site/?lang=de']
+        ['http://site/page/?lang=it', 'http://site/?lang=de'],
+        ['http://site/page/?issue_number=1&lang=it', 'http://site/?lang=de'],
+        ['http://site/page/?issue_number=2&lang=it', 'http://site/?lang=de']]
+
+
+@pytest.mark.django_db
+def test_name_search_is_in_the_language(client, settings, tmp_path):
+    """The tabs and the field of the name search have marked texts."""
+    texts = ['Barcode', 'Characters', 'Creators', 'Groups', 'ISBN',
+             'Printers', 'Publishers', 'Story Arcs', 'Search:', 'Search',
+             'Begin Typing To Search...', 'Searching...']
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
+    for text in texts:
+        catalog.append(polib.POEntry(msgid=text, msgstr='[it] ' + text))
+    folder = tmp_path / 'it' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+
+    content = client.get('/creator/search/?lang=it').content.decode()
+
+    shown = re.findall(r'\[it\] ([^<"\n]+)', content)
+    assert sorted(shown) == sorted(texts)
 
 
 @pytest.mark.django_db
@@ -305,11 +352,9 @@ def test_page_of_a_post_goes_to_the_start_page(client):
     assert _menu(response.content).links['it'] == '/?lang=it'
 
 
-def test_menu_without_a_request_goes_to_the_start_page():
-    """A menu that no address asked for has no page to come back to."""
-    content = render_to_string('gcd/bits/language_menu.html')
-
-    assert content.count('href="/?lang=it"') == 1
+def test_no_menu_without_a_request():
+    """Without a request no language is in use and no page can open again."""
+    assert not render_to_string('gcd/bits/language_menu.html').strip()
 
 
 @pytest.mark.django_db
