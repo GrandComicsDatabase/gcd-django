@@ -9,15 +9,39 @@ from django.core import signing
 from django.core.cache.backends.locmem import LocMemCache
 from django.http import HttpResponse
 from django.test import RequestFactory
-from django.template.loader import get_template
-from django.template import Context
-from django.template.loader_tags import BlockNode
+from django.template.loader import get_template, render_to_string
 from django.urls import reverse
 
 from apps.gcd.models import STORY_TYPES, Story
 from apps.oi import states
 from apps.oi.views import (
     _selected_copy_sequence, copy_cached_sequences, copy_sequence)
+
+
+def related(*rows):
+    """Return the manager of related objects of a sequence."""
+    return SimpleNamespace(all=lambda: rows)
+
+
+def source(pk, kind='comic story'):
+    """Return a sequence to copy that has something for some checkboxes."""
+    return SimpleNamespace(
+        id=pk, type_id=STORY_TYPES[kind], type=SimpleNamespace(name=kind),
+        issue=SimpleNamespace(series=SimpleNamespace(language_id=1)),
+        title='Some Title', first_line='', job_number='', synopsis='',
+        reprint_notes='', notes='Some notes', characters='Some Hero',
+        story_arc=related(), has_keywords=lambda: False,
+        appearing_characters=related(), appearing_groups=related(),
+        credits=related(SimpleNamespace(
+            deleted=False, credit_type_id=1, is_credited=True,
+            credited_as='', is_signed=False, signed_as='', signature_id=None,
+            credit_name='')))
+
+
+def ticks(row):
+    """Return {name of the checkbox: ticked} of a row of the page."""
+    return {box['name']: box['checked']
+            for box in row['copy_options']['boxes']}
 
 
 @pytest.fixture
@@ -27,11 +51,9 @@ def copy_context():
     existing = [MagicMock(id=100, type_id=STORY_TYPES['comic story'], sequence_number=0),
                 MagicMock(id=101, type_id=STORY_TYPES['comic story'], sequence_number=1)]
     issue = MagicMock(id=20, changeset_id=10, variant_of=None)
+    issue.series.language_id = 1
     issue.active_stories.return_value = existing
-    sources = [SimpleNamespace(id=7, type_id=STORY_TYPES['comic story'],
-                               type=SimpleNamespace(name='comic story')),
-               SimpleNamespace(id=8, type_id=STORY_TYPES['comic story'],
-                               type=SimpleNamespace(name='comic story'))]
+    sources = [source(7), source(8)]
     data = {'issue_revision_id': 20, 'story': True, 'sequence_number': 1}
     with ExitStack() as stack:
         stack.enter_context(patch('apps.oi.views.IssueRevision.objects.select_for_update'))
@@ -51,6 +73,8 @@ def copy_context():
                 s for s in sources if s.id in kwargs['id__in'])
             return queryset
         stack.enter_context(patch('apps.oi.views.Story.objects.filter', side_effect=filter_sources))
+        # the sources are no models, there is nothing to read for them
+        stack.enter_context(patch('apps.oi.views.prefetch_related_objects'))
         copier = stack.enter_context(patch('apps.oi.views.StoryRevision.copied_revision'))
         copier.side_effect = lambda *a, **kw: MagicMock(id=200, sequence_number=99)
         render = stack.enter_context(patch('apps.oi.views.oi_render', return_value=HttpResponse()))
@@ -213,7 +237,7 @@ def test_other_user_cannot_copy(copy_context):
 
 def test_mixed_copy_places_one_cover_at_zero_and_keeps_story_order(copy_context):
     c = copy_context
-    c.sources.append(SimpleNamespace(id=9, type_id=STORY_TYPES['cover']))
+    c.sources.append(source(9, 'cover'))
     request = request_for(c, {
         'copy_selected_cached_objects': 'story',
         'cached_objects': ['story_7', 'story_8'], 'selected_cover': 'cover_9'})
@@ -238,7 +262,7 @@ def test_mixed_copy_places_one_cover_at_zero_and_keeps_story_order(copy_context)
 
 def test_radio_cover_can_be_copied_without_stories(copy_context):
     c = copy_context
-    c.sources[:] = [SimpleNamespace(id=9, type_id=STORY_TYPES['cover'])]
+    c.sources[:] = [source(9, 'cover')]
     request = request_for(c, {'copy_selected_cached_objects': 'story',
                              'selected_cover': 'cover_9'})
     request.session['cached_covers'] = [9]
@@ -266,8 +290,7 @@ def test_non_cover_sources_cannot_be_submitted_as_covers(copy_context, post):
 def test_three_covers_have_explicit_main_or_all_become_reprints(
         copy_context, existing_cover):
     c = copy_context
-    c.sources[:] = [SimpleNamespace(id=pk, type_id=STORY_TYPES['cover'])
-                    for pk in [7, 8, 9]]
+    c.sources[:] = [source(pk, 'cover') for pk in [7, 8, 9]]
     if existing_cover:
         c.existing[0].type_id = STORY_TYPES['cover']
     request = request_for(c, {'copy_selected_cached_objects': 'story',
@@ -308,7 +331,7 @@ def test_main_cover_must_belong_to_signed_selection(copy_context):
 
 
 def cover_preview(c):
-    c.sources[:] = [SimpleNamespace(id=9, type_id=STORY_TYPES['cover'])]
+    c.sources[:] = [source(9, 'cover')]
     request = request_for(c, {'copy_selected_cached_objects': 'story',
                              'selected_cover': 'cover_9'})
     request.session['cached_covers'] = [9]
@@ -351,7 +374,8 @@ def test_cover_state_change_requires_new_confirmation(copy_context, had_cover):
     updated = c.render.call_args.args[2]
     assert updated['copy_plan_changed'] is True
     assert updated['cover_mode'] == ('main' if had_cover else 'reprint')
-    assert updated['copy_characters'] is True
+    assert [ticks(row)['copy_characters_ids']
+            for row in updated['preview_rows']] == [True]
     assert updated['copy_batch'] != preview['copy_batch']
     original_payload = signing.loads(preview['copy_batch'], salt='copy-cached-sequences')
     updated_payload = signing.loads(updated['copy_batch'], salt='copy-cached-sequences')
@@ -383,7 +407,8 @@ def test_individual_copy_options_override_batch_options(copy_context, with_cover
         # A newly detected cover requires a placement review first.
         copy_cached_sequences.__wrapped__(request_for(c, post), c.data, 'batch')
         preview = c.render.call_args.args[2]
-        assert [(r['story'].id, r['copy_credit_info'], r['copy_characters'])
+        assert [(r['story'].id, ticks(r)['copy_credit_info_ids'],
+                 ticks(r)['copy_characters_ids'])
                 for r in preview['preview_rows']] == [(8, True, False), (7, False, True)]
         post['copy_batch'] = preview['copy_batch']
         c.copier.assert_not_called()
@@ -408,8 +433,7 @@ def test_individual_options_can_all_be_unchecked(copy_context):
 
 def test_main_cover_review_preserves_options_by_source_id(copy_context):
     c = copy_context
-    c.sources[:] = [SimpleNamespace(id=pk, type_id=STORY_TYPES['cover'])
-                    for pk in [7, 8]]
+    c.sources[:] = [source(pk, 'cover') for pk in [7, 8]]
     request = request_for(c, {'copy_selected_cached_objects': 'cover',
                              'selected_covers': ['cover_7', 'cover_8']})
     request.session['cached_covers'] = [7, 8]
@@ -422,7 +446,8 @@ def test_main_cover_review_preserves_options_by_source_id(copy_context):
     copy_cached_sequences.__wrapped__(request_for(c, post), c.data, 'batch')
     preview = c.render.call_args.args[2]
     assert not preview['needs_main_cover']
-    assert [(r['story'].id, r['copy_credit_info'], r['copy_characters'])
+    assert [(r['story'].id, ticks(r)['copy_credit_info_ids'],
+             ticks(r)['copy_characters_ids'])
             for r in preview['preview_rows']] == [(8, False, True), (7, True, False)]
     c.copier.assert_not_called()
     post['copy_batch'] = preview['copy_batch']
@@ -475,7 +500,7 @@ def variant_copy(copy_context):
     c.issue.variant_of = MagicMock()
     c.issue.variant_cover_status = 3
     c.issue.active_stories.return_value = []
-    c.sources[:] = [SimpleNamespace(id=9, type_id=STORY_TYPES['cover'])]
+    c.sources[:] = [source(9, 'cover')]
 
     def lookup(model, **kwargs):
         """Answer get_object_or_404 for both models the views ask for."""
@@ -534,8 +559,7 @@ def cover_reprint(c):
 
 def several_covers(c):
     """Copy two covers at once."""
-    c.sources[:] = [SimpleNamespace(id=pk, type_id=STORY_TYPES['cover'])
-                    for pk in (8, 9)]
+    c.sources[:] = [source(pk, 'cover') for pk in (8, 9)]
 
 
 def bulk_copy(c):
@@ -716,42 +740,59 @@ def test_copy_selected_keeps_cover_reprints_for_other_issues(variant_copy):
 
 
 @pytest.mark.parametrize('count', [1, 2])
-def test_global_copy_controls_only_render_for_multiple_sequences(count):
-    template = get_template('oi/edit/confirm_copy_sequence.html').template
-    body = next(block for block in template.nodelist.get_nodes_by_type(BlockNode)
-                if block.name == 'view_body')
-    context = Context({
-        'bulk_copy': True, 'stories': [None] * count, 'select_key': 'batch',
-        'label': 'stories', 'preview_rows': [],
-    })
-    with context.bind_template(template):
-        html = body.nodelist.render(context)
-    assert ('id="copy-all-credit-info"' in html) is (count > 1)
-    assert ('id="copy-all-characters"' in html) is (count > 1)
-    assert ('id="copy-all-omit-details"' in html) is (count > 1)
+def test_global_copy_controls_only_render_for_multiple_sequences(
+        copy_context, count):
+    c = copy_context
+    c.sources[:] = c.sources[:count]
+    copy_cached_sequences.__wrapped__(request_for(c, {
+        'copy_selected_cached_objects': 'story',
+        'cached_objects': ['story_7', 'story_8'][:count],
+    }), c.data, 'batch')
+    html = render_to_string('oi/bits/copy_options.html', {
+        'options': c.render.call_args.args[2]['copy_options']})
+    for name in ('copy_credit_info_ids', 'copy_characters_ids',
+                 'copy_title_ids', 'copy_notes_ids'):
+        assert ('data-copy-all="%s"' % name in html) is (count > 1)
+    assert 'data-copy-all="copy_synopsis_ids"' not in html
 
 
 @pytest.mark.parametrize('with_cover', [False, True])
-def test_omit_details_is_chosen_for_each_sequence(copy_context, with_cover):
+def test_copy_of_details_is_chosen_for_each_sequence(copy_context, with_cover):
     c = copy_context
     if with_cover:
         c.sources[1].type_id = STORY_TYPES['cover']
         c.existing[0].type_id = STORY_TYPES['cover']
     post = {'confirm_bulk_copy': '1', 'copy_batch': confirmation(c),
-            'per_sequence_options': '1', 'omit_story_details_ids': ['7']}
+            'per_sequence_options': '1', 'copy_shown_7': 'title notes',
+            'copy_shown_8': 'title notes', 'copy_notes_ids': ['8'],
+            'copy_title_ids': ['8', '7']}
     if with_cover:
         # A newly detected cover requires a placement review first.
         copy_cached_sequences.__wrapped__(request_for(c, post), c.data, 'batch')
         preview = c.render.call_args.args[2]
-        assert [(r['story'].id, r['omit_story_details'])
-                for r in preview['preview_rows']] == [(8, False), (7, True)]
+        assert [(r['story'].id, ticks(r)['copy_title_ids'],
+                 ticks(r)['copy_notes_ids'])
+                for r in preview['preview_rows']] == [(8, True, True),
+                                                      (7, True, False)]
         post['copy_batch'] = preview['copy_batch']
         c.copier.assert_not_called()
     response = copy_cached_sequences.__wrapped__(request_for(c, post), c.data,
                                                  'batch')
     assert response.status_code == 302
-    assert [(call.args[0].id, call.kwargs['omit_story_details'])
-            for call in c.copier.call_args_list] == [(8, False), (7, True)]
+    assert [(call.args[0].id, call.kwargs['omit_fields'])
+            for call in c.copier.call_args_list] == [(8, set()),
+                                                     (7, {'notes'})]
+
+
+def test_details_are_copied_without_options_per_sequence(copy_context):
+    """A confirmation that names no option per sequence copies the details."""
+    c = copy_context
+    response = copy_cached_sequences.__wrapped__(request_for(c, {
+        'confirm_bulk_copy': '1', 'copy_batch': confirmation(c),
+    }), c.data, 'batch')
+    assert response.status_code == 302
+    assert [call.kwargs['omit_fields']
+            for call in c.copier.call_args_list] == [set(), set()]
 
 
 def test_about_comics_cannot_be_copied_to_series_without_them(copy_context):

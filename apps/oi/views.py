@@ -20,7 +20,8 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Prefetch, Q
+from django.db.models import (Min, Max, Count, F, Prefetch, Q,
+                              prefetch_related_objects)
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
@@ -92,7 +93,7 @@ from apps.oi.models import (
     PreviewCreatorSchool, _get_creator_sourced_fields, on_sale_date_as_string,
     FeatureRelationRevision, process_data_source, PrinterRevision,
     IndiciaPrinterRevision, CreatorSignatureRevision, ChangesetComment,
-    validated_isbn)
+    validated_isbn, COPY_FIELDS, COPY_FIELDS_NOT_TRANSLATED)
 
 from apps.oi.forms import (get_brand_group_revision_form,  # noqa: F401
                            get_brand_revision_form,
@@ -4046,6 +4047,107 @@ def _get_initial_add_story_data(request, issue_revision, seq):
     return initial
 
 
+def _copy_options(request, story_id=None):
+    """
+    Return the options a post of a page that confirms a copy asks for.
+
+    They are the keyword arguments of StoryRevision.copied_revision and
+    clone_revision. With several sequences on the page each has checkboxes
+    of its own, whose value is the story_id. A field is left out only if
+    the page had its checkbox, which copy_shown tells, and it has no tick:
+    a page without that list, and data added since, lose nothing.
+    """
+    if story_id is None:
+        shown = request.POST.get('copy_shown', '')
+    else:
+        shown = request.POST.get('copy_shown_%d' % story_id, '')
+
+    def ticked(name):
+        """Return whether the checkbox has a tick for the sequence."""
+        if story_id is None:
+            return name in request.POST
+        return str(story_id) in request.POST.getlist(name + '_ids')
+
+    shown = shown.split()
+    return {'copy_credit_info': ticked('copy_credit_info'),
+            'copy_characters': ticked('copy_characters'),
+            'omit_fields': frozenset(
+              field for field, _label in COPY_FIELDS
+              if field in shown and not ticked('copy_' + field))}
+
+
+def _has_copy_data(story, field):
+    """Return whether a sequence has a value in one of the COPY_FIELDS."""
+    if field == 'story_arc':
+        return bool(story.story_arc.all())
+    if field == 'keywords':
+        return story.has_keywords()
+    return bool(getattr(story, field))
+
+
+def _copy_boxes(story, options, to_series=None, row=False):
+    """
+    Return what oi/bits/copy_options.html shows for the copy of a sequence.
+
+    There is a checkbox only for data that its tick would copy. The options
+    are those of _copy_options and give the ticks. The to_series is None
+    for a copy within a change, which is never translated. The sequence is a
+    Story or a PreviewStory, and a row if several are on the page.
+    """
+    translated = (to_series is not None and
+                  to_series.language_id != story.issue.series.language_id)
+    qualified = any(
+      credit.is_credited or credit.credited_as or credit.is_signed or
+      credit.signed_as or credit.signature_id or credit.credit_name
+      for credit in story.credits.all() if not credit.deleted and not (
+        translated and credit.credit_type_id == CREDIT_TYPES['letters']))
+    has_characters = story.characters or any(
+      not appearance.deleted
+      for appearances in (story.appearing_characters, story.appearing_groups)
+      for appearance in appearances.all())
+    fields = [(field, label) for field, label in COPY_FIELDS
+              if not (translated and field in COPY_FIELDS_NOT_TRANSLATED)
+              and _has_copy_data(story, field)]
+    boxes = []
+    if qualified:
+        boxes.append(('copy_credit_info',
+                      'Credit qualifiers (credited, signed, etc.)',
+                      options['copy_credit_info']))
+    if has_characters:
+        boxes.append(('copy_characters', 'Characters and groups',
+                      options['copy_characters']))
+    boxes += [('copy_' + field, label, field not in options['omit_fields'])
+              for field, label in fields]
+    return {
+        # with several sequences the line stands once, above all rows
+        'always': not row,
+        'feature_logo': not translated, 'translated': translated,
+        'about_comics': story.type_id == STORY_TYPES['about comics'],
+        'shown_name': 'copy_shown_%d' % story.id if row else 'copy_shown',
+        'shown': ' '.join(field for field, _label in fields),
+        'boxes': [{'name': name + '_ids' if row else name,
+                   'value': story.id if row else 'True',
+                   'label': label, 'checked': checked}
+                  for name, label, checked in boxes]}
+
+
+def _copy_boxes_for_all(rows):
+    """
+    Return what oi/bits/copy_options.html shows above several sequences.
+
+    The rows are the results of _copy_boxes. With more than one there is a
+    checkbox for each that at least one of them has.
+    """
+    labels = {box['name']: box['label'] for row in rows
+              for box in row['boxes']} if len(rows) > 1 else {}
+    names = ['copy_credit_info_ids', 'copy_characters_ids'] + [
+      'copy_%s_ids' % field for field, _label in COPY_FIELDS]
+    return {'always': True, 'for_all': True,
+            'feature_logo': any(row['feature_logo'] for row in rows),
+            'boxes': [{'for_all': name, 'label': labels[name]}
+                      for name in names if name in labels]}
+
+
 @permission_required('indexer.can_reserve')
 def copy_story_revision(request, issue_revision_id, changeset_id=None,
                         story_revision_id=None):
@@ -4086,21 +4188,18 @@ def copy_story_revision(request, issue_revision_id, changeset_id=None,
         return oi_render(request, 'oi/edit/confirm_copy_sequence.html',
                          {'issue_revision': issue_revision,
                           'story': story,
-                          'story_revision': story_revision
+                          'story_revision': story_revision,
+                          'copy_options': _copy_boxes(
+                            story, _copy_options(request))
                           })
     else:
         if 'cancel' in request.POST:
             return HttpResponseRedirect(urlresolvers.reverse(
               'edit', kwargs={'id': changeset.id}))
         story_revision = changeset.storyrevisions.get(id=story_revision_id)
-        copy_credit_info = request.POST.get('copy_credit_info', False)
-        copy_characters = request.POST.get('copy_characters', False)
-        omit_details = request.POST.get('omit_story_details', False)
         rev = StoryRevision.clone_revision(story_revision, changeset,
                                            issue_revision=issue_revision,
-                                           copy_credit_info=copy_credit_info,
-                                           copy_characters=copy_characters,
-                                           omit_story_details=omit_details)
+                                           **_copy_options(request))
 
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit_revision', kwargs={'id': rev.id, 'model_name': 'story'}))
@@ -5115,9 +5214,8 @@ def _single_copy_context(request, issue_revision, story, position,
         'issue_revision': issue_revision, 'story': story,
         'sequence_number': position, **placement,
         'cover_plan': token, 'copy_plan_changed': changed,
-        'copy_credit_info': 'copy_credit_info' in request.POST,
-        'copy_characters': 'copy_characters' in request.POST,
-        'omit_story_details': 'omit_story_details' in request.POST,
+        'copy_options': _copy_boxes(story, _copy_options(request),
+                                    to_series=issue_revision.series),
     }
 
 
@@ -5301,12 +5399,7 @@ def copy_cached_sequences(request, data, select_key):
     # Individual choices take precedence over the legacy batch-wide options.
     per_sequence = 'per_sequence_options' in request.POST
     copy_options = {
-        story.id: {
-            option: (str(story.id) in request.POST.getlist(option + '_ids')
-                     if per_sequence else option in request.POST)
-            for option in ('copy_credit_info', 'copy_characters',
-                           'omit_story_details')
-        }
+        story.id: _copy_options(request, story.id if per_sequence else None)
         for story in stories
     }
     if not confirming or changed or needs_main or main_changed:
@@ -5314,13 +5407,19 @@ def copy_cached_sequences(request, data, select_key):
             cache.set(batch_key, 'ready', timeout=3600)
         payload['placement'] = placement
         payload['main_cover_id'] = main_id
+        # what _copy_boxes and the rows read of each sequence
+        prefetch_related_objects(
+            stories, 'type', 'issue__series', 'story_arc', 'keywords',
+            'credits', 'appearing_characters', 'appearing_groups')
         preview_rows = []
         for index, story in enumerate(stories):
             is_main = story.id == main_id
             position = (0 if is_main else placement['insertion'] + index)
             preview_rows.append({
                 'story': story, 'position': position,
-                **copy_options[story.id],
+                'copy_options': _copy_boxes(
+                    story, copy_options[story.id],
+                    to_series=issue_revision.series, row=True),
                 'copy_type': ('cover' if is_main else
                               'cover reprint (on interior page)'
                               if story.id in cover_ids
@@ -5334,8 +5433,8 @@ def copy_cached_sequences(request, data, select_key):
             'cover_choices': [by_id[pk] for pk in cover_ids],
             'preview_rows': preview_rows,
             **placement, 'copy_plan_changed': changed,
-            'copy_credit_info': 'copy_credit_info' in request.POST,
-            'copy_characters': 'copy_characters' in request.POST,
+            'copy_options': _copy_boxes_for_all(
+                [row['copy_options'] for row in preview_rows]),
             'select_key': select_key,
             'sequence_number': data['sequence_number'],
             'copy_batch': signing.dumps(payload, salt='copy-cached-sequences'),
@@ -5452,13 +5551,9 @@ def copy_sequence(request, issue_revision_id, story_id=None,
                                  _single_copy_context(
                                      request, issue_revision, story,
                                      sequence_number, placement, changed=True))
-        copy_credit_info = request.POST.get('copy_credit_info', False)
-        copy_characters = request.POST.get('copy_characters', False)
-        omit_details = request.POST.get('omit_story_details', False)
         story_revision = StoryRevision.copied_revision(
           story, issue_revision.changeset, issue_revision=issue_revision,
-          copy_credit_info=copy_credit_info, copy_characters=copy_characters,
-          omit_story_details=omit_details)
+          **_copy_options(request))
         # sequence number should be determined in add_story
         # but this routine could be called differently as well
         if placement['cover_mode']:
@@ -5568,27 +5663,24 @@ def create_matching_sequence(request, reprint_revision_id, story_id, issue_id,
         return oi_render(
           request, 'oi/edit/create_matching_sequence.html',
           {'issue': issue, 'story': story,
-           'reprint_revision': reprint_revision, 'direction': direction})
+           'reprint_revision': reprint_revision, 'direction': direction,
+           # this page opens with the characters ticked
+           'copy_options': _copy_boxes(
+             story, dict(_copy_options(request), copy_characters=True),
+             to_series=changeset_issue.series)})
     else:
         # we have two ways to get here, without edit it comes from the
         # reprint overview page, which has a confirm page and the
         # selection of what to copy in the POST
-        if qualifier:
-            copy_credit_info = True
-        elif edit:
-            copy_credit_info = False
-        else:
-            copy_credit_info = request.POST.get('copy_credit_info', False)
         if edit:
-            copy_characters = True
+            options = {'copy_credit_info': qualifier, 'copy_characters': True}
         else:
-            copy_characters = request.POST.get('copy_characters', False)
+            options = _copy_options(request)
         error = _about_comics_copy_error(request, [story], changeset_issue)
         if error:
             return error
         story_revision = StoryRevision.copied_revision(
-          story, changeset, issue_revision=changeset_issue,
-          copy_credit_info=copy_credit_info, copy_characters=copy_characters)
+          story, changeset, issue_revision=changeset_issue, **options)
         if reprint_revision.origin:
             reprint_revision.target_revision = story_revision
             reprint_revision.target_issue = None

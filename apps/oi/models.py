@@ -6263,12 +6263,21 @@ def _order_civilian_after_alias(story_characters):
     return character_list
 
 
-# Data of a sequence that a copy can leave out, because it usually belongs
-# to the original only. Credits, feature, characters, universe and type are
-# not here: the universe stays, as it does for the characters.
-STORY_DETAIL_FIELDS = frozenset({
-    'first_line', 'job_number', 'story_arc', 'keywords', 'synopsis',
-    'notes', 'reprint_notes'})
+# Data of a sequence that a copy can leave out, with the label and in the
+# order of its checkbox on the pages that confirm a copy. Characters and
+# credit qualifiers are options of their own, the rest is always copied.
+COPY_FIELDS = (
+    ('title', 'Title'),
+    ('first_line', 'First line'),
+    ('story_arc', 'Story arcs'),
+    ('job_number', 'Job number'),
+    ('keywords', 'Keywords'),
+    ('synopsis', 'Synopsis'),
+    ('reprint_notes', 'Reprint notes'),
+    ('notes', 'Notes'),
+)
+# Those that StoryRevision.copied_revision never copies to another language.
+COPY_FIELDS_NOT_TRANSLATED = frozenset({'title', 'first_line', 'story_arc'})
 
 
 class StoryRevision(Revision):
@@ -6381,19 +6390,30 @@ class StoryRevision(Revision):
                 if revision.added:
                     revision.delete()
 
+    @staticmethod
+    def _excluded_from_copy(omit_fields):
+        """
+        Return the fields copied_revision and clone_revision do not clone.
+
+        That a title is unofficial says nothing without the title.
+        """
+        if 'title' in omit_fields:
+            return omit_fields | {'title_inferred'}
+        return omit_fields
+
     @classmethod
     def copied_revision(cls, story, changeset, issue_revision,
                         copy_credit_info=False,
                         copy_characters=False,
-                        omit_story_details=False):
+                        omit_fields=frozenset()):
         """
         Given an existing story, create a new revision based on it for a
         new story with the copied data. 'fork' is set to true in such a case.
-        With omit_story_details the STORY_DETAIL_FIELDS stay empty.
+        The COPY_FIELDS named in omit_fields stay empty.
         """
         revision = StoryRevision.clone(
           story, changeset, fork=True,
-          exclude=STORY_DETAIL_FIELDS if omit_story_details else frozenset())
+          exclude=cls._excluded_from_copy(omit_fields))
         revision.issue = issue_revision.issue
         revision.sequence_number = issue_revision.next_sequence_number()
         if revision.type.id == STORY_TYPES['cover']:
@@ -6515,16 +6535,19 @@ class StoryRevision(Revision):
     def clone_revision(cls, story_revision, changeset, issue_revision,
                        copy_credit_info=False,
                        copy_characters=False,
-                       omit_story_details=False):
+                       omit_fields=frozenset()):
         """
         Given an existing story revision of the changeset, create a new
         revision based on it for a new story with the copied data.
         'fork' is set to true in such a case.
-        With omit_story_details the STORY_DETAIL_FIELDS stay empty.
+        The COPY_FIELDS named in omit_fields stay empty.
         """
-        omitted = STORY_DETAIL_FIELDS if omit_story_details else {'keywords'}
+        # clone reads keywords as tags, a revision has them as text
+        excluded = cls._excluded_from_copy(omit_fields) | {'keywords'}
         new_revision = StoryRevision.clone(story_revision, changeset,
-                                           fork=True, exclude=omitted)
+                                           fork=True, exclude=excluded)
+        if 'keywords' not in omit_fields:
+            new_revision.keywords = story_revision.keywords
         new_revision.issue = issue_revision.issue
         new_revision.sequence_number = issue_revision.next_sequence_number()
         new_revision.save()
@@ -7852,6 +7875,11 @@ class PreviewStory(Story):
     @property
     def appearing_characters(self):
         return self.revision.story_character_revisions.exclude(deleted=True)
+
+    @property
+    def appearing_groups(self):
+        """The groups of the revision, for the boxes of the copy page."""
+        return self.revision.story_group_revisions.exclude(deleted=True)
 
     def has_characters(self):
         return self.revision.characters or \
