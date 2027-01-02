@@ -99,6 +99,20 @@ class PublisherCodeNumber(GcdData):
         return "%s: %s (%s)" % (self.issue, self.number,
                                 self.number_type)
 
+    @staticmethod
+    def name_prefetch(lookup):
+        """
+        Return the prefetch of the active publisher codes (type 1) that
+        Issue._publisher_code_suffix shows in the issue names. lookup is the
+        path to the codes, as 'code_number' or 'issue__code_number'.
+        Used for the rows of search/tw_search.html (IssueIndex, StoryIndex)
+        and of the on-sale lists and the overviews (CoverIssueStoryTable).
+        """
+        return models.Prefetch(
+          lookup, to_attr='_story_search_publisher_codes',
+          queryset=PublisherCodeNumber.objects.filter(
+            number_type_id=1, deleted=False).only('issue_id', 'number'))
+
 
 class IssueCredit(GcdData):
     class Meta:

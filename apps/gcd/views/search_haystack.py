@@ -5,12 +5,12 @@ from django.utils.encoding import smart_str as uni
 
 from haystack.views import FacetedSearchView
 from apps.gcd.views import ResponsePaginator
-from haystack.query import SearchQuerySet
+from haystack.query import RelatedSearchQuerySet
 from haystack.inputs import AutoQuery
 from haystack.backends import SQ
 
 from apps.select.views import filter_facets, form_filter_facets
-from apps.gcd.templatetags.credits import get_native_language_name
+from apps.gcd.templatetags.credits import native_language_names
 
 # The cookie with the filters a visitor keeps for the next "Everything"
 # searches; only these filters can be kept.
@@ -140,7 +140,11 @@ def parse_query_into_sq(query, fields):
     return sq, not_sq
 
 
-class GcdSearchQuerySet(SearchQuerySet):
+class GcdSearchQuerySet(RelatedSearchQuerySet):
+    # RelatedSearchQuerySet loads the hits of a page with the
+    # load_all_queryset of their search index, which also brings the other
+    # records that the rows show.
+    #
     # SearchQuerySet class by default adds 'AND (query)' condition to the
     # request sent to search engine (to be exact it uses default operator that
     # is set, but we want AND as default operator) which results in not finding
@@ -297,7 +301,7 @@ class PaginatedFacetedSearchView(FacetedSearchView):
                           direction + 'year', 'sort_name')
         self.filter_form = form_filter_facets(self.results, filter_fields,
                                               {'language':
-                                               get_native_language_name},
+                                               native_language_names()},
                                               dates=True)
         self.selected = []
         if self.query:
