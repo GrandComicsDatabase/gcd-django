@@ -4,6 +4,8 @@ from urllib.parse import parse_qsl, urlencode
 from django.utils.encoding import smart_str as uni
 
 from haystack.views import FacetedSearchView
+from apps.gcd.elastic_backend_boosting import \
+     Elasticsearch7BoostingSearchBackend
 from apps.gcd.views import ResponsePaginator
 from haystack.query import SearchQuerySet
 from haystack.inputs import AutoQuery
@@ -17,6 +19,7 @@ from apps.gcd.templatetags.credits import get_native_language_name
 SEARCH_DEFAULTS_COOKIE = 'search_defaults'
 DEFAULT_FILTER_FIELDS = ('country', 'language')
 ONE_YEAR = 365 * 24 * 60 * 60
+ROWS_PER_PAGE = 100
 
 
 def default_filters(value):
@@ -164,6 +167,21 @@ class GcdSearchQuerySet(SearchQuerySet):
         clone.query.add_boost_negative(query, negative_boost)
         return clone
 
+    def _fill_cache(self, start, end, **kwargs):
+        """Ask for no rows once the search is known to find nothing."""
+        if self.query.has_run() and not self.query.get_count():
+            return False
+        return super()._fill_cache(start, end, **kwargs)
+
+    def spelling_suggestion(self, preferred_query=None):
+        """
+        Give the suggestion of the request that was sent. Haystack would
+        send one for the suggestion alone, which reads the whole index.
+        """
+        if not self.query.has_run():
+            return None
+        return super().spelling_suggestion(preferred_query)
+
 
 class PaginatedFacetedSearchView(FacetedSearchView):
     # Only the "Everything" search keeps filters, not the searches of My
@@ -233,68 +251,46 @@ class PaginatedFacetedSearchView(FacetedSearchView):
             self.sort = ''
         if self.sort:
             # do not use the default sort by relevance
-            if len(self.form.selected_facets) == 0:
-                if self.sort == 'chrono':
-                    self.results = self.results.order_by('year',
-                                                        '-_score')
-                elif self.sort == '-chrono':
-                    self.results = self.results.order_by('-year',
-                                                        '-_score')
+            facets = self.form.selected_facets
+            direction = '-' if self.sort[0] == '-' else ''
+            # Records without a date have the year 9999 in the index, so
+            # newest first they need a key of their own to come last.
+            undated = ('undated',) if direction else ()
+            if len(facets) == 0:
+                if 'chrono' in self.sort:
+                    self.results = self.results.order_by(
+                      *undated, direction + 'year', '-_score',
+                      'django_ct', 'django_id')
+            elif 'facet_model_name_exact:issue' in facets:
+                if 'alpha' in self.sort:
+                    self.results = self.results.order_by(
+                      direction + 'sort_name', 'key_date', 'sort_code',
+                      'django_id')
+                if 'chrono' in self.sort:
+                    self.results = self.results.order_by(
+                      *undated, direction + 'key_date', 'sort_name',
+                      'sort_code', 'django_id')
+            elif 'facet_model_name_exact:story' in facets:
+                if 'alpha' in self.sort:
+                    self.results = self.results.order_by(
+                      direction + 'sort_name', 'key_date', 'sort_code',
+                      'sequence_number', 'django_id')
+                if 'chrono' in self.sort:
+                    self.results = self.results.order_by(
+                      *undated, direction + 'key_date', 'sort_name',
+                      'sort_code', 'sequence_number', 'django_id')
             else:
-                direction = '-' if self.sort[0] == '-' else ''
-                if ('facet_model_name_exact:publisher'
-                    in self.form.selected_facets) or \
-                  ('facet_model_name_exact:indicia publisher'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:brand group'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:brand emblem'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:series'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:character'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:feature'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:story_arc'
-                   in self.form.selected_facets):
-                    if 'alpha' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'sort_name', 'year')
-                    if 'chrono' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'year', 'sort_name')
-                elif 'facet_model_name_exact:issue' \
-                     in self.form.selected_facets:
-                    if 'alpha' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'sort_name', 'key_date', 'sort_code')
-                    if 'chrono' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'key_date', 'sort_name', 'sort_code')
-                elif 'facet_model_name_exact:story' \
-                     in self.form.selected_facets:
-                    if 'alpha' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'sort_name', 'key_date',
-                          'sort_code', 'sequence_number')
-                    if 'chrono' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'key_date', 'sort_name',
-                          'sort_code', 'sequence_number')
-
-                elif self.form.selected_facets[0] in \
-                    ['facet_model_name_exact:creator',
-                     'facet_model_name_exact:creator membership',
-                     'facet_model_name_exact:creator artinfluence',
-                     'facet_model_name_exact:creator award',
-                     'facet_model_name_exact:creator noncomicwork']:
-                    if 'alpha' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'sort_name', 'year')
-                    if 'chrono' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'year', 'sort_name')
+                # every other kind of record, or several kinds with
+                # another filter as country_exact
+                if 'alpha' in self.sort:
+                    self.results = self.results.order_by(
+                      direction + 'sort_name', 'year', 'django_ct',
+                      'django_id')
+                if 'chrono' in self.sort:
+                    self.results = self.results.order_by(
+                      *undated, direction + 'year', 'sort_name',
+                      'django_ct', 'django_id')
+        self.read_page(request)
         self.filter_form = form_filter_facets(self.results, filter_fields,
                                               {'language':
                                                get_native_language_name},
@@ -318,14 +314,55 @@ class PaginatedFacetedSearchView(FacetedSearchView):
 
         if self.query:
             self.query = get_copy.urlencode()
-        self.paginator = ResponsePaginator(self.results,
-                                           vars=context)
+        self.paginator = ResponsePaginator(self.results, vars=context,
+                                           per_page=ROWS_PER_PAGE,
+                                           known_count=self.found)
         self.paginator.vars['page'] = self.paginator.paginate(request)
         response = self.create_response()
         if self.keeps_filters and ('keep' in request.GET or
                                    'forget' in request.GET):
             set_default_filters(response, self.kept_filters)
         return response
+
+    def read_page(self, request):
+        """
+        Read the rows of the page, the number of results, the numbers of the
+        filters and the suggestion with one request to the search server.
+
+        A page that the results do not reach gets the last page, which needs
+        a second request, or is refused by build_page. A search without
+        words asks for nothing.
+        """
+        self.found = 0
+        if not self.query:
+            # Nothing to search for: no request is sent.
+            self.results = self.results.none()
+            return
+        try:
+            page = int(request.GET.get('page', 1))
+        except ValueError:
+            page = 1
+        # The search server gives no rows past MAX_RESULT_WINDOW.
+        last_page = (Elasticsearch7BoostingSearchBackend.MAX_RESULT_WINDOW
+                     // ROWS_PER_PAGE)
+        start = (min(max(page, 1), last_page) - 1) * ROWS_PER_PAGE
+        self.results = self.results.set_spelling_query(self.get_query())
+        self.results[start:start + ROWS_PER_PAGE]
+        self.found = self.results.query.get_count()
+        # The form gives the suggestion of its query set.
+        self.form.searchqueryset = self.results
+
+    def build_page(self):
+        """
+        Check the number of the page as haystack does, by the number of
+        results alone: haystack would read rows that the page does not show.
+        """
+        results = self.results
+        self.results = range(len(results))
+        try:
+            return super().build_page()
+        finally:
+            self.results = results
 
     def extra_context(self):
         extra = super(PaginatedFacetedSearchView, self).extra_context()

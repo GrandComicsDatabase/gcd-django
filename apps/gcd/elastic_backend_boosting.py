@@ -3,6 +3,14 @@ from haystack.backends.elasticsearch7_backend import (
   Elasticsearch7SearchBackend, Elasticsearch7SearchQuery)
 from haystack.constants import DEFAULT_ALIAS
 
+# The sort key 'undated': 0 for a record with a date, 1 for one without.
+# The index stores an unknown year as 9999, or no year at all.
+UNDATED_SORT = {'_script': {
+  'type': 'number',
+  'order': 'asc',
+  'script': {'lang': 'expression',
+             'source': "doc['year'].empty || doc['year'].value == 9999"}}}
+
 
 class Elasticsearch7BoostingSearchBackend(Elasticsearch7SearchBackend):
     DEFAULT_FIELD_MAPPING = {
@@ -74,6 +82,10 @@ class Elasticsearch7BoostingSearchBackend(Elasticsearch7SearchBackend):
             }
         }
         kwargs['query'] = function_score_query
+
+        if 'sort' in kwargs:
+            kwargs['sort'] = [UNDATED_SORT if 'undated' in key else key
+                              for key in kwargs['sort']]
         return kwargs
 
     def build_schema(self, fields):
