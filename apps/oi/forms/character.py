@@ -311,6 +311,12 @@ class GroupRevisionForm(CharacterRevisionForm):
         label='')
 
 
+def _character_picker(forward_fields=None):
+    return autocomplete.ModelSelect2(
+        url='character_autocomplete', forward=forward_fields,
+        attrs={'style': 'min-width: 45em', 'data-minimum-input-length': 1})
+
+
 def get_group_membership_revision_form(revision=None, user=None):
     if revision is not None:
         code = revision.character.language.code
@@ -354,6 +360,9 @@ def get_group_membership_revision_form(revision=None, user=None):
 
 
 class GroupMembershipRevisionForm(forms.ModelForm):
+    class Media:
+        js = ('js/oi/name_picker.js',)
+
     class Meta:
         model = GroupMembershipRevision
         fields = model._base_field_list
@@ -377,12 +386,8 @@ class GroupMembershipRevisionForm(forms.ModelForm):
 
     character = forms.ModelChoiceField(
         queryset=Character.objects.filter(deleted=False),
-        widget=autocomplete.ModelSelect2(url='character_autocomplete',
-                                         forward=['language_code',
-                                                  forward.Field(
-                                                    'character_language',
-                                                    'language')],
-                                         attrs={'style': 'min-width: 45em'}),
+        widget=_character_picker([
+            'language_code', forward.Field('character_language', 'language')]),
     )
 
     # only narrows the list of Group, it is not saved
@@ -447,6 +452,9 @@ def get_character_relation_revision_form(revision=None, user=None):
 
 
 class CharacterRelationRevisionForm(forms.ModelForm):
+    class Media:
+        js = ('js/oi/name_picker.js',)
+
     class Meta:
         model = CharacterRelationRevision
         fields = model._base_field_list
@@ -458,8 +466,7 @@ class CharacterRelationRevisionForm(forms.ModelForm):
 
     from_character = forms.ModelChoiceField(
         queryset=Character.objects.filter(deleted=False),
-        widget=autocomplete.ModelSelect2(url='character_autocomplete',
-                                         attrs={'style': 'min-width: 45em'}),
+        widget=_character_picker(),
         label='Character A'
     )
 
@@ -476,13 +483,9 @@ class CharacterRelationRevisionForm(forms.ModelForm):
 
     to_character = forms.ModelChoiceField(
         queryset=Character.objects.filter(deleted=False),
-        widget=autocomplete.ModelSelect2(url='character_autocomplete',
-                                         forward=['language_code',
-                                                  'relation_type',
-                                                  forward.Field(
-                                                    'to_character_language',
-                                                    'language')],
-                                         attrs={'style': 'min-width: 45em'}),
+        widget=_character_picker([
+            'language_code', 'relation_type',
+            forward.Field('to_character_language', 'language')]),
         label='Character B'
     )
 

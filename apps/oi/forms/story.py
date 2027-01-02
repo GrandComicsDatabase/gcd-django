@@ -738,7 +738,7 @@ class StoryRevisionForm(KeywordBaseForm):
         }
 
     class Media:
-        js = ('js/oi/title_case.js',)
+        js = ('js/oi/title_case.js', 'js/oi/name_picker.js')
 
     def __init__(self, *args, **kwargs):
         """
