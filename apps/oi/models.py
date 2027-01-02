@@ -265,7 +265,9 @@ def on_sale_date_fields(on_sale_date):
         if month_string:
             month = int(month_string)
         if len(on_sale_date) > 7:
-            day = int(on_sale_date[8:10].strip('?'))
+            day_string = on_sale_date[8:10].strip('?')
+            if day_string:
+                day = int(day_string)
     return year, month, day
 
 
@@ -642,6 +644,15 @@ class Changeset(models.Model):
                 self.issuerevisions.count() == 1
             )
         ) and not self.deleted()
+
+    @cached_property
+    def has_codes_and_links(self):
+        """
+        Whether the code numbers and external links of its issues are part
+        of the change. The edit page of an issue offers them only then.
+        """
+        return any(revisions.model is ExternalLinkRevision
+                   for revisions in self._revision_sets())
 
     def ordered_issue_revisions(self):
         """
@@ -1812,7 +1823,19 @@ class Revision(models.Model):
     # values and statistics.
 
     def _reset_values(self):
-        pass
+        """
+        Give a revision that deletes its record the values of the record.
+
+        Editors can edit a record before deleting it in the same change.
+        Those edits were never published, so the history does not keep them.
+        """
+        if 'keywords' in self._get_regular_fields():
+            self.keywords = get_keywords(self.source)
+        # by column, which loads no linked record
+        for field in self._get_single_value_fields().values():
+            setattr(self, field.attname, getattr(self.source, field.attname))
+        for field in self._get_multi_value_fields():
+            getattr(self, field).set(getattr(self.source, field).all())
 
     def _check_major_change(self, attrs):
         """
@@ -2191,6 +2214,23 @@ class Revision(models.Model):
             image_revision.content_type = content_type
             image_revision.save()
 
+    def copy_fields_from(self, revision, names):
+        """
+        Copy the named fields from another revision of the same type.
+
+        Both have the same fields, so the keywords and the parts of a date
+        need no code of their own.  The caller saves this revision.
+        """
+        for name in names:
+            value = getattr(revision, name)
+            if name in self._get_multi_value_fields():
+                # Read before the clear, as both can be the same row.
+                values = list(value.all())
+                getattr(self, name).clear()
+                getattr(self, name).add(*values)
+            else:
+                setattr(self, name, value)
+
     def _copy_fields_to(self, target):
         """
         Used to copy fields from a revision to a display object.
@@ -2216,6 +2256,8 @@ class Revision(models.Model):
         """
         self._lock_source()
         self._pre_commit_check()
+        if self.deleted:
+            self._reset_values()
         changes = self._get_major_changes()
 
         self._handle_prerequisites(changes)
@@ -2224,7 +2266,6 @@ class Revision(models.Model):
         if self.deleted:
             deleted_source = self.source
             self._pre_delete(changes)
-            self._reset_values()
         else:
             if self.added:
                 self.source = self.source_class()
@@ -4905,7 +4946,8 @@ class IssueRevision(Revision):
           request.POST or None,
           instance=self,
           queryset=self.issue_credit_revisions.filter(deleted=False))
-        if self.series.has_publisher_code_number:
+        has_codes_and_links = self.changeset.has_codes_and_links
+        if has_codes_and_links and self.series.has_publisher_code_number:
             code_number_formset = PublisherCodeNumberFormSet(
               request.POST or None,
               instance=self,
@@ -4914,7 +4956,10 @@ class IssueRevision(Revision):
               )
         else:
             code_number_formset = None
-        external_link_formset = self._create_external_link_formset(request)
+        if has_codes_and_links:
+            external_link_formset = self._create_external_link_formset(request)
+        else:
+            external_link_formset = None
         return {'credits_formset': credits_formset,
                 'code_number_formset': code_number_formset,
                 'external_link_formset': external_link_formset}
@@ -4936,10 +4981,11 @@ class IssueRevision(Revision):
         if removed_credits:
             _removed_related_objects(removed_credits, 'issue_credit')
 
-        self._process_external_link_formset(extra_forms)
+        if extra_forms['external_link_formset']:
+            self._process_external_link_formset(extra_forms)
 
-        if self.series.has_publisher_code_number:
-            code_number_formset = extra_forms['code_number_formset']
+        code_number_formset = extra_forms['code_number_formset']
+        if code_number_formset:
             _process_formset(self, code_number_formset,
                              revision_type='issue_revision')
             removed_code_numbers = code_number_formset.deleted_forms
@@ -5920,6 +5966,15 @@ class StoryCharacterRevision(Revision):
     def _pre_save_object(self, changes):
         self.story_character.story = self.story_revision.story
 
+    def _reset_values(self):
+        """
+        Keep the values that a deleted sequence, which is approved before
+        its characters, has already given back to them.
+        """
+        sequence = self.story_revision
+        if not (sequence.deleted and sequence.committed):
+            super()._reset_values()
+
     def _do_complete_added_revision(self, story_revision):
         self.story_revision = story_revision
 
@@ -6781,53 +6836,28 @@ class StoryRevision(Revision):
         self.issue = issue
 
     def _reset_values(self):
-        if self.deleted:
-            for related_name in ('story_credit_revisions',
-                                 'story_character_revisions',
-                                 'story_group_revisions'):
-                for revision in getattr(self, related_name).all():
-                    for field in revision._get_single_value_fields():
-                        setattr(revision, field,
-                                getattr(revision.source, field))
+        """
+        Also reset the BiblioEntry fields and the credits, characters and
+        groups of the sequence, which are deleted with it.
+        """
+        super()._reset_values()
+        self.save()
+        for related_name in ('story_credit_revisions',
+                             'story_character_revisions',
+                             'story_group_revisions'):
+            for revision in getattr(self, related_name).all():
+                # added ones have no record, _pre_delete removes them
+                if revision.previous_revision_id:
+                    revision._reset_values()
                     revision.deleted = True
                     revision.save()
-                    for field in revision._get_multi_value_fields():
-                        getattr(revision, field).set(
-                          getattr(revision.source, field).all())
-
-            # users can edit story revisions before deleting them.
-            # ensure that the final deleted revision matches the
-            # final state of the story.
-            self.title = self.story.title
-            self.title_inferred = self.story.title_inferred
-            self.first_line = self.first_line
-            self.feature = self.story.feature
-            self.page_count = self.story.page_count
-            self.page_count_uncertain = self.story.page_count_uncertain
-
-            self.script = self.story.script
-            self.pencils = self.story.pencils
-            self.inks = self.story.inks
-            self.colors = self.story.colors
-            self.letters = self.story.letters
-            self.editing = self.story.editing
-
-            self.no_script = self.story.no_script
-            self.no_pencils = self.story.no_pencils
-            self.no_inks = self.story.no_inks
-            self.no_colors = self.story.no_colors
-            self.no_letters = self.story.no_letters
-            self.no_editing = self.story.no_editing
-
-            self.notes = self.story.notes
-            self.synopsis = self.story.synopsis
-            self.characters = self.story.characters
-            self.reprint_notes = self.story.reprint_notes
-            self.genre = self.story.genre
-            self.type = self.story.type
-            self.job_number = self.story.job_number
-            self.sequence_number = self.story.sequence_number
-            self.save()
+        # fields of BiblioEntry need to be handled separately
+        if self.type.id == STORY_TYPES['about comics']:
+            biblio_revision = self.biblioentryrevision
+            for field in biblio_revision.field_list():
+                setattr(biblio_revision, field,
+                        getattr(self.story.biblioentry, field))
+            biblio_revision.save()
 
     def _post_m2m_add(self, fork=False, fork_source=None, exclude=frozenset()):
         # fields of BiblioEntry need to be handled separately
@@ -9424,6 +9454,14 @@ class ReprintRevision(Revision):
             'notes': '',
         }
 
+    def _reset_values(self):
+        """
+        Also drop the sequences of the change that the link was moved to.
+        """
+        super()._reset_values()
+        self.origin_revision = None
+        self.target_revision = None
+
     def _pre_delete(self, changes):
         for revision in self.source.revisions.all():
             setattr(revision, 'reprint_id', None)
@@ -10221,6 +10259,14 @@ class CreatorRevision(Revision):
         death_date.pk = None
         death_date.save()
         self.death_date = death_date
+
+    def _reset_values(self):
+        """
+        Keep the dates of the revision, which are records of its own.
+        """
+        dates = self.birth_date, self.death_date
+        super()._reset_values()
+        self.birth_date, self.death_date = dates
 
     def _do_create_dependent_revisions(self, delete=False):
         name_details = self.creator.active_names()

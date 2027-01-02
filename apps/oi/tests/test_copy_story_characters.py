@@ -8,6 +8,7 @@ from apps.gcd.models import Issue, Series
 from apps.gcd.models.character import (
     Character, CharacterNameDetail, CharacterRelation, CharacterRelationType,
     Group, GroupNameDetail, GroupRelation, GroupRelationType, Universe)
+from apps.oi import states
 from apps.oi.models import (
     StoryCharacterRevision, StoryGroupRevision, StoryRevision)
 from apps.stddata.models import Language
@@ -17,7 +18,10 @@ KEEP = dict(COPY, keep_characters='on')
 
 
 def story_revision(changeset, values, **others):
-    """Return a new revision of a sequence."""
+    """Return a new revision of a sequence in an open change."""
+    # The fixture of the issue leaves the change approved.
+    changeset.state = states.OPEN
+    changeset.save()
     revision = StoryRevision(changeset=changeset, **dict(values, **others))
     revision.save()
     return revision
