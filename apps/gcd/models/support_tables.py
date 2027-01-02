@@ -162,14 +162,15 @@ class SortedRows:
     sorted by the other columns, without them.
     """
 
-    def __init__(self, query_set, ids=None):
+    def __init__(self, query_set):
         """
-        Keep the sorted rows, or the rows and the list of their ids.
+        Keep the sorted rows.
 
         The id ends the sort, so equal rows do not change their page.
         """
         self.query_set = query_set.order_by(*query_set.query.order_by, 'id')
-        self.ids = ids
+        # the ids of all rows, if the sort of a subclass reads them
+        self.ids = None
 
     def order_by(self, *fields):
         """Return the rows in a new order, for the next sort."""
@@ -228,8 +229,8 @@ class CostlySorts:
 
     These sorts read many records for each row of the list, not only for
     the rows of the page. To be put before the class of the table, which
-    gives `read_to_sort(rows)`: the records that such a sort of these rows
-    reads.
+    gives `read_to_sort(rows)`: a query with a row for each record that
+    such a sort of these rows reads.
     """
 
     # the names of the columns with such a sort
@@ -237,11 +238,16 @@ class CostlySorts:
     # whether the list is too long for them
     sorts_left_out = False
 
-    def __init__(self, data, order_by=None, **kwargs):
-        """Take the rows and the default sort, which is not a costly one."""
+    def __init__(self, data, order_by=None, offer_sorts=True, **kwargs):
+        """
+        Take the rows and the default sort, which is not a costly one.
+
+        `offer_sorts` is False for a table whose headings do not sort, as
+        in the search as you type: the length of its list is not read.
+        """
         self.default_order = order_by
         super().__init__(data, order_by=order_by, **kwargs)
-        if self.read_to_sort(data)[
+        if offer_sorts and self.read_to_sort(data)[
               MAX_READ_TO_SORT:MAX_READ_TO_SORT + 1].exists():
             self.sorts_left_out = True
             # the table has its own copy of the columns

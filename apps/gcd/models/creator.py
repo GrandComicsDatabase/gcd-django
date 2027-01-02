@@ -1259,7 +1259,7 @@ def _credits_by_creator(creator_ids, names):
           'gcd_story PRIMARY', 'gcd_issue PRIMARY')
         if names is not None:
             # a subquery would look up each name by its id
-            names = list(names.values_list('pk', flat=True))
+            names = list(names.order_by().values_list('pk', flat=True))
     credits = StoryCredit.objects.order_by().filter(
       creator__creator__in=creator_ids)
     if names is not None:
@@ -1273,15 +1273,33 @@ def _credits_by_creator(creator_ids, names):
 class _CreatorsWithCredits(SortedRows):
     """Sorted creators, each with its first credit and number of issues."""
 
-    def __init__(self, query_set, names, ids=None, credits=None):
+    def __init__(self, query_set, names, position=None, is_descending=False):
         """
         Keep the sorted creators and the names whose credits count.
 
-        `credits` are the ones that the sort has read, if it read them.
+        `position` is given if a value of the credits sorts the creators
+        before their order: 0 for the first credit, 1 for the issues.
         """
-        super().__init__(query_set, ids)
+        super().__init__(query_set)
         self.names = names
-        self.credits = credits
+        self.position = position
+        self.is_descending = is_descending
+        self.credits = None
+
+    def sorted_ids(self, rows):
+        """
+        Return the ids of a slice of the creators.
+
+        A sort by the credits reads those of every creator, once, so a
+        long list does not offer it.
+        """
+        if self.position is not None and self.ids is None:
+            ids = super().sorted_ids(slice(None))
+            self.credits = _credits_by_creator(ids, self.names)
+            self.ids = sorted(
+              ids, reverse=self.is_descending,
+              key=lambda pk: self.credits.get(pk, ('', 0))[self.position])
+        return super().sorted_ids(rows)
 
     def read_rows(self, ids):
         """Return the creators, their credits read in one query."""
@@ -1320,13 +1338,15 @@ class CreatorSearchTable(CostlySorts, CreatorBaseTable):
         super().__init__(*args, **kwargs)
 
     def read_to_sort(self, rows):
-        """Return the credits of the creators, under `names` if given."""
+        """
+        Return a row for every credit of the creators.
+
+        If `names` is given, only the credits under these names count.
+        """
         if self.names is not None:
-            return self.names.order_by().filter(
-              storycredit__isnull=False).values('storycredit')
+            return self.names.order_by().filter(storycredit__isnull=False)
         return rows.order_by().filter(
-          creator_names__storycredit__isnull=False).values(
-          'creator_names__storycredit')
+          creator_names__storycredit__isnull=False)
 
     def order_date_of_birth(self, query_set, is_descending):
         direction = '-' if is_descending else ''
@@ -1349,34 +1369,24 @@ class CreatorSearchTable(CostlySorts, CreatorBaseTable):
     def render_place_of_birth(self, record):
         return _display_place(record, 'birth', table=True)
 
-    def _order_by_credits(self, query_set, position, is_descending):
-        """
-        Return the creators sorted by a value of their credits, then name.
-
-        `position` is 0 for the first credit and 1 for the issues. This
-        reads the credits of every creator, so a long list does not offer
-        it.
-        """
-        query_set = query_set.order_by('sort_name', 'id')
-        ids = list(query_set.values_list('pk', flat=True))
-        credits = _credits_by_creator(ids, self.names)
-        ids.sort(key=lambda pk: credits.get(pk, ('', 0))[position],
-                 reverse=is_descending)
-        return (_CreatorsWithCredits(query_set, self.names, ids, credits),
-                True)
-
     def order_creator(self, query_set, is_descending):
         """Sort by name."""
         query_set, _ = super().order_creator(query_set, is_descending)
         return (_CreatorsWithCredits(query_set, self.names), True)
 
     def order_first_credit(self, query_set, is_descending):
-        """Sort by first credit; creators without a credit are lowest."""
-        return self._order_by_credits(query_set, 0, is_descending)
+        """
+        Sort by first credit, then name.
+
+        Creators without a credit are lowest.
+        """
+        return (_CreatorsWithCredits(query_set.order_by('sort_name'),
+                                     self.names, 0, is_descending), True)
 
     def order_issue_count(self, query_set, is_descending):
-        """Sort by the number of issues."""
-        return self._order_by_credits(query_set, 1, is_descending)
+        """Sort by the number of issues, then name."""
+        return (_CreatorsWithCredits(query_set.order_by('sort_name'),
+                                     self.names, 1, is_descending), True)
 
 
 class CreatorTable(CreatorBaseTable):

@@ -287,6 +287,7 @@ def generic_by_name(request, name, q_obj, sort,
             context['filter_form'] = filter.form
             table = CharacterNameSearchTable(
                 things,
+                offer_sorts=not table_inline,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
             if table.sorts_left_out:
@@ -320,6 +321,7 @@ def generic_by_name(request, name, q_obj, sort,
             table = CreatorSearchTable(
                 things,
                 names=creator_names,
+                offer_sorts=not table_inline,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
             if table.sorts_left_out:
