@@ -122,12 +122,15 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
 from apps.gcd.forms import get_generic_select_form
 from apps.gcd.templatetags.display import sum_page_counts
 from apps.oi import states
+from apps.oi.forms.creator import MoveCreatorNameForm
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
+                           CreatorNameDetailRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
                            RevisionLock, CTYPES
+from apps.oi.templatetags.editing import is_locked
 from apps.select.views import KeywordUsedFilter, filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
@@ -395,12 +398,21 @@ def show_creator(request, creator, preview=False):
     # the page shows the type of each other name
     other_names = creator.active_names().filter(is_official_name=False)\
                          .select_related('type')
+    # my.comics.org has no addresses for the editing
+    can_move_names = not preview and not settings.MYCOMICS and \
+        request.user.has_perms(['indexer.can_approve',
+                                'indexer.can_reserve']) and \
+        not is_locked(creator)
     vars = {'creator': creator,
             'gcd_name': gcd_name,
             'other_names': other_names,
             'error_subject': creator,
             'preview': preview,
-            'studio_types': [2, 3]}
+            'studio_types': [2, 3],
+            'can_move_names': can_move_names}
+    if can_move_names:
+        # scripts of the modal that gives a name to another creator
+        vars['move_name_media'] = MoveCreatorNameForm(name=None).media
     return render(request, 'gcd/details/tw_creator.html', vars)
 
 
@@ -2992,8 +3004,20 @@ def change_history(request, model_name, id):
           REVISION_CLASSES[model_name].__name__.lower(), model_name)
 
     kwargs = {str(filter_string): object, 'state': states.APPROVED}
-    changesets = Changeset.objects.filter(**kwargs).order_by('-modified',
-                                                             '-id')
+    changesets = Changeset.objects.filter(**kwargs)
+    if model_name == 'creator':
+        # A move of a name to this creator has only a revision of the name.
+        moves = Changeset.objects.filter(
+          creatornamedetailrevisions__creator=object,
+          creatornamedetailrevisions__deleted=False,
+          state=states.APPROVED)
+        # The names that a change gave to another creator, for its row.
+        names = CreatorNameDetailRevision.objects.exclude(
+          creator=F('creator_revision__creator')).select_related(
+          'creator_revision')
+        changesets = changesets.prefetch_related(
+          Prefetch('creatornamedetailrevisions', queryset=names)).union(moves)
+    changesets = changesets.order_by('-modified', '-id')
 
     if model_name == 'issue':
         [prev_issue, next_issue] = object.get_prev_next_issue()

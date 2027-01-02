@@ -4,8 +4,10 @@ from collections import OrderedDict
 from django import forms
 from django.forms.models import inlineformset_factory
 from django.forms.widgets import HiddenInput
+from django.utils.html import format_html
+from django.utils.translation import gettext as _, gettext_lazy
 
-from dal import autocomplete
+from dal import autocomplete, forward
 
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, Field
@@ -19,7 +21,7 @@ from apps.oi.models import CreatorRevision, CreatorNameDetailRevision, \
                            CreatorRelationRevision, \
                            CreatorSignatureRevision, get_creator_field_list, \
                            _get_creator_sourced_fields, _check_year
-from apps.gcd.models import NameType, CreatorNameDetail, School
+from apps.gcd.models import Creator, NameType, CreatorNameDetail, School
 from apps.stddata.forms import DateForm
 from apps.stddata.models import Country
 
@@ -47,6 +49,15 @@ from .support import (GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
 def remove_diacritics(input_str):
     nfkd_form = ucd.normalize('NFKD', input_str)
     return u"".join([c for c in nfkd_form if not ucd.combining(c)])
+
+
+def _has_name(creator, name):
+    """
+    Say whether the creator has the name, accents and umlauts aside.
+    """
+    name = remove_diacritics(name)
+    return any(remove_diacritics(other) == name for other in
+               creator.active_names().values_list('name', flat=True))
 
 
 def _generic_data_source_clean(form, cd, field=''):
@@ -84,6 +95,64 @@ def _check_death_not_before_birth(data):
             return
 
 
+class MoveCreatorNameForm(forms.Form):
+    """Choose the creator that a name of another creator belongs to."""
+
+    creator = forms.ModelChoiceField(
+        queryset=Creator.objects.filter(deleted=False),
+        label=gettext_lazy('New creator'),
+        # The form is in a modal that scrolls: the list of choices opens in
+        # the part that scrolls, next to its field.
+        widget=autocomplete.ModelSelect2(
+          url='creator_autocomplete',
+          attrs={'data-dropdown-parent': '#move-creator-name',
+                 'data-width': '100%'}))
+    comments = forms.CharField(
+        label=gettext_lazy('Comments'), required=False,
+        widget=forms.Textarea(attrs={'class': 'max-w-full'}))
+    # The creator that the window shows as the one who has the name.
+    present_creator = forms.IntegerField(widget=forms.HiddenInput,
+                                         required=False)
+
+    def __init__(self, *args, name, **kwargs):
+        """Keep the name that the form moves, for the checks."""
+        super().__init__(*args, **kwargs)
+        self.name = name
+        # A creator chosen before shows as in the list, with its
+        # disambiguation.
+        self.fields['creator'].label_from_instance = \
+            Creator.search_result_name
+        # The list leaves out the creator who has the name already; the
+        # creator page makes the form without a name, for its scripts.
+        if name is not None:
+            self.fields['present_creator'].initial = name.creator_id
+            self.fields['creator'].widget.forward = [
+              forward.Const(name.creator_id, 'exclude_creator')]
+
+    def clean_creator(self):
+        """Refuse the present creator, and one that has the name."""
+        creator = self.cleaned_data['creator']
+        if creator == self.name.creator:
+            raise forms.ValidationError(
+              _('The name already belongs to this creator.'))
+        if _has_name(creator, self.name.name):
+            raise forms.ValidationError(
+              _('This creator already has this name.'))
+        return creator
+
+    def clean(self):
+        """Refuse a name that is not any more as the window shows it."""
+        cleaned_data = super().clean()
+        shown = cleaned_data.get('present_creator') or \
+            self.fields['present_creator'].initial
+        if self.name.deleted or self.name.creator_id != shown or \
+           not self.name.is_plain_other_name():
+            raise forms.ValidationError(
+              _('The name has changed since you opened this window. Reload '
+                'the page.'))
+        return cleaned_data
+
+
 class CreatorNameDetailRevisionForm(forms.ModelForm):
     class Meta:
         model = CreatorNameDetailRevision
@@ -101,14 +170,24 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
         self.fields['sort_name'].help_text = "In the Western culture usually "\
                                              " 'family name, given name'."
         if self.instance.creator_name_detail:
+            # A name on its way to another creator keeps what allowed the move.
+            if self.instance.creator_id != \
+               self.instance.creator_name_detail.creator_id:
+                reason = format_html(
+                  _('This name goes to {creator}, so this field cannot '
+                    'change. For another creator, discard this change and '
+                    'move the name again.'),
+                  creator=self.instance.creator.search_result_name())
+                for field in ('is_official_name', 'type'):
+                    self.fields[field].disabled = True
+                    self.fields[field].help_text = reason
             if self.instance.creator_name_detail.type and \
                self.instance.creator_name_detail.type.id in [1, 3, 4, 6, 9]:
                 self.fields['type'].queryset |= NameType.objects.filter(
                   id=self.instance.creator_name_detail.type.id)
-            if self.instance.creator_name_detail.storycredit_set\
-                                                .filter(deleted=False).count()\
-                or self.instance.creator_name_detail.issuecredit_set\
-                                                .filter(deleted=False).count()\
+            credits, credits_as_it_is = \
+                self.instance.creator_name_detail.count_credits()
+            if credits \
                 or self.instance.creator_name_detail.storycreditrevision_set\
                                                     .active_set().exists()\
                 or self.instance.creator_name_detail.issuecreditrevision_set\
@@ -116,8 +195,7 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
                 self.no_delete = True
                 self.fields['name'].help_text = \
                     'Creator names with existing credits cannot be removed.'
-            if self.instance.creator_name_detail.storycredit_set.filter(
-               is_credited=True, credited_as='', deleted=False).count():
+            if credits_as_it_is:
                 self.fields['name'].widget.attrs['readonly'] = 'true'
                 self.fields['name'].help_text = \
                   'The name of a creator name with existing credits marked as'\
@@ -139,24 +217,18 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
 class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO workaround, better to not allow the removal, see above
-        if form.instance.creator_name_detail:
-            if form.instance.creator_name_detail.storycredit_set\
-                                                .filter(deleted=False).count()\
-              or form.instance.creator_name_detail.issuecredit_set\
-                                                .filter(deleted=False).count()\
-              or form.instance.creator_name_detail.storycreditrevision_set\
-                                                  .active_set().exists()\
-              or form.instance.creator_name_detail.issuecreditrevision_set\
-                                                  .active_set().exists():
-                form.cleaned_data['DELETE'] = False
-                return False
-        if form.instance.creator_name_detail:
-            if form.instance.creator_name_detail.is_official_name:
-                form.cleaned_data['DELETE'] = False
-                return False
+        # The form has found already whether the name must stay.
+        if getattr(form, 'no_delete', False):
+            form.cleaned_data['DELETE'] = False
+            return False
         return super(CustomInlineFormSet, self)._should_delete_form(form)
 
     def clean(self):
+        """
+        Check the names of a creator: exactly one official name, and no new
+        name twice, accents and umlauts aside. A name on its way to another
+        creator is compared with the names of that creator instead.
+        """
         super(CustomInlineFormSet, self).clean()
         gcd_official_count = 0
         names = []
@@ -165,6 +237,13 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
             if 'is_official_name' in cd and cd['is_official_name'] and \
                not cd['DELETE']:
                 gcd_official_count += 1
+            if 'name' in cd and not cd['DELETE'] and cd['id'] and \
+               cd['id'].creator_id not in (None, self.instance.creator_id):
+                if _has_name(cd['id'].creator, cd['name']):
+                    raise forms.ValidationError(
+                      "Name %s is entered twice, or already exists "
+                      "with/without accents or umlauts." % cd['name'])
+                continue
             if 'name' in cd and not cd['DELETE'] and (
               cd['id'] is None or cd['id'].creator is None):
                 if remove_diacritics(cd['name']) in names:

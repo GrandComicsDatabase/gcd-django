@@ -15,6 +15,7 @@ import django.urls as urlresolvers
 from django.conf import settings
 from django.urls import reverse, NoReverseMatch
 from django.http import HttpResponseBadRequest, HttpResponseRedirect, QueryDict
+from django.http import HttpResponse
 from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
@@ -102,6 +103,7 @@ from apps.oi.forms import (get_brand_group_revision_form,  # noqa: F401
                            get_award_revision_form,
                            get_received_award_revision_form,
                            get_creator_revision_form,
+                           MoveCreatorNameForm,
                            get_indicia_publisher_revision_form,
                            get_publisher_revision_form,
                            get_revision_form,
@@ -608,7 +610,7 @@ def _lock_current(display_obj, changeset=None):
 
 
 def _do_reserve(indexer, display_obj, model_name, delete=False,
-                changeset=None):
+                changeset=None, revision_lock=None):
     """
     The creation of the revision and if needed changeset happens here.
     Returns either the changeset, False (when indexer cannot reserve more)
@@ -616,12 +618,14 @@ def _do_reserve(indexer, display_obj, model_name, delete=False,
     both False and None as return values.
     The revision starts from the object as it is once its lock is taken;
     an object deleted or removed by then gives None.
+    A caller that has taken the lock already gives it as revision_lock, and
+    deletes it if the return value is False.
     """
     if model_name != 'cover' and (delete is False or indexer.indexer.is_new)\
        and indexer.indexer.can_reserve_another() is False:
         return False
 
-    revision_lock = _lock_current(display_obj)
+    revision_lock = revision_lock or _lock_current(display_obj)
     if not revision_lock:
         return None
 
@@ -5978,6 +5982,104 @@ def move_series(request, series_revision_id, publisher_id):
             return submit(request, series_revision.changeset.id)
 
 
+def _reserve_for_move(indexer, form, creator, new_creator):
+    """
+    Reserve both creators for a move of a name, or none of them. Return the
+    changeset, or None with the reason among the errors of the form.
+    """
+    reserved = _('%(creator)s is reserved by another change.') % {
+      'creator': creator}
+    locks = {}
+    changeset = None
+    # In the order of the ids: of two opposite moves at the same moment the
+    # second then waits for the first, and MySQL finds no deadlock.
+    for one in sorted((creator, new_creator), key=lambda one: one.id):
+        lock = _lock_current(one)
+        if lock is None and one == new_creator:
+            form.add_error('creator',
+                           _('This creator is reserved by another change.'))
+            break
+        if lock is None:
+            form.add_error(None, reserved)
+            break
+        locks[one] = lock
+    else:
+        # An approval before the locks may have changed the name, or given
+        # the same name to the new creator.
+        form.name.refresh_from_db()
+        form.full_clean()
+        if form.is_valid():
+            changeset = _do_reserve(indexer, creator, 'creator',
+                                    revision_lock=locks[creator])
+            if changeset is False:
+                form.add_error(None, REACHED_CHANGE_LIMIT)
+            elif changeset is None:
+                form.add_error(None, reserved)
+    if not changeset:
+        RevisionLock.objects.filter(
+          id__in=[lock.id for lock in locks.values()]).delete()
+        return None
+    locks[new_creator].changeset = changeset
+    locks[new_creator].save()
+    return changeset
+
+
+@permission_required('indexer.can_reserve')
+@permission_required('indexer.can_approve')
+def move_creator_name(request, creator_name_id):
+    """
+    Give a name to another creator. The credits point to the row of the name
+    and so follow it. The change goes straight to the approval queue, and
+    holds the locks of both creators until it is approved or discarded.
+    The form is a modal on the creator page: every answer but the last one
+    is that modal, and the last one sends the browser to the queue.
+    """
+    name = get_object_or_404(CreatorNameDetail, id=creator_name_id,
+                             deleted=False)
+    creator = name.creator
+    refusal = None
+    if not name.can_move_to_other_creator():
+        refusal = _('The name "%(name)s" cannot be moved to another creator: '
+                    'it is the official name, stands for a relation between '
+                    'creators, or has credits with a signature of this '
+                    'creator.') % {'name': name.name}
+    elif is_locked(creator):
+        refusal = _('%(creator)s is reserved by another change.') % {
+          'creator': creator}
+    if refusal:
+        return oi_render(request, 'oi/edit/move_creator_name.html',
+                         {'name': name, 'refusal': refusal})
+
+    credit_count = name.count_credits()[0]
+    form = MoveCreatorNameForm(request.POST or None, name=name)
+    changeset = None
+    if form.is_valid():
+        new_creator = form.cleaned_data['creator']
+        changeset = _reserve_for_move(request.user, form, creator,
+                                      new_creator)
+    if not changeset:
+        return oi_render(request, 'oi/edit/move_creator_name.html',
+                         {'name': name, 'credit_count': credit_count,
+                          'form': form})
+
+    name_revision = changeset.creatornamedetailrevisions.get(
+      creator_name_detail=name)
+    name_revision.creator = new_creator
+    name_revision.save()
+
+    notes = '"%s" moves from %s to %s, %d credit(s) follow the name.' % (
+      name.name, creator.search_result_name(),
+      new_creator.search_result_name(), credit_count)
+    if form.cleaned_data['comments']:
+        notes = '%s\n%s' % (notes, form.cleaned_data['comments'])
+    # A move gives no points: nothing else differs from the last revision.
+    changeset.submit(notes=notes, imps_calculated=True)
+    # htmx follows this header with the whole browser window.
+    response = HttpResponse()
+    response['HX-Redirect'] = urlresolvers.reverse('editing')
+    return response
+
+
 def _fields_hidden_by_series(issue_revision, old_series, new_series):
     """
     Fields of the issue with a value, which old_series shows, but which are
@@ -7306,7 +7408,8 @@ def compare(request, id):
         sourced_fields['death_date'] = 'death_date'
         group_sourced_fields = {'birth_city_uncertain': 'birth_place',
                                 'death_city_uncertain': 'death_place'}
-        creator_name_revisions = changeset.creatornamedetailrevisions.all()
+        creator_name_revisions = changeset.creatornamedetailrevisions\
+                                          .select_related('creator_revision')
         for creator_name_revision in creator_name_revisions:
             revisions_before.append(creator_name_revision)
     elif changeset.change_type == CTYPES['creator_membership']:

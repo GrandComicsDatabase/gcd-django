@@ -2,7 +2,7 @@ import calendar
 import django.urls as urlresolvers
 from django.db import models
 from django.contrib.contenttypes.prefetch import GenericPrefetch
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
@@ -143,6 +143,48 @@ class CreatorNameDetail(GcdData):
                              related_name='creator_name_details', null=True)
     in_script = models.ForeignKey(Script, on_delete=models.CASCADE,
                                   default=Script.LATIN_PK)
+
+    def is_plain_other_name(self):
+        """
+        Say whether the name is neither the official one nor one that
+        stands for a relation between creators: a house, studio, ghost or
+        joint name.
+        """
+        relation_types = [NAME_TYPES[name] for name in ('house', 'studio',
+                                                        'ghost', 'joint')]
+        return not self.is_official_name and \
+            self.type_id not in relation_types
+
+    def can_move_to_other_creator(self):
+        """
+        Only a plain other name can go to another creator, and only when no
+        relation and no credit with a signature of its creator uses it, in
+        the data or in a change in the queue.
+        """
+        return self.is_plain_other_name() and not (
+          self.creator_relation.filter(deleted=False).exists() or
+          self.creator_relation_revisions.active_set().exists() or
+          self.storycredit_set.filter(
+            deleted=False, signature__creator=self.creator_id).exists() or
+          self.storycreditrevision_set.active_set().exclude(
+            signature__isnull=True, signed_as='').exists())
+
+    def count_credits(self):
+        """
+        Return the number of credits that use the name, and how many of its
+        story credits show the name as it is. The window that moves a name
+        and the edit form of a creator use them.
+        """
+        # With "deleted" in the condition, MySQL reads the index of all the
+        # credits that are not deleted, instead of only those of the name.
+        in_use = Q(deleted=False)
+        stories = self.storycredit_set.aggregate(
+          number=Count('id', filter=in_use),
+          as_it_is=Count('id', filter=in_use & Q(is_credited=True,
+                                                 credited_as='')))
+        issues = self.issuecredit_set.aggregate(
+          number=Count('id', filter=in_use))
+        return stories['number'] + issues['number'], stories['as_it_is']
 
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):

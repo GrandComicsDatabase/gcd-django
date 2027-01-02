@@ -1,9 +1,10 @@
 /*
- * Detect Cloudflare Challenge Pages returned to jQuery AJAX calls.
+ * Detect Cloudflare Challenge Pages returned to jQuery and htmx calls.
  *
  * A Challenge Page contains HTML instead of the JSON expected by
- * autocomplete controls.  The base template provides a translated
- * notice that this script reveals when verification is required.
+ * autocomplete controls.  oi/bits/cloudflare_notice.html provides a
+ * translated notice that this script reveals when verification is
+ * required.
  */
 (function(window, document, $) {
   'use strict';
@@ -14,10 +15,10 @@
   }
   window.gcdCloudflareChallengeHandlerInstalled = true;
 
-  const bannerId = 'cloudflare_challenge_notice';
-
   function showChallengeNotice() {
-    const notice = document.getElementById(bannerId);
+    // An open window covers the notice of the page and has its own after it.
+    const notice = [...document.querySelectorAll(
+      '.cloudflare_challenge_notice')].pop();
     if (!notice) {
       return;
     }
@@ -29,7 +30,7 @@
     notice.classList.remove('hidden');
   }
 
-  $(document).ajaxComplete(function(event, xhr, settings) {
+  function checkForChallenge(xhr) {
     if (!xhr || typeof xhr.getResponseHeader !== 'function') {
       return;
     }
@@ -38,5 +39,9 @@
     if (mitigation && mitigation.toLowerCase() === 'challenge') {
       showChallengeNotice();
     }
-  });
+  }
+
+  $(document).ajaxComplete((event, xhr) => checkForChallenge(xhr));
+  document.addEventListener('htmx:afterRequest',
+    event => checkForChallenge(event.detail.xhr));
 })(window, document, window.jQuery);

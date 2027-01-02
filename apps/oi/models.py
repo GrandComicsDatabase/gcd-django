@@ -22,6 +22,7 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext as _
 from django.core.validators import RegexValidator, URLValidator
 from django.core.exceptions import ValidationError, FieldDoesNotExist
 
@@ -493,7 +494,9 @@ class Changeset(models.Model):
         if self.change_type == CTYPES['creator']:
             return (self.creatorrevisions.all(),
                     self.datasourcerevisions.all(),
-                    self.creatornamedetailrevisions.all(),
+                    # each name asks whether it moves to another creator
+                    self.creatornamedetailrevisions.select_related(
+                      'creator_revision'),
                     self.creatorartinfluencerevisions.all(),
                     self.receivedawardrevisions.all(),
                     self.creatordegreerevisions.all(),
@@ -10478,8 +10481,14 @@ class PreviewCreator(Creator):
         proxy = True
 
     def active_names(self):
-        return self.revision.changeset.creatornamedetailrevisions\
-                                      .filter(deleted=False)
+        """
+        Return the names after the approval: those of the creator and the
+        added ones, which have no creator yet. A name that the change gives
+        to another creator is not among them.
+        """
+        return self.revision.changeset.creatornamedetailrevisions.filter(
+          models.Q(creator=None) | models.Q(creator=self.revision.creator),
+          deleted=False)
 
     @property
     def data_source(self):
@@ -10652,9 +10661,57 @@ class CreatorNameDetailRevision(Revision):
     # #####################################################################
     # Old methods. t.b.c, if deprecated.
 
+    def refresh_from_db(self, using=None, fields=None, from_queryset=None):
+        """
+        Read the creator revision in the same query: the approval reads each
+        name again, and each name asks whether it moves.
+        """
+        if fields is None and from_queryset is None:
+            from_queryset = CreatorNameDetailRevision.objects.select_related(
+              'creator_revision')
+        super().refresh_from_db(using, fields, from_queryset)
+
+    def _moves_to_other_creator(self):
+        """
+        Say whether this revision gives the name to another creator than
+        the one whose edit it belongs to. An added name gets its creator
+        only on approval.
+        """
+        return bool(self.creator_id and self.creator_revision and
+                    self.creator_revision.creator_id != self.creator_id)
+
+    def _pre_commit_check(self):
+        """
+        Refuse a move when the name may no longer go to another creator:
+        a signed credit, or a relation, may have come since it was asked for.
+        """
+        if self._moves_to_other_creator() and not self.deleted and \
+           not self.creator_name_detail.can_move_to_other_creator():
+            raise ErrorWithMessage(
+              _('The name "%(name)s" can no longer be moved to another '
+                'creator: it stands for a relation between creators, or has '
+                'credits with a signature of its creator. Please discard '
+                'this change.') % {'name': self.creator_name_detail.name})
+
+    def _post_save_object(self, changes):
+        """
+        After a move, free the new creator and mark it as changed.
+
+        The approval frees only what has a revision in the change, and the
+        new creator has only the lock. Its search entry lists its names.
+        Only the time of the change is written, so that a change of the
+        creator approved meanwhile stays.
+        """
+        if self._moves_to_other_creator():
+            _free_revision_lock(self.creator)
+            if not self.deleted:
+                self.creator.save(update_fields=['modified'])
+
     def _field_list(self):
         field_list = ['name', 'sort_name', 'is_official_name', 'given_name',
                       'family_name', 'type', 'in_script']
+        if self._moves_to_other_creator():
+            field_list.append('creator')
         return field_list
 
     def _get_blank_values(self):
@@ -10669,6 +10726,8 @@ class CreatorNameDetailRevision(Revision):
         }
 
     def _imps_for(self, field_name):
+        if field_name == 'creator':
+            return 0
         if field_name == 'sort_name':
             # A new name with a sort name equal to the name is not worth an
             # IMP, correcting the sort name of an existing name is.

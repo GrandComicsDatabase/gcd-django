@@ -1,0 +1,57 @@
+{% load static %}
+{% load i18n %}
+{% translate "Cancel" as cancel_text %}
+{# A modal on the creator page, as gcd/bits/tw_issue_modal.html. #}
+<script src="{% static 'js/hyperscript.min.js' %}"></script>
+<link rel="stylesheet" type="text/css"
+      href="{% static 'css/gcd/default/modal.css' %}"/>
+
+<div id="modal" class="overflow-y-auto"
+     _="on closeModal add .closing then wait for animationend then remove me">
+  <div class="modal-underlay" _="on click trigger closeModal"></div>
+  {% include "oi/bits/cloudflare_notice.html" %}
+  <div class="modal-content">
+    {# An answer to the form replaces this part: the modal stays open. #}
+    <div id="move-creator-name" class="relative">
+      <h2>
+        {% blocktranslate trimmed with name=name.name creator=name.creator %}
+          Give the name "{{ name }}" of {{ creator }} to another creator
+        {% endblocktranslate %}
+      </h2>
+{% if refusal %}
+      <p>{{ refusal }}</p>
+      <button class="btn-blue-editing w-60" type="button"
+              _="on click trigger closeModal">{{ cancel_text }}</button>
+{% else %}
+      <p>
+        {% blocktranslate trimmed count counter=credit_count %}
+          {{ counter }} credit using this name will follow it.
+        {% plural %}
+          {{ counter }} credits using this name will follow it.
+        {% endblocktranslate %}
+        {% blocktranslate trimmed %}
+          The change goes to the approval queue, and nothing moves until it
+          is approved.
+        {% endblocktranslate %}
+      </p>
+      {# The autocomplete is 20em wide or more: room for it at 375 px. #}
+      <form class="-mx-2"
+            hx-post="{% url 'move_creator_name' creator_name_id=name.id %}"
+            hx-target="#move-creator-name" hx-select="#move-creator-name"
+            hx-swap="outerHTML">
+        {% csrf_token %}
+        <table class="editing table-fixed w-full">
+          {{ form.as_table }}
+        </table>
+        <div class="flex flex-wrap">
+          <button class="btn-blue-editing w-60" type="submit">
+            {% translate "Submit Move For Approval" %}
+          </button>
+          <button class="btn-blue-editing w-60" type="button"
+                  _="on click trigger closeModal">{{ cancel_text }}</button>
+        </div>
+      </form>
+{% endif %}
+    </div>
+  </div>
+</div>
