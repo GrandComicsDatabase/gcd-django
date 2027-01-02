@@ -13,9 +13,11 @@ from django.contrib.auth.models import Permission
 from django.urls import reverse
 
 from apps.gcd.models import Publisher, Series
+from apps.gcd.models.datasource import ExternalSite
 from apps.oi import states
 from apps.oi.models import Changeset, CTYPES, IssueRevision, \
                            PublisherRevision, SeriesRevision
+from apps.oi.tests.test_add_official_name import rendered_form
 
 COMMENT = 'Checked on the cover'
 QUESTION = 'Are you sure you want to submit the change for'
@@ -489,3 +491,68 @@ def test_submit_at_once_for_other_change_type(client, indexer, series):
     revision.save()
 
     _assert_submitted(_submit(client, indexer, changeset), changeset)
+
+
+def _reload(client, response, sent):
+    '''Loads the page of the question again, as the browser does: the
+    address of the page gets the same request, a POST with its data.'''
+    assert QUESTION in response.content.decode()
+    request = response.wsgi_request
+    if request.method == 'POST':
+        return client.post(request.get_full_path(), sent)
+    return client.get(request.get_full_path())
+
+
+@pytest.mark.django_db
+def test_reload_of_the_question_adds_one_series(client, indexer,
+                                                any_language, series):
+    '''A new series whose year raises the question is added once, also
+    when the page of the question is loaded again. Its change gets the
+    comment typed on the add page.'''
+    indexer.indexer.max_reservations = 10
+    indexer.indexer.save()
+    client.force_login(indexer)
+    url = reverse('add_series', kwargs={'publisher_id': series.publisher_id})
+    sent = dict(rendered_form(client.get(url)), name='Added Once',
+                year_began='1965', language=any_language.id,
+                comments=COMMENT, add='')
+
+    response = client.post(url, sent, follow=True)
+    again = _reload(client, response, sent)
+
+    added = Changeset.objects.filter(seriesrevisions__name='Added Once')
+    assert added.count() == 1
+    changeset = added.get()
+    _assert_asks(again, changeset)
+    form = _confirm_form(again.content.decode())
+    response = client.post(form['action'],
+                           {**form['hidden'],
+                            'confirm': form['submit']['confirm']})
+    _assert_submitted(response, changeset)
+    assert changeset.comments.latest('id').text == COMMENT
+
+
+@pytest.mark.django_db
+def test_reload_of_the_question_adds_one_link(client, indexer, series):
+    '''An external link added together with a year that raises the
+    question is added once, also when the page of the question is loaded
+    again.'''
+    site = ExternalSite.objects.create(site='Link Site',
+                                       matching='example.com')
+    changeset = _open_change(series, indexer)
+    client.force_login(indexer)
+    page = client.get(reverse('edit', kwargs={'id': changeset.id}))
+    sent = rendered_form(page)
+    prefix = page.context['external_link_formset'].prefix
+    sent.update({'year_began': '1965', 'comments': COMMENT, 'submit': '',
+                 prefix + '-0-site': site.id,
+                 prefix + '-0-link': 'https://example.com/series'})
+
+    response = client.post(reverse('process', kwargs={'id': changeset.id}),
+                           sent, follow=True)
+    again = _reload(client, response, sent)
+
+    assert changeset.externallinkrevisions.count() == 1
+    _assert_asks(again, changeset)
+    form = _confirm_form(again.content.decode())
+    assert form['hidden']['comments'] == COMMENT
