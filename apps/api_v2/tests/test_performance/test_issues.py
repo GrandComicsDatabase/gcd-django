@@ -144,3 +144,17 @@ def test_issue_list_variant_cover_query_count(api_client, series):
         if 'FROM `gcd_cover`' in query['sql']
     ]
     assert len(cover_queries) == 2
+
+
+def test_recent_cover_uploads_query_count(api_client, series, approved_cover):
+    """Keep the request at three queries across multiple issues."""
+    for number in range(1, 4):
+        issue = _create_issue(series, number=str(number), sort_code=number)
+        approved_cover(issue)
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get(reverse('api-v2-issue-recent-cover-uploads'))
+
+    assert response.status_code == 200
+    assert len(response.data['results']) == 3
+    assert len(context) == 3

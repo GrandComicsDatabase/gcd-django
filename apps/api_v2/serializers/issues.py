@@ -7,6 +7,7 @@ import base64
 import hmac
 import time
 import urllib.parse
+from datetime import timedelta
 from hashlib import sha256
 
 from django.conf import settings
@@ -74,7 +75,11 @@ def _cover_url(issue):
         covers = base_covers or []
     if not covers:
         return ''
-    cover = covers[0]
+    return _scan_url(covers[0])
+
+
+def _scan_url(cover):
+    """Build the public URL of one specific cover scan."""
     cover_url = f'{cover.get_base_url()}/w400/{cover.id}.jpg'
     if hasattr(settings, 'URL_SIGN_SECRET_KEY'):
         return _hmac_sign_url(cover_url, settings.URL_SIGN_SECRET_KEY)
@@ -96,6 +101,74 @@ def _hmac_sign_url(url, secret):
     )
     token = urllib.parse.quote_plus(base64.b64encode(digest.digest()))
     return f'{url}?{separator}={timestamp}-{token}'
+
+
+class RecentCoverUploadParams(serializers.Serializer):
+    """Bounds on the approval time of each current cover scan."""
+
+    approved__gt = serializers.DateTimeField(required=False, help_text='after')
+    approved__gte = serializers.DateTimeField(
+        required=False, help_text='at or after'
+    )
+    approved__lt = serializers.DateTimeField(
+        required=False, help_text='before'
+    )
+    approved__lte = serializers.DateTimeField(
+        required=False, help_text='at or before'
+    )
+
+    def get_fields(self):
+        """Describe the configured window in the OpenAPI schema."""
+        fields = super().get_fields()
+        days = settings.API_V2_RECENT_COVER_UPLOAD_DAYS
+        for field in fields.values():
+            field.help_text = (
+                f'Include current scans approved {field.help_text} this '
+                f'time within the rolling {days}-day window.'
+            )
+        return fields
+
+    def validate(self, attrs):
+        """Check every supplied bound against the same rolling window."""
+        now = self.context['now']
+        days = settings.API_V2_RECENT_COVER_UPLOAD_DAYS
+        earliest = now - timedelta(days=days)
+        for name, value in attrs.items():
+            if not earliest <= value <= now:
+                message = f'Must fall within the {days}-day window.'
+                raise serializers.ValidationError({name: message})
+
+        start = attrs.setdefault('approved__gte', earliest)
+        start = max(start, attrs.get('approved__gt', earliest))
+        end = min(
+            attrs.get('approved__lt', now), attrs.get('approved__lte', now)
+        )
+        if start > end:
+            raise serializers.ValidationError(
+                'The start must not be after the end.'
+            )
+        return attrs
+
+
+class CoverUploadSerializer(serializers.Serializer):
+    """Describe the latest scan of a cover owned by this issue."""
+
+    id = serializers.IntegerField()
+    approved = serializers.DateTimeField()
+    cover_url = serializers.SerializerMethodField()
+
+    def get_cover_url(self, obj) -> str:
+        """Return the matching scan even if another cover is shown first."""
+        return _scan_url(obj)
+
+
+class IssueCoverUploadsSerializer(serializers.Serializer):
+    """Identify an issue and its matching uploads."""
+
+    id = serializers.IntegerField()
+    series = IdNameReferenceSerializer()
+    number = serializers.CharField()
+    cover_uploads = CoverUploadSerializer(many=True)
 
 
 class IssueStorySerializer(serializers.ModelSerializer):
