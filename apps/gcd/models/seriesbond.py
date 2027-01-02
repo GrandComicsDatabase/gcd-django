@@ -103,10 +103,10 @@ class SeriesRelativeBond(object):
         self._series = series
         self.bond = bond
 
-        # Currently, having a link from a series to itself will produce
-        # all sorts of odd behavior, like showing up twice in displays,
-        # so we're not going to try to address it here.  Such a link
-        # will always show up as relative from the origin side.
+        # A link from a series to itself, e.g. after an issue moved into
+        # the series at the other end of its bond, always shows up as
+        # relative from the target side: the Tracking box of
+        # show_series_tracking words it from that side.
 
         # near_series is always self._series, but present for symmetry.
         # The default and whether it was needed is exposed because
@@ -114,7 +114,8 @@ class SeriesRelativeBond(object):
         # needed and/or whether the specified issue is the same as the default.
         # A default may be valid for sorting but undesirable for display.
 
-        if self._series == self.bond.origin:
+        if self._series == self.bond.origin and \
+           self._series != self.bond.target:
             self.near_series = self.bond.origin
             self.near_issue_default = get_origin_issue_default(self.bond)
             self.near_issue = self.bond.origin_issue or self.near_issue_default

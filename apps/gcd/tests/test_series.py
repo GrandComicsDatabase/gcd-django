@@ -86,7 +86,9 @@ def test_series_relative_bonds():
     with mock.patch(srb_path) as srb_mock, \
             mock.patch(to_path) as to_mock, mock.patch(from_path) as from_mock:
 
-        to_mock.filter.return_value.select_related.return_value = \
+        # the bonds from the series, without a bond to itself
+        to_bonds = to_mock.exclude.return_value
+        to_bonds.filter.return_value.select_related.return_value = \
             FIRST_RESULTS
         from_mock.filter.return_value.select_related.return_value = \
             SECOND_RESULTS
@@ -99,7 +101,8 @@ def test_series_relative_bonds():
 
         srb = s.series_relative_bonds(**FILTER_ARGS)
 
-        to_mock.filter.assert_called_once_with(**FILTER_ARGS)
+        to_mock.exclude.assert_called_once_with(target=s)
+        to_bonds.filter.assert_called_once_with(**FILTER_ARGS)
         from_mock.filter.assert_called_once_with(**FILTER_ARGS)
         assert srb == [-x for x in ITER_RESULTS]
 
