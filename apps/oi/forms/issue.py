@@ -483,6 +483,9 @@ def get_issue_revision_form(publisher, series=None, revision=None,
 
 
 class IssueCreditRevisionForm(forms.ModelForm):
+    class Media:
+        js = ('js/oi/name_picker.js',)
+
     class Meta:
         model = IssueCreditRevision
         fields = ['creator', 'credit_type', 'is_credited', 'credited_as',
@@ -524,6 +527,7 @@ class IssueCreditRevisionForm(forms.ModelForm):
           attrs={
               'class': 'w-full lg:w-4/5',
               'data-placeholder': 'select a creator',
+              'data-minimum-input-length': 1,
           }),
       required=True,
       help_text='By entering (any part of) a name select a creator from the'

@@ -552,6 +552,9 @@ def get_creator_art_influence_revision_form(revision=None, user=None):
 
 
 class CreatorArtInfluenceRevisionForm(forms.ModelForm):
+    class Media:
+        js = ('js/oi/name_picker.js',)
+
     class Meta:
         model = CreatorArtInfluenceRevision
         fields = model._base_field_list
@@ -559,8 +562,10 @@ class CreatorArtInfluenceRevisionForm(forms.ModelForm):
 
     influence_link = forms.ModelChoiceField(
         queryset=CreatorNameDetail.objects.filter(deleted=False),
-        widget=autocomplete.ModelSelect2(url='creator_name_autocomplete',
-                                         attrs={'style': 'min-width: 60em'}),
+        widget=autocomplete.ModelSelect2(
+            url='creator_name_autocomplete',
+            attrs={'style': 'min-width: 60em', 'data-minimum-input-length': 1}
+        ),
         required=False
     )
 
@@ -684,6 +689,9 @@ def get_creator_relation_revision_form(revision=None, user=None):
 
 
 class CreatorRelationRevisionForm(forms.ModelForm):
+    class Media:
+        js = ('js/oi/name_picker.js',)
+
     class Meta:
         model = CreatorRelationRevision
         fields = model._base_field_list
@@ -700,14 +708,18 @@ class CreatorRelationRevisionForm(forms.ModelForm):
 
     from_creator = forms.ModelChoiceField(
         queryset=CreatorNameDetail.objects.filter(deleted=False),
-        widget=autocomplete.ModelSelect2(url='creator_name_autocomplete',
-                                         attrs={'style': 'min-width: 60em'})
+        widget=autocomplete.ModelSelect2(
+            url='creator_name_autocomplete',
+            attrs={'style': 'min-width: 60em', 'data-minimum-input-length': 1}
+        )
     )
 
     to_creator = forms.ModelChoiceField(
         queryset=CreatorNameDetail.objects.filter(deleted=False),
-        widget=autocomplete.ModelSelect2(url='creator_name_autocomplete',
-                                         attrs={'style': 'min-width: 60em'})
+        widget=autocomplete.ModelSelect2(
+            url='creator_name_autocomplete',
+            attrs={'style': 'min-width: 60em', 'data-minimum-input-length': 1}
+        )
     )
 
     creator_name = forms.ModelMultipleChoiceField(
