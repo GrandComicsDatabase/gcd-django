@@ -46,6 +46,17 @@ def _add_item(item, number, sequence_number):  # noqa: F811
       sequence_number=sequence_number)
 
 
+def _other_reader(owner):
+    """Another user with a collector, as the owner of the list has."""
+    reader = User.objects.create_user('other.reader')
+    type(owner.indexer).objects.create(
+      user=reader, country=owner.indexer.country)
+    type(owner.collector).objects.create_collector(
+      reader, grade_system=owner.collector.grade_system,
+      default_language=owner.collector.default_language)
+    return reader
+
+
 def test_page_is_a_tailwind_page(client, item):  # noqa: F811
     """The page is built on the Tailwind page of a collection item and has
     nothing of Bootstrap."""
@@ -92,7 +103,8 @@ def test_page_leads_to_the_items_beside_it(client, item):  # noqa: F811
 
 def test_other_lists_take_no_query_each(client, item):  # noqa: F811
     """The line "Also in:" names every other list of the owner that holds
-    the issue, with the same queries for one list and for several."""
+    the issue, with the same queries for one list and for several, and no
+    list of another reader."""
     def also_in(number):
         """Adds the issue to a new list; its link on the page."""
         other = ReadingOrderItem.objects.create(
@@ -108,6 +120,11 @@ def test_other_lists_take_no_query_each(client, item):  # noqa: F811
             page = _page(client, item)
         return len(context), re.search('Also in: (.*)', page).group(1).strip()
 
+    foreign = ReadingOrder.objects.create(
+      name='List of another reader',
+      collector=_other_reader(item.reading_order.collector.user).collector)
+    ReadingOrderItem.objects.create(reading_order=foreign, issue=item.issue,
+                                    sequence_number=1)
     links = [also_in(1)]
     _page(client, item)
     one_list, line = queries()
@@ -286,13 +303,7 @@ def test_reader_of_a_public_list_has_no_actions(client, item,  # noqa: F811
     client.logout()
     names = ('edit_reading_order_item', 'delete_reading_order_item')
     if logged_in:
-        reader = User.objects.create_user('other.reader')
-        type(owner.indexer).objects.create(
-          user=reader, country=owner.indexer.country)
-        type(owner.collector).objects.create_collector(
-          reader, grade_system=owner.collector.grade_system,
-          default_language=owner.collector.default_language)
-        client.force_login(reader)
+        client.force_login(_other_reader(owner))
         for name in names:
             dialog = client.get(_url(name, item), headers=HTMX)
             assert '<div id="modal"' not in dialog.content.decode()
