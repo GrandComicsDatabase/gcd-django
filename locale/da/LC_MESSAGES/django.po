@@ -20657,9 +20657,8 @@ msgstr "Uploadet gennemses af en redaktør, før det vises."
 msgid "Upload Cover"
 msgstr "Upload forsiden"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This field is required."
-msgstr "Dette felt skal udfyldes."
+msgstr "Dette felt er påkrævet."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

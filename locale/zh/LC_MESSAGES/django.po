@@ -19519,9 +19519,8 @@ msgstr "上傳內容經審核編輯審核後才會顯示。"
 msgid "Upload Cover"
 msgstr "上傳封面"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This field is required."
-msgstr "此欄位為必填。"
+msgstr "這個欄位是必須的。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

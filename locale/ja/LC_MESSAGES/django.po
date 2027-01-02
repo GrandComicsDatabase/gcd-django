@@ -20172,9 +20172,8 @@ msgstr "アップロードは、表示される前にエディターが審査し
 msgid "Upload Cover"
 msgstr "表紙をアップロード"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This field is required."
-msgstr "この項目は必須です。"
+msgstr "このフィールドは必須です。"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

@@ -20663,9 +20663,8 @@ msgstr "Uppladdningen granskas av en granskare innan den visas."
 msgid "Upload Cover"
 msgstr "Ladda upp omslaget"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This field is required."
-msgstr "Det här fältet måste fyllas i."
+msgstr "Detta fält måste fyllas i."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

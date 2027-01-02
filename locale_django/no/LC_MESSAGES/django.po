@@ -70,18 +70,6 @@ msgid "A comma-separated list of tags."
 msgstr "En kommaseparert tagg-liste."
 
 # Copied from Django's nb catalogue.
-msgid "April"
-msgstr "april"
-
-# Copied from Django's nb catalogue.
-msgid "August"
-msgstr "august"
-
-# Copied from Django's nb catalogue.
-msgid "December"
-msgstr "desember"
-
-# Copied from Django's nb catalogue.
 #, python-format
 msgid "Ensure that there are no more than %(max)s decimal place."
 msgid_plural "Ensure that there are no more than %(max)s decimal places."
@@ -154,40 +142,12 @@ msgid "Enter a whole number."
 msgstr "Oppgi et heltall."
 
 # Copied from Django's nb catalogue.
-msgid "February"
-msgstr "februar"
-
-# Copied from Django's nb catalogue.
 msgid "Friday"
 msgstr "fredag"
 
 # Copied from Django's nb catalogue.
-msgid "January"
-msgstr "januar"
-
-# Copied from Django's nb catalogue.
-msgid "July"
-msgstr "juli"
-
-# Copied from Django's nb catalogue.
-msgid "June"
-msgstr "juni"
-
-# Copied from Django's nb catalogue.
-msgid "March"
-msgstr "mars"
-
-# Copied from Django's nb catalogue.
-msgid "May"
-msgstr "mai"
-
-# Copied from Django's nb catalogue.
 msgid "Monday"
 msgstr "mandag"
-
-# Copied from Django's nb catalogue.
-msgid "New password"
-msgstr "Nytt passord"
 
 # Copied from Django's nb catalogue.
 msgid "New password confirmation"
@@ -202,20 +162,8 @@ msgid "No file was submitted. Check the encoding type on the form."
 msgstr "Ingen fil ble sendt. Sjekk «encoding»-typen på skjemaet."
 
 # Copied from Django's nb catalogue.
-msgid "November"
-msgstr "november"
-
-# Copied from Django's nb catalogue.
 msgid "Null characters are not allowed."
 msgstr "Null-tegn er ikke tillatt."
-
-# Copied from Django's nb catalogue.
-msgid "October"
-msgstr "oktober"
-
-# Copied from Django's nb catalogue.
-msgid "Password"
-msgstr "Passord"
 
 # Copied from Django's nb catalogue.
 msgid "Please either submit a file or check the clear checkbox, not both."
@@ -233,10 +181,6 @@ msgstr "Velg et gyldig valg. %(value)s er ikke et av de tilgjengelige valgene."
 # Copied from Django's nb catalogue.
 msgid "Select a valid choice. That choice is not one of the available choices."
 msgstr "Velg et gyldig valg. Valget er ikke av de tilgjengelige valgene."
-
-# Copied from Django's nb catalogue.
-msgid "September"
-msgstr "september"
 
 # Copied from Django's nb catalogue.
 msgid "Sunday"
@@ -257,10 +201,6 @@ msgstr "De to passordfeltene er ikke like."
 # Copied from Django's nb catalogue.
 msgid "This account is inactive."
 msgstr "Denne kontoen er inaktiv."
-
-# Copied from Django's nb catalogue.
-msgid "This field is required."
-msgstr "Feltet er påkrevet."
 
 # Copied from Django's nb catalogue.
 msgid "Thursday"

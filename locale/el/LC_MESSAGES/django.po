@@ -20715,9 +20715,8 @@ msgstr "Η μεταφόρτωση ελέγχεται από επιμελητή �
 msgid "Upload Cover"
 msgstr "Μεταφόρτωση εξωφύλλου"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This field is required."
-msgstr "Το πεδίο αυτό είναι υποχρεωτικό."
+msgstr "Αυτό το πεδίο είναι απαραίτητο."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

@@ -20975,9 +20975,8 @@ msgstr "Der Upload wird von einem Editor geprüft, bevor er erscheint."
 msgid "Upload Cover"
 msgstr "Titelbild hochladen"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This field is required."
-msgstr "Dieses Feld ist erforderlich."
+msgstr "Dieses Feld ist zwingend erforderlich."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

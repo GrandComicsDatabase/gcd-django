@@ -20670,9 +20670,8 @@ msgstr "Hyväksyjä tarkastaa latauksen ennen kuin se näkyy."
 msgid "Upload Cover"
 msgstr "Lataa kansi"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This field is required."
-msgstr "Tämä kenttä on pakollinen."
+msgstr "Tämä kenttä vaaditaan."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

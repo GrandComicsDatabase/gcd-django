@@ -20628,9 +20628,8 @@ msgstr "Отпремљену датотеку прегледа уредник п
 msgid "Upload Cover"
 msgstr "Отпреми насловну"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This field is required."
-msgstr "Ово поље је обавезно."
+msgstr "Ово поље се мора попунити."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

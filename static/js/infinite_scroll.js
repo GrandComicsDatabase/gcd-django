@@ -24,7 +24,7 @@ const attachInfiniteScroll = (sentinel, scrollElement, baseUrl, addUrl, directio
       } else {
         var url = `${baseUrl}${addUrl}${counter + 1}/`;
       }
-      let req = await fetch(url);
+      let req = await fetch(url + window.location.search);
 
       if (req.ok) {
         let body = await req.text();

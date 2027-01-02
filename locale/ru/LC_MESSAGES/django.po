@@ -20863,9 +20863,8 @@ msgstr "Загрузку проверяет редактор, прежде че�
 msgid "Upload Cover"
 msgstr "Загрузить обложку"
 
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This field is required."
-msgstr "Это поле обязательно."
+msgstr "Обязательное поле."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format

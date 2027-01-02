@@ -439,62 +439,62 @@ msgstr "mois précédent"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:27
 msgid "January"
-msgstr "Janvier"
+msgstr "janvier"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:28
 msgid "February"
-msgstr "Février"
+msgstr "février"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:29
 msgid "March"
-msgstr "Mars"
+msgstr "mars"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:30
 msgid "April"
-msgstr "Avril"
+msgstr "avril"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:31
 msgid "May"
-msgstr "Mai"
+msgstr "mai"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:32
 msgid "June"
-msgstr "Juin"
+msgstr "juin"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:33
 msgid "July"
-msgstr "Juillet"
+msgstr "juillet"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:34
 msgid "August"
-msgstr "Août"
+msgstr "août"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:35
 msgid "September"
-msgstr "Septembre"
+msgstr "septembre"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:36
 msgid "October"
-msgstr "Octobre"
+msgstr "octobre"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:37
 msgid "November"
-msgstr "Novembre"
+msgstr "novembre"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:38
 msgid "December"
-msgstr "Décembre"
+msgstr "décembre"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #: templates/gcd/bits/choose_date.html:43

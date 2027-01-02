@@ -71,18 +71,6 @@ msgid "A comma-separated list of tags."
 msgstr "Listahan ng mga tag na pinaghihiwalay ng kuwit."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "April"
-msgstr "Abril"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "August"
-msgstr "Agosto"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "December"
-msgstr "Disyembre"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "Ensure that there are no more than %(max)s decimal place."
 msgid_plural "Ensure that there are no more than %(max)s decimal places."
@@ -156,40 +144,12 @@ msgid "Enter a whole number."
 msgstr "Maglagay ng buong numero."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "February"
-msgstr "Pebrero"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Friday"
 msgstr "Biyernes"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "January"
-msgstr "Enero"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "July"
-msgstr "Hulyo"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "June"
-msgstr "Hunyo"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "March"
-msgstr "Marso"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "May"
-msgstr "Mayo"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Monday"
 msgstr "Lunes"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "New password"
-msgstr "Bagong password"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "New password confirmation"
@@ -204,20 +164,8 @@ msgid "No file was submitted. Check the encoding type on the form."
 msgstr "Walang isinumiteng file. Suriin ang uri ng encoding sa form."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "November"
-msgstr "Nobyembre"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Null characters are not allowed."
 msgstr "Hindi pinapayagan ang mga null na karakter."
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "October"
-msgstr "Oktubre"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "Password"
-msgstr "Password"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Please either submit a file or check the clear checkbox, not both."
@@ -238,10 +186,6 @@ msgid "Select a valid choice. That choice is not one of the available choices."
 msgstr "Pumili ng wastong opsyon. Wala sa mga mapagpipilian ang opsyong iyon."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "September"
-msgstr "Setyembre"
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Sunday"
 msgstr "Linggo"
 
@@ -260,10 +204,6 @@ msgstr "Hindi nagtugma ang dalawang field ng password."
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "This account is inactive."
 msgstr "Hindi aktibo ang account na ito."
-
-# Automatic translation (AI), not yet reviewed by a native speaker.
-msgid "This field is required."
-msgstr "Kailangan ang field na ito."
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "Thursday"

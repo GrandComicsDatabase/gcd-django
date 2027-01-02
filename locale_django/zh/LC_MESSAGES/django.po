@@ -41,11 +41,11 @@ msgid "%(num)d minute"
 msgid_plural "%(num)d minutes"
 msgstr[0] "%(num)d 分"
 
-# Copied from Django's zh_Hant catalogue.
+# Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "%(num)d month"
 msgid_plural "%(num)d months"
-msgstr[0] "%(num)d 月"
+msgstr[0] "%(num)d 個月"
 
 # Copied from Django's zh_Hant catalogue.
 #, python-format
@@ -62,18 +62,6 @@ msgstr[0] "%(num)d 年"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 msgid "A comma-separated list of tags."
 msgstr "以逗號分隔的標籤清單。"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "April"
-msgstr "四月"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "August"
-msgstr "八月"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "December"
-msgstr "十二月"
 
 # Copied from Django's zh_Hant catalogue.
 #, python-format
@@ -139,40 +127,12 @@ msgid "Enter a whole number."
 msgstr "輸入整數"
 
 # Copied from Django's zh_Hant catalogue.
-msgid "February"
-msgstr "二月"
-
-# Copied from Django's zh_Hant catalogue.
 msgid "Friday"
 msgstr "星期五"
 
 # Copied from Django's zh_Hant catalogue.
-msgid "January"
-msgstr "一月"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "July"
-msgstr "七月"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "June"
-msgstr "六月"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "March"
-msgstr "三月"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "May"
-msgstr "五月"
-
-# Copied from Django's zh_Hant catalogue.
 msgid "Monday"
 msgstr "星期一"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "New password"
-msgstr "新密碼"
 
 # Copied from Django's zh_Hant catalogue.
 msgid "New password confirmation"
@@ -187,20 +147,8 @@ msgid "No file was submitted. Check the encoding type on the form."
 msgstr "沒有檔案被送出。請檢查表單的編碼類型。"
 
 # Copied from Django's zh_Hant catalogue.
-msgid "November"
-msgstr "十一月"
-
-# Copied from Django's zh_Hant catalogue.
 msgid "Null characters are not allowed."
 msgstr "不允許空（null）字元。"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "October"
-msgstr "十月"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "Password"
-msgstr "密碼"
 
 # Copied from Django's zh_Hant catalogue.
 msgid "Please either submit a file or check the clear checkbox, not both."
@@ -218,10 +166,6 @@ msgstr "請選擇有效的選項, %(value)s 不是一個可用的選項。"
 # Copied from Django's zh_Hant catalogue.
 msgid "Select a valid choice. That choice is not one of the available choices."
 msgstr "選擇有效的選項： 此選擇不在可用的選項中。"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "September"
-msgstr "九月"
 
 # Copied from Django's zh_Hant catalogue.
 msgid "Sunday"
@@ -242,10 +186,6 @@ msgstr "輸入的兩個密碼不一致。"
 # Copied from Django's zh_Hant catalogue.
 msgid "This account is inactive."
 msgstr "這個帳戶未啟用"
-
-# Copied from Django's zh_Hant catalogue.
-msgid "This field is required."
-msgstr "這個欄位是必須的。"
 
 # Copied from Django's zh_Hant catalogue.
 msgid "Thursday"

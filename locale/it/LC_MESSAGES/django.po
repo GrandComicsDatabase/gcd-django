@@ -21660,7 +21660,7 @@ msgstr "per la tua ricerca di '%(query)s' nella cura editoriale"
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
 msgid "matching your query for '%(query)s' in any credit"
-msgstr "per la tua ricerca di '%(query)s' in qualsiasi credito"
+msgstr "per la tua ricerca di '%(query)s' tra tutti gli autori"
 
 # Automatic translation (AI), not yet reviewed by a native speaker.
 #, python-format
